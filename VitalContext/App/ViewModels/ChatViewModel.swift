@@ -1,0 +1,169 @@
+import Foundation
+import Combine
+#if canImport(HealthDataKit)
+import HealthDataKit
+import SemanticKit
+import UIKit
+#endif
+
+// Owns the current chat: an ordered list of turns (each a full QueryRunRecord), the ability
+// to start a new chat, and per-turn logging with full session→run lineage in Supabase.
+@MainActor
+final class ChatViewModel: ObservableObject {
+    @Published var input = ""
+    @Published var isRunning = false
+    @Published var errorMessage: String?
+
+    #if canImport(HealthDataKit)
+    @Published private(set) var session: ChatSession = ChatViewModel.freshSession()
+    // The question shown optimistically while the pipeline runs, before its turn record exists.
+    @Published private(set) var pendingQuestion: String?
+
+    private static func freshSession() -> ChatSession {
+        ChatSession(id: UUID(), title: nil, createdAt: Date(), shared: UserData.shared.shareWithTeam, turns: [])
+    }
+
+    var canSend: Bool {
+        !isRunning && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func newChat() async {
+        guard !session.turns.isEmpty else { return }
+        await persistSession(ended: true)
+        session = Self.freshSession()
+        input = ""
+        errorMessage = nil
+        pendingQuestion = nil
+    }
+
+    func send(prefill: String? = nil) async {
+        if let prefill { input = prefill }
+        let question = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty, !isRunning else { return }
+
+        isRunning = true
+        pendingQuestion = question
+        errorMessage = nil
+        input = ""
+
+        let turnIndex = session.turns.count
+        let runner = PipelineRunner(
+            dataSource: UserData.shared.dataSource,
+            contextStrategy: UserData.shared.contextStrategy,
+            condition: UserData.shared.condition,
+            normalization: UserData.shared.normalization,
+            shared: session.shared,
+            userID: userID,
+            sessionID: session.id,
+            turnIndex: turnIndex,
+            priorContext: conversationAnchor
+        )
+
+        let record: QueryRunRecord
+        do {
+            // Runs off the main actor; the UI stays responsive with a typing indicator.
+            record = try await runner.run(question: question).record
+        } catch let resolverError as SemanticResolverError {
+            // The resolver couldn't identify a metric: abstain with a friendly clarification
+            // rather than a red error, and log it as an abstain row. (orchestration)
+            record = QueryRunRecord.abstain(
+                question: question,
+                userID: userID,
+                sessionID: session.id,
+                turnIndex: turnIndex,
+                normalization: UserData.shared.normalization,
+                dataSource: UserData.shared.dataSource.rawValue,
+                condition: UserData.shared.condition.rawValue,
+                contextStrategy: UserData.shared.contextStrategy.toContextStrategy().rawValue,
+                shared: session.shared,
+                message: resolverError.errorDescription ?? "I couldn't identify a health metric in that question."
+            )
+        } catch {
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            record = QueryRunRecord.failure(
+                question: question,
+                userID: userID,
+                sessionID: session.id,
+                turnIndex: turnIndex,
+                normalization: UserData.shared.normalization,
+                dataSource: UserData.shared.dataSource.rawValue,
+                condition: UserData.shared.condition.rawValue,
+                contextStrategy: UserData.shared.contextStrategy.toContextStrategy().rawValue,
+                shared: session.shared,
+                error: error
+            )
+        }
+
+        // Show the answer immediately; persist and log without blocking the UI.
+        appendTurn(record, question: question)
+        isRunning = false
+        Task {
+            await AppEnvironment.shared.experimentLogger.log(record)
+            await self.persistSession(ended: false)
+        }
+    }
+
+    // The topic to anchor a follow-up on: the most recent turn that actually resolved a metric.
+    // Walking in reverse skips abstain/failure turns, so "heart rate, then sleep, then compare to
+    // last week" anchors on sleep — the last real topic — not the first. (conversational coreference)
+    private var conversationAnchor: ConversationAnchor? {
+        for turn in session.turns.reversed() {
+            if let metric = turn.resolvedMetric {
+                return ConversationAnchor(metric: metric, windowLabel: turn.resolvedWindowLabel)
+            }
+        }
+        return nil
+    }
+
+    private func appendTurn(_ record: QueryRunRecord, question: String) {
+        if session.title == nil { session.title = String(question.prefix(60)) }
+        session.turns.append(record)
+        // The completed turn now carries the question; drop the optimistic bubble.
+        pendingQuestion = nil
+    }
+
+    private var userID: String {
+        AppEnvironment.shared.authViewModel.session?.userID ?? "unknown"
+    }
+
+    // Fire and forget: the chat works even if the session row fails to persist.
+    private func persistSession(ended: Bool) async {
+        guard let store = AppEnvironment.shared.experimentStore else { return }
+        let record = ExperimentSessionRecord(
+            id: session.id,
+            userId: userID,
+            title: session.displayTitle,
+            dataSource: UserData.shared.dataSource.rawValue,
+            condition: UserData.shared.condition.rawValue,
+            semanticLayerVersion: session.turns.last?.semanticLayerVersion,
+            querySchemaVersion: QuerySchema.version,
+            normalizationFlags: UserData.shared.normalization,
+            modelAvailability: session.turns.last?.modelIdentifier,
+            appBuild: Self.appBuild,
+            osVersion: UIDevice.current.systemVersion,
+            deviceModel: UIDevice.current.model,
+            notes: nil,
+            runCount: session.turns.count,
+            shared: session.shared,
+            startedAt: session.createdAt,
+            endedAt: ended ? Date() : nil,
+            updatedAt: Date()
+        )
+        try? await store.upsertSession(record)
+    }
+
+    private static var appBuild: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    }
+    #endif
+
+    func reset() {
+        input = ""
+        isRunning = false
+        errorMessage = nil
+        #if canImport(HealthDataKit)
+        session = Self.freshSession()
+        pendingQuestion = nil
+        #endif
+    }
+}

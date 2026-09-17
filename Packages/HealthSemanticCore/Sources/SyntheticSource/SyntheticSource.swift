@@ -1,0 +1,182 @@
+// PLACEHOLDER BASELINE
+// Owner: synthetic-data / evaluation teammate.
+// This deterministic stand-in lets teammates without an iPhone build and test the whole
+// pipeline on a plain Mac. Known gaps to be filled by the owner: multi-writer conflict
+// artifacts, realistic circadian and weekly patterns, sleep-stage category samples, and
+// injected coverage gaps modeling real device non-wear. Swap via makeSyntheticSource(...).
+
+import Foundation
+import HealthDataKit
+
+public struct SyntheticSource: HealthDataSource {
+    public let kind: HealthDataSourceKind = .synthetic
+    public let seed: UInt64
+    private let calendar: Calendar
+
+    public init(seed: UInt64 = 42) {
+        self.seed = seed
+        // Fixed UTC calendar so bucket boundaries and therefore values are identical on
+        // every machine, independent of the host time zone.
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC") ?? cal.timeZone
+        self.calendar = cal
+    }
+
+    public func availability(for metric: HealthMetric) async -> MetricAvailability {
+        .available
+    }
+
+    public func query(_ query: HealthQuery, flags: NormalizationFlags) async throws -> HealthResult {
+        let interval = query.interval
+        let boundaries = bucketBoundaries(start: interval.start, end: interval.end, granularity: query.granularity)
+
+        var buckets: [MetricBucket] = []
+        var missingDates: [Date] = []
+        var sourceSet: Set<String> = []
+
+        for (bucketStart, bucketEnd) in boundaries {
+            let dayNumber = Int(bucketStart.timeIntervalSince1970 / 86_400)
+            var rng = SplitMix64(seed: bucketSeed(metric: query.metric, dayNumber: dayNumber))
+
+            // A deterministic ~1-in-9 non-wear day, so Coverage is exercised without any
+            // reliance on wall-clock randomness.
+            let isMissing = dayNumber % 9 == 0
+            let sources = sourceNames(for: query.metric, policy: query.sourcePolicy)
+            sources.forEach { sourceSet.insert($0) }
+
+            if isMissing {
+                missingDates.append(bucketStart)
+                buckets.append(MetricBucket(start: bucketStart, end: bucketEnd, value: nil, sampleCount: 0, sourceNames: []))
+            } else {
+                let value = sampleValue(for: query.metric, rng: &rng)
+                let sampleCount = query.metric.kind == .cumulative ? Int(6 + rng.nextUnitDouble() * 40) : Int(1 + rng.nextUnitDouble() * 12)
+                buckets.append(MetricBucket(start: bucketStart, end: bucketEnd, value: value, sampleCount: sampleCount, sourceNames: sources))
+            }
+        }
+
+        let summary = summarize(buckets: buckets, aggregation: query.aggregation, metric: query.metric)
+        let observed = buckets.filter { $0.value != nil }.count
+        let coverage = Coverage(expectedBuckets: buckets.count, observedBuckets: observed, missingDates: missingDates)
+
+        let raw = HealthResult(
+            metric: query.metric,
+            unit: query.metric.canonicalUnit,
+            interval: interval,
+            summary: summary,
+            buckets: buckets,
+            coverage: coverage,
+            sourceNames: sourceSet.sorted(),
+            appliedNormalizationRules: []
+        )
+        return Normalization.apply(to: raw, flags: flags, aggregation: query.aggregation)
+    }
+
+    private func bucketSeed(metric: HealthMetric, dayNumber: Int) -> UInt64 {
+        let metricSalt = UInt64(HealthMetric.allCases.firstIndex(of: metric) ?? 0) &* 0x100
+        return seed ^ metricSalt ^ UInt64(bitPattern: Int64(dayNumber))
+    }
+
+    private func sampleValue(for metric: HealthMetric, rng: inout SplitMix64) -> Double {
+        let r = rng.nextUnitDouble()
+        let value: Double
+        switch metric {
+        case .restingHeartRate:
+            value = 50 + r * 30
+        case .heartRate:
+            value = 60 + r * 45
+        case .heartRateVariabilitySDNN:
+            // Typical adult SDNN spans roughly 20-100 ms.
+            value = 20 + r * 80
+        case .stepCount:
+            value = 3_000 + r * 12_000
+        case .activeEnergy:
+            value = 200 + r * 800
+        case .exerciseTime:
+            value = r * 90
+        case .sleepDuration:
+            value = 5 + r * 4
+        }
+        return (value * 100).rounded() / 100
+    }
+
+    private func sourceNames(for metric: HealthMetric, policy: SourcePolicy) -> [String] {
+        switch policy {
+        case .ownAppOnly:
+            return ["VitalContext"]
+        case .preferWatch:
+            return ["Synthetic Watch"]
+        case .allSources:
+            switch metric {
+            case .stepCount:
+                return ["Synthetic iPhone", "Synthetic Watch"]
+            default:
+                return ["Synthetic Watch"]
+            }
+        }
+    }
+
+    private func summarize(buckets: [MetricBucket], aggregation: Aggregation, metric: HealthMetric) -> Double? {
+        let values = buckets.compactMap { $0.value }
+        guard !values.isEmpty else { return nil }
+        switch aggregation {
+        case .mean:
+            return values.reduce(0, +) / Double(values.count)
+        case .sum:
+            // A sum of a discrete metric is meaningless. (brief section 8)
+            return metric.kind == .discrete ? nil : values.reduce(0, +)
+        case .min:
+            return values.min()
+        case .max:
+            return values.max()
+        case .latest:
+            return buckets.last(where: { $0.value != nil })?.value
+        case .dailySeries:
+            return nil
+        }
+    }
+
+    private func bucketBoundaries(start: Date, end: Date, granularity: BucketGranularity) -> [(Date, Date)] {
+        guard start < end else { return [] }
+        if granularity == .none {
+            return [(start, end)]
+        }
+
+        let component: Calendar.Component
+        switch granularity {
+        case .hourly: component = .hour
+        case .weekly: component = .weekOfYear
+        case .daily, .none: component = .day
+        }
+
+        var result: [(Date, Date)] = []
+        var cursor = alignedStart(start, granularity: granularity)
+        while cursor < end {
+            guard let next = calendar.date(byAdding: component, value: 1, to: cursor) else { break }
+            let bucketStart = max(cursor, start)
+            let bucketEnd = min(next, end)
+            if bucketStart < bucketEnd {
+                result.append((bucketStart, bucketEnd))
+            }
+            cursor = next
+        }
+        return result
+    }
+
+    private func alignedStart(_ date: Date, granularity: BucketGranularity) -> Date {
+        switch granularity {
+        case .none:
+            return date
+        case .hourly:
+            let comps = calendar.dateComponents([.year, .month, .day, .hour], from: date)
+            return calendar.date(from: comps) ?? date
+        case .daily:
+            return calendar.startOfDay(for: date)
+        case .weekly:
+            return calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
+        }
+    }
+}
+
+public func makeSyntheticSource(seed: UInt64 = 42) -> HealthDataSource {
+    SyntheticSource(seed: seed)
+}

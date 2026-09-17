@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>remote-notification</string>
-	</array>
+	<key>SUPABASE_ANON_KEY</key>
+	<string> sb_publishable_dpqA_z1FG-difbNYZTnqAA_H-tTQlQb</string>
+	<key>SUPABASE_URL_HOST</key>
+	<string>ndcnmbcldplmyjpthzvx.supabase.co</string>
 </dict>
 </plist>

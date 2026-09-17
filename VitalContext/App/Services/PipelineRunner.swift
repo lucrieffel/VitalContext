@@ -1,0 +1,160 @@
+// One shared implementation of the question -> plan -> query -> context -> inference ->
+// record pipeline (brief section 5), used by both the Ask screen and the headless harness.
+// Each stage is timed separately with ContinuousClock.
+#if canImport(HealthDataKit)
+import Foundation
+import HealthDataKit
+import SemanticKit
+import SyntheticSource
+import InferenceKit
+
+struct PipelineArtifacts: Sendable {
+    // The semantic-layer stages are absent in the baseline condition, where the model drives a
+    // tool directly, so everything but the record is optional.
+    let plan: QueryPlan?
+    let primary: HealthResult?
+    let comparison: HealthResult?
+    let context: BuiltContext?
+    let output: InferenceOutput?
+    let record: QueryRunRecord
+}
+
+// Not main-actor isolated, so the resolve/query/context/inference work runs off the main
+// thread and never freezes the UI. Inputs are captured up front by the caller.
+struct PipelineRunner: Sendable {
+    var dataSource: DataSourceOption
+    var contextStrategy: ContextStrategyOption
+    var condition: RunCondition
+    var normalization: NormalizationConfig
+    var shared: Bool
+    var userID: String
+    var sessionID: UUID?
+    var turnIndex: Int?
+    // The prior turn's topic, so a metric-less follow-up resolves to it. Defaults to nil, which
+    // is the correct value for the first turn and for headless benchmark runs (single questions).
+    var priorContext: ConversationAnchor? = nil
+
+    func run(question: String) async throws -> PipelineArtifacts {
+        switch condition {
+        case .baseline:
+            // No semantic layer: the model calls the health tool directly. (baseline condition)
+            return await runBaseline(question: question)
+        case .semantic:
+            return try await runSemantic(question: question)
+        }
+    }
+
+    // The full pipeline: resolve -> query -> build context -> infer, each stage timed.
+    private func runSemantic(question: String) async throws -> PipelineArtifacts {
+        let clock = ContinuousClock()
+        let flags = normalization.toFlags()
+
+        let resolver = makeSemanticResolver()
+        let resolveStart = clock.now
+        let plan = try resolver.resolve(question: question, now: Date(), priorContext: priorContext)
+        let resolveMs = Timing.ms(resolveStart.duration(to: clock.now))
+
+        let source = HealthDataSourceProvider.make(for: dataSource)
+        let queryStart = clock.now
+        let primary = try await source.query(plan.primary, flags: flags)
+        var comparison: HealthResult?
+        if let comparisonQuery = plan.comparison {
+            comparison = try await source.query(comparisonQuery, flags: flags)
+        }
+        let queryMs = Timing.ms(queryStart.duration(to: clock.now))
+
+        let strategy = contextStrategy.toContextStrategy()
+        let contextStart = clock.now
+        let context = makeContextBuilder(strategy).build(plan: plan, primary: primary, comparison: comparison)
+        let contextMs = Timing.ms(contextStart.duration(to: clock.now))
+
+        let engine = await makeBestAvailableInferenceEngine()
+        let inferenceStart = clock.now
+        let output = await engine.answer(question: question, context: context.text, estimatedTokens: context.estimatedTokens)
+        let inferenceMs = Timing.ms(inferenceStart.duration(to: clock.now))
+
+        let record = QueryRunRecord(
+            id: UUID(),
+            userId: userID,
+            sessionId: sessionID,
+            turnIndex: turnIndex,
+            question: question,
+            benchmarkId: nil,
+            dataSource: dataSource.rawValue,
+            condition: condition.rawValue,
+            contextStrategy: strategy.rawValue,
+            semanticLayerVersion: plan.resolverVersion,
+            querySchemaVersion: plan.primary.schemaVersion,
+            normalizationFlags: normalization,
+            modelIdentifier: engine.modelIdentifier,
+            queryPlan: plan,
+            healthResult: primary,
+            comparisonResult: comparison,
+            contextRendering: context.text,
+            estimatedTokens: context.estimatedTokens,
+            answerText: output.prose,
+            structuredAnswer: output.structured,
+            insufficientData: output.structured.insufficientData,
+            refused: output.refused,
+            errorType: output.errorType?.rawValue,
+            resolveMs: resolveMs,
+            queryMs: queryMs,
+            contextMs: contextMs,
+            inferenceMs: inferenceMs,
+            totalMs: resolveMs + queryMs + contextMs + inferenceMs,
+            thermalState: ThermalState.current(),
+            shared: shared
+        )
+
+        return PipelineArtifacts(plan: plan, primary: primary, comparison: comparison, context: context, output: output, record: record)
+    }
+
+    // The baseline: skip resolve/query/context entirely and let the model call the health tool
+    // itself. Only inference time is meaningful, so the other stage timings are zero. The
+    // record carries no plan or precomputed result — the tool-call log is the context string.
+    private func runBaseline(question: String) async -> PipelineArtifacts {
+        let clock = ContinuousClock()
+        let flags = normalization.toFlags()
+        let source = HealthDataSourceProvider.make(for: dataSource)
+
+        let inferenceStart = clock.now
+        let result = await runBaselineInference(question: question, source: source, flags: flags, now: Date(), priorContext: priorContext)
+        let inferenceMs = Timing.ms(inferenceStart.duration(to: clock.now))
+
+        let record = QueryRunRecord(
+            id: UUID(),
+            userId: userID,
+            sessionId: sessionID,
+            turnIndex: turnIndex,
+            question: question,
+            benchmarkId: nil,
+            dataSource: dataSource.rawValue,
+            condition: condition.rawValue,
+            contextStrategy: "none",
+            semanticLayerVersion: "none",
+            querySchemaVersion: QuerySchema.version,
+            normalizationFlags: normalization,
+            modelIdentifier: result.modelIdentifier,
+            queryPlan: nil,
+            healthResult: nil,
+            comparisonResult: nil,
+            contextRendering: result.contextRendering,
+            estimatedTokens: result.estimatedTokens,
+            answerText: result.output.prose,
+            structuredAnswer: result.output.structured,
+            insufficientData: result.output.structured.insufficientData,
+            refused: result.output.refused,
+            errorType: result.output.errorType?.rawValue,
+            resolveMs: 0,
+            queryMs: 0,
+            contextMs: 0,
+            inferenceMs: inferenceMs,
+            totalMs: inferenceMs,
+            thermalState: ThermalState.current(),
+            shared: shared
+        )
+
+        return PipelineArtifacts(plan: nil, primary: nil, comparison: nil, context: nil, output: result.output, record: record)
+    }
+}
+#endif

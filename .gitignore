@@ -1,0 +1,17 @@
+# Secrets — never commit real credentials
+frontend/Secrets.xcconfig
+**/Secrets.xcconfig
+
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+build/
+DerivedData/
+
+# Swift Package Manager
+.build/
+Packages/*/.build/
+.swiftpm/
