@@ -9,7 +9,9 @@ struct ChatTurnView: View {
     let record: QueryRunRecord
     let onInspect: () -> Void
 
-    private var isError: Bool { record.answerText.isEmpty && record.errorType != nil && !record.refused }
+    // An error turn is defined by a recorded errorType, not by empty text: failures now carry a
+    // friendly explanation in answerText, which should still render in the error style.
+    private var isError: Bool { record.errorType != nil && !record.refused }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -45,8 +47,10 @@ struct ChatTurnView: View {
 
     private var answerText: String {
         if record.refused { return "The model declined to answer this request." }
+        // Prefer the model's explanation (now populated on failures); fall back to the raw type.
+        if !record.answerText.isEmpty { return record.answerText }
         if isError { return "Couldn't answer: \(record.errorType ?? "error")." }
-        return record.answerText.isEmpty ? "No answer produced." : record.answerText
+        return "No answer produced."
     }
 
     private var metricRow: some View {

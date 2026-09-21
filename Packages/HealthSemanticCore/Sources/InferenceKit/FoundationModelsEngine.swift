@@ -93,7 +93,7 @@ public final class FoundationModelsEngine: InferenceEngine {
             return Self.output(for: error, estimatedTokens: estimatedTokens, latency: start.duration(to: clock.now))
         } catch {
             return InferenceOutput(
-                prose: "",
+                prose: "The model couldn't complete this request. (\(error.localizedDescription))",
                 structured: Self.emptyStructured,
                 estimatedPromptTokens: estimatedTokens,
                 latency: start.duration(to: clock.now),
@@ -158,7 +158,7 @@ public final class FoundationModelsEngine: InferenceEngine {
         } catch {
             let rendering = await recorder.rendered()
             let output = InferenceOutput(
-                prose: "",
+                prose: "The model couldn't complete this request. (\(error.localizedDescription))",
                 structured: Self.emptyStructured,
                 estimatedPromptTokens: TokenEstimator.estimate(rendering),
                 latency: start.duration(to: clock.now),
@@ -198,17 +198,35 @@ public final class FoundationModelsEngine: InferenceEngine {
     }
 
     // A refusal is never a hallucination and is classified separately from a wrong answer or
-    // a hard error. Context overflow is its own recorded error type. (brief section 8)
+    // a hard error. Each generation error maps to its own recorded type, and the model's own
+    // failure reason is carried into the user-facing message so the cause is visible rather
+    // than an opaque "generationFailed". (brief section 8)
     private static func output(for error: LanguageModelSession.GenerationError, estimatedTokens: Int, latency: Duration) -> InferenceOutput {
+        // The model's diagnostic text, when it offers one, appended to the friendly message.
+        let reason = error.failureReason ?? error.errorDescription
+        func withReason(_ message: String) -> String {
+            guard let reason, !reason.isEmpty else { return message }
+            return "\(message) (\(reason))"
+        }
+        func output(_ prose: String, _ type: InferenceErrorType) -> InferenceOutput {
+            InferenceOutput(prose: prose, structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: type)
+        }
+
         switch error {
         case .guardrailViolation, .refusal:
             return InferenceOutput(prose: "The model declined to answer this request.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: true, errorType: nil)
         case .exceededContextWindowSize:
-            return InferenceOutput(prose: "", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: .contextWindowExceeded)
+            return output(withReason("That question needed more context than fits the on-device window. Try a shorter window or a single metric."), .contextWindowExceeded)
         case .assetsUnavailable:
-            return InferenceOutput(prose: "", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: .modelUnavailable)
+            return output(withReason("The on-device model isn't available right now. Check Apple Intelligence is on and the model has finished downloading."), .modelUnavailable)
+        case .decodingFailure:
+            return output(withReason("I couldn't format a structured answer for that question — it may ask for a list of days or something outside a single value. Try a total, an average, or a specific day."), .decodingFailure)
+        case .rateLimited:
+            return output(withReason("The on-device model is rate limited right now. Try again in a moment."), .rateLimited)
+        case .concurrentRequests:
+            return output(withReason("A previous request was still running. Try asking again."), .concurrentRequests)
         default:
-            return InferenceOutput(prose: "", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: .generationFailed)
+            return output(withReason("The model couldn't complete this request."), .generationFailed)
         }
     }
 }
