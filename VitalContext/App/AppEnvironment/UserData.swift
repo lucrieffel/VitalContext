@@ -19,6 +19,9 @@ enum ContextStrategyOption: String, CaseIterable, Codable, Sendable {
     case raw
     case aggregated
     case semantic
+    // A4: the sectioned, ablatable fact pack (SemanticLayerKit). Appended last so existing
+    // allCases ordering is preserved and prior persisted selections still decode.
+    case factPack
 }
 
 // Only the two rules that change the computed number are experimental knobs. The five
