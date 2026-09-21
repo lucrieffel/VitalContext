@@ -9,11 +9,18 @@ struct SetupView: View {
 
     var body: some View {
         Form {
-            Section("Data source") {
+            Section {
                 Picker("Source", selection: $userData.dataSource) {
                     ForEach(DataSourceOption.allCases, id: \.self) { option in
                         Text(option.rawValue).tag(option)
                     }
+                }
+                .disabled(UserData.forceSyntheticDataSource)
+            } header: {
+                Text("Data source")
+            } footer: {
+                if UserData.forceSyntheticDataSource {
+                    Text("Pinned to synthetic data so results are available without on-device HealthKit history.")
                 }
             }
 

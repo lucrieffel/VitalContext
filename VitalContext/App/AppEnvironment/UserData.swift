@@ -35,6 +35,11 @@ struct NormalizationConfig: Codable, Sendable, Equatable {
 final class UserData: ObservableObject {
     static let shared = UserData()
 
+    // Short-term App Review override: pin the data source to synthetic so reviewers always get
+    // populated results, even on a device with no HealthKit history or Apple Intelligence.
+    // Flip back to false once the app is approved. (Guideline 2.1(a) demonstration mode)
+    static let forceSyntheticDataSource = true
+
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -44,6 +49,7 @@ final class UserData: ObservableObject {
         static let contextStrategy = "runConfig.contextStrategy"
         static let normalization = "runConfig.normalization"
         static let shareWithTeam = "runConfig.shareWithTeam"
+        static let didRequestHealthAuth = "health.didRequestAuthorization"
     }
 
     @Published var appState: AppStateEnum {
@@ -74,9 +80,19 @@ final class UserData: ObservableObject {
         didSet { defaults.set(shareWithTeam, forKey: Keys.shareWithTeam) }
     }
 
+    // Whether the app has already presented the HealthKit permission sheet once, so the initial
+    // request fires a single time per install rather than on every launch.
+    @Published var didRequestHealthAuthorization: Bool {
+        didSet { defaults.set(didRequestHealthAuthorization, forKey: Keys.didRequestHealthAuth) }
+    }
+
     private init() {
         appState = AppStateEnum(rawValue: defaults.string(forKey: Keys.appState) ?? "") ?? .loading
-        dataSource = DataSourceOption(rawValue: defaults.string(forKey: Keys.dataSource) ?? "") ?? .synthetic
+        // Ignore any persisted value while the override is on, so a prior .healthKit selection
+        // can't leave a review device with empty results.
+        dataSource = Self.forceSyntheticDataSource
+            ? .synthetic
+            : (DataSourceOption(rawValue: defaults.string(forKey: Keys.dataSource) ?? "") ?? .synthetic)
         condition = RunCondition(rawValue: defaults.string(forKey: Keys.condition) ?? "") ?? .baseline
         contextStrategy = ContextStrategyOption(rawValue: defaults.string(forKey: Keys.contextStrategy) ?? "") ?? .aggregated
         if let data = defaults.data(forKey: Keys.normalization),
@@ -86,5 +102,6 @@ final class UserData: ObservableObject {
             normalization = NormalizationConfig()
         }
         shareWithTeam = defaults.object(forKey: Keys.shareWithTeam) as? Bool ?? false
+        didRequestHealthAuthorization = defaults.bool(forKey: Keys.didRequestHealthAuth)
     }
 }

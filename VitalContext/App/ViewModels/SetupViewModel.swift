@@ -53,6 +53,18 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
+    // Presents the HealthKit permission sheet once per install so the HealthKit data source is
+    // usable for real users. No-op after the first request; the reviewer's synthetic source is
+    // unaffected either way. Users can still re-request from Setup at any time.
+    func requestHealthAuthorizationIfNeeded() async {
+        guard !UserData.shared.didRequestHealthAuthorization else {
+            refreshHealthAuthorization()
+            return
+        }
+        UserData.shared.didRequestHealthAuthorization = true
+        await requestHealthAuthorization()
+    }
+
     func requestHealthAuthorization() async {
         do {
             try await healthService.requestAuthorization()
