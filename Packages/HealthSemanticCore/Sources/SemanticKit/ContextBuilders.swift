@@ -8,6 +8,7 @@
 
 import Foundation
 import HealthDataKit
+import SemanticLayerKit
 
 // Soft budget for the on-device model's 4,096-token window; leaves room for instructions,
 // prompt, and output. Enforced only by the raw builder, which is the one that can overflow.
@@ -133,5 +134,10 @@ public func makeContextBuilder(_ strategy: ContextStrategy) -> ContextBuilder {
         return AggregatedContextBuilder()
     case .semantic:
         return SemanticContextBuilder()
+    case .factPack:
+        // The default arm (A4: every section, on-device budget). Callers that need to ablate
+        // individual sections construct FactPackContextBuilder directly with their own
+        // LayerConfig — this factory only supplies the closed-set default.
+        return FactPackContextBuilder(config: LayerConfig(representation: .full, referenceDate: Date()))
     }
 }
