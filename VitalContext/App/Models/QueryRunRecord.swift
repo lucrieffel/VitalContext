@@ -26,6 +26,7 @@ extension ContextStrategyOption {
         case .raw: return .raw
         case .aggregated: return .aggregated
         case .semantic: return .semantic
+        case .factPack: return .factPack
         }
     }
 }

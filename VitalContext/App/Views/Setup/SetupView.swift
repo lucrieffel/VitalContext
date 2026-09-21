@@ -74,9 +74,10 @@ struct SetupView: View {
                 }
             } header: {
                 Text("Health access")
-            } footer: {
-                Text("HealthKit does not disclose read access. Status reflects write permission where the app requests it; read-only types cannot report status, and read access is confirmed only when a query returns data.")
             }
+//            footer: {
+//                Text("HealthKit does not disclose read access. Status reflects write permission where the app requests it; read-only types cannot report status, and read access is confirmed only when a query returns data.")
+//            }
             #endif
 
             Section {
