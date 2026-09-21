@@ -18,6 +18,9 @@ struct HeadlessRunner {
     func run() async -> Summary {
         var summary = Summary()
         let userID = AppEnvironment.shared.authViewModel.session?.userID ?? "unknown"
+        let datasetSource = UserData.shared.dataSource == .synthetic
+            ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
+            : nil
 
         for question in questions {
             for strategy in strategies {
@@ -28,7 +31,8 @@ struct HeadlessRunner {
                     normalization: UserData.shared.normalization,
                     shared: UserData.shared.shareWithTeam,
                     userID: userID,
-                    sessionID: nil
+                    sessionID: nil,
+                    datasetSource: datasetSource
                 )
                 do {
                     let artifacts = try await runner.run(question: question)

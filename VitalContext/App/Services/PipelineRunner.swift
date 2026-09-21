@@ -33,6 +33,27 @@ struct PipelineRunner: Sendable {
     // The prior turn's topic, so a metric-less follow-up resolves to it. Defaults to nil, which
     // is the correct value for the first turn and for headless benchmark runs (single questions).
     var priorContext: ConversationAnchor? = nil
+    // The Supabase dataset source, supplied by the caller for the synthetic option (it needs
+    // the app's authenticated client). nil otherwise; the provider then supplies the offline
+    // fallback for that option.
+    var datasetSource: (any HealthDataSource)? = nil
+
+    // The synthetic dataset lives in a fixed past window ending 2026-09-20, so relative windows
+    // must resolve against that date, not the wall clock. HealthKit uses the real clock.
+    private var resolveNow: Date {
+        #if canImport(Supabase)
+        return dataSource == .synthetic ? DatasetReference.today : Date()
+        #else
+        return Date()
+        #endif
+    }
+
+    // The Supabase dataset source when supplied, otherwise the provider's choice for the option
+    // (HealthKit, or the deterministic synthetic fallback when no client is available).
+    private func makeSource() -> any HealthDataSource {
+        if dataSource == .synthetic, let datasetSource { return datasetSource }
+        return HealthDataSourceProvider.make(for: dataSource)
+    }
 
     func run(question: String) async throws -> PipelineArtifacts {
         switch condition {
@@ -51,10 +72,10 @@ struct PipelineRunner: Sendable {
 
         let resolver = makeSemanticResolver()
         let resolveStart = clock.now
-        let plan = try resolver.resolve(question: question, now: Date(), priorContext: priorContext)
+        let plan = try resolver.resolve(question: question, now: resolveNow, priorContext: priorContext)
         let resolveMs = Timing.ms(resolveStart.duration(to: clock.now))
 
-        let source = HealthDataSourceProvider.make(for: dataSource)
+        let source = makeSource()
         let queryStart = clock.now
         let primary = try await source.query(plan.primary, flags: flags)
         var comparison: HealthResult?
@@ -115,10 +136,10 @@ struct PipelineRunner: Sendable {
     private func runBaseline(question: String) async -> PipelineArtifacts {
         let clock = ContinuousClock()
         let flags = normalization.toFlags()
-        let source = HealthDataSourceProvider.make(for: dataSource)
+        let source = makeSource()
 
         let inferenceStart = clock.now
-        let result = await runBaselineInference(question: question, source: source, flags: flags, now: Date(), priorContext: priorContext)
+        let result = await runBaselineInference(question: question, source: source, flags: flags, now: resolveNow, priorContext: priorContext)
         let inferenceMs = Timing.ms(inferenceStart.duration(to: clock.now))
 
         let record = QueryRunRecord(

@@ -40,6 +40,18 @@
 		8D26F9F63050F60B002649C2 /* VitalContext.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VitalContext.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8D26FA073050F60D002649C2 /* VitalContextTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VitalContextTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		8D26FA113050F60D002649C2 /* VitalContextUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VitalContextUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8DB403E13061A59500BA58E6 /* vitalcontext_VC-001.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-001.sql"; sourceTree = "<group>"; };
+		8DB403E23061A59500BA58E6 /* vitalcontext_VC-002.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-002.sql"; sourceTree = "<group>"; };
+		8DB403E33061A59500BA58E6 /* vitalcontext_VC-003.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-003.sql"; sourceTree = "<group>"; };
+		8DB403E43061A59500BA58E6 /* vitalcontext_VC-004.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-004.sql"; sourceTree = "<group>"; };
+		8DB403E53061A59500BA58E6 /* vitalcontext_VC-005.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-005.sql"; sourceTree = "<group>"; };
+		8DB403E63061A59500BA58E6 /* vitalcontext_VC-006.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-006.sql"; sourceTree = "<group>"; };
+		8DB403E73061A59500BA58E6 /* vitalcontext_VC-007.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-007.sql"; sourceTree = "<group>"; };
+		8DB403E83061A59500BA58E6 /* vitalcontext_VC-008.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = "vitalcontext_VC-008.sql"; sourceTree = "<group>"; };
+		8DB403EA3061A59500BA58E6 /* DATA_DICTIONARY.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = DATA_DICTIONARY.md; sourceTree = "<group>"; };
+		8DB403EB3061A59500BA58E6 /* validate_dataset.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = validate_dataset.py; sourceTree = "<group>"; };
+		8DB403EC3061A59500BA58E6 /* vitalcontext_synthetic_v1_1.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = vitalcontext_synthetic_v1_1.sql; sourceTree = "<group>"; };
+		8DB403ED3061A59500BA58E6 /* vitalcontext_truth_v1_1.sql */ = {isa = PBXFileReference; lastKnownFileType = text; path = vitalcontext_truth_v1_1.sql; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -115,6 +127,7 @@
 				8D26FA0A3050F60D002649C2 /* VitalContextTests */,
 				8D26FA143050F60D002649C2 /* VitalContextUITests */,
 				8D26F9F73050F60B002649C2 /* Products */,
+				8DB403EE3061A59500BA58E6 /* VitalContext_ Dataset */,
 			);
 			sourceTree = "<group>";
 		};
@@ -126,6 +139,33 @@
 				8D26FA113050F60D002649C2 /* VitalContextUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		8DB403E93061A59500BA58E6 /* persons */ = {
+			isa = PBXGroup;
+			children = (
+				8DB403E13061A59500BA58E6 /* vitalcontext_VC-001.sql */,
+				8DB403E23061A59500BA58E6 /* vitalcontext_VC-002.sql */,
+				8DB403E33061A59500BA58E6 /* vitalcontext_VC-003.sql */,
+				8DB403E43061A59500BA58E6 /* vitalcontext_VC-004.sql */,
+				8DB403E53061A59500BA58E6 /* vitalcontext_VC-005.sql */,
+				8DB403E63061A59500BA58E6 /* vitalcontext_VC-006.sql */,
+				8DB403E73061A59500BA58E6 /* vitalcontext_VC-007.sql */,
+				8DB403E83061A59500BA58E6 /* vitalcontext_VC-008.sql */,
+			);
+			path = persons;
+			sourceTree = "<group>";
+		};
+		8DB403EE3061A59500BA58E6 /* VitalContext_ Dataset */ = {
+			isa = PBXGroup;
+			children = (
+				8DB403E93061A59500BA58E6 /* persons */,
+				8DB403EA3061A59500BA58E6 /* DATA_DICTIONARY.md */,
+				8DB403EB3061A59500BA58E6 /* validate_dataset.py */,
+				8DB403EC3061A59500BA58E6 /* vitalcontext_synthetic_v1_1.sql */,
+				8DB403ED3061A59500BA58E6 /* vitalcontext_truth_v1_1.sql */,
+			);
+			path = "VitalContext_ Dataset";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */

@@ -47,6 +47,11 @@ final class ChatViewModel: ObservableObject {
         input = ""
 
         let turnIndex = session.turns.count
+        // The synthetic (Supabase) source needs injecting because it requires the authenticated
+        // client; HealthKit is built by the provider inside the runner.
+        let datasetSource = UserData.shared.dataSource == .synthetic
+            ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
+            : nil
         let runner = PipelineRunner(
             dataSource: UserData.shared.dataSource,
             contextStrategy: UserData.shared.contextStrategy,
@@ -56,7 +61,8 @@ final class ChatViewModel: ObservableObject {
             userID: userID,
             sessionID: session.id,
             turnIndex: turnIndex,
-            priorContext: conversationAnchor
+            priorContext: conversationAnchor,
+            datasetSource: datasetSource
         )
 
         let record: QueryRunRecord
