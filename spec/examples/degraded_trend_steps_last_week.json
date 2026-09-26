@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-degraded-trend-steps-week",
+  "configHash": "example-A4-degraded-context",
+  "representation": "full",
+  "degradedContext": true,
+  "ablation": [],
+  "question": "Have my steps been going up this past week?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "relativeDays": 7
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "trend",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-14",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 4,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps over the last 7 days, by day, 14 September to 20 September: 9,582 on 14 September and 9,115 on 20 September, a change of -467, a least-squares slope of -135 per day. 7 of the 7 days in the window have data. The direction is downward.",
+      "values": {
+        "steps.first": 9582.0,
+        "steps.last": 9115.0,
+        "steps.delta": -467.0,
+        "steps.slope": -134.85714285714286,
+        "steps.n_periods": 7,
+        "steps.n_periods_in_range": 7
+      },
+      "dates": {
+        "steps.period_from": "2026-09-14",
+        "steps.period_to": "2026-09-20",
+        "steps.first_from": "2026-09-14",
+        "steps.last_from": "2026-09-20"
+      },
+      "tokenCount": 60,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 60,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

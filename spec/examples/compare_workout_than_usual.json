@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-workout-usual",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Did I work out more than usual last week?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "workout_duration"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-07",
+        "to": "2026-09-13"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-10",
+        "to": "2026-09-06"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Workout time last week, 7 September to 13 September: 0m in total across 5 of 7 days recorded, or 0m per recorded day. There is no workout time data for 9 September, 10 September.",
+      "values": {
+        "workout_duration.current": 0.0,
+        "workout_duration.n_days": 5,
+        "workout_duration.n_days_in_period": 7,
+        "workout_duration.total": 0.0
+      },
+      "dates": {
+        "workout_duration.period_from": "2026-09-07",
+        "workout_duration.period_to": "2026-09-13",
+        "workout_duration.missing1": "2026-09-09",
+        "workout_duration.missing2": "2026-09-10"
+      },
+      "tokenCount": 45,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "Over the four weeks before, 10 August to 6 September, the total was 5h02m across 28 of 28 days recorded, or 11m per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -11m (-100.0%), lower.",
+      "values": {
+        "workout_duration.prior": 10.789285714285715,
+        "workout_duration.delta": -10.789285714285715,
+        "workout_duration.n_days_prior": 28,
+        "workout_duration.n_days_in_period_prior": 28,
+        "workout_duration.total_prior": 302.1,
+        "workout_duration.delta_pct": -100.00000000000001
+      },
+      "dates": {
+        "workout_duration.prior_from": "2026-08-10",
+        "workout_duration.prior_to": "2026-09-06"
+      },
+      "tokenCount": 61,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "Recorded on 71% of days in the first period and 100% in the second.",
+      "values": {
+        "workout_duration.coverage_pct": 71.42857142857143,
+        "workout_duration.coverage_pct_prior": 100.0
+      },
+      "dates": {},
+      "tokenCount": 17,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "The two periods are not equally well recorded, so the difference is less certain than it looks.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 24,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 147,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

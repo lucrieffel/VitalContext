@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-sleep-one-sided",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Did I sleep more in the week of 13 to 19 August than the week before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-08-13",
+        "to": "2026-08-19"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-06",
+        "to": "2026-08-12"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-13",
+      "to": "2026-08-19",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-06",
+      "to": "2026-08-12",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-07-16",
+      "to": "2026-08-12",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": 12,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "noData",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Time asleep, 13 August to 19 August, averaged 7h28m across 4 of 7 nights. There is no sleep data for the nights ending 17 August, 18 August, 19 August.",
+      "values": {
+        "sleep_duration.current": 447.95,
+        "sleep_duration.n_days": 4,
+        "sleep_duration.n_days_in_period": 7
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-08-13",
+        "sleep_duration.period_to": "2026-08-19",
+        "sleep_duration.missing1": "2026-08-17",
+        "sleep_duration.missing2": "2026-08-18",
+        "sleep_duration.missing3": "2026-08-19"
+      },
+      "tokenCount": 38,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 6 August to 12 August, time asleep has data for 0 of the 7 nights, so there is no comparison figure.",
+      "values": {
+        "sleep_duration.prior": null,
+        "sleep_duration.delta": null,
+        "sleep_duration.n_days_prior": 0,
+        "sleep_duration.n_days_in_period_prior": 7
+      },
+      "dates": {
+        "sleep_duration.prior_from": "2026-08-06",
+        "sleep_duration.prior_to": "2026-08-12"
+      },
+      "tokenCount": 27,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "Recorded on 57% of nights in the first period and 0% in the second.",
+      "values": {
+        "sleep_duration.coverage_pct": 57.142857142857146,
+        "sleep_duration.coverage_pct_prior": 0.0
+      },
+      "dates": {},
+      "tokenCount": 17,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "Less than half of the nights in at least one period were recorded. One of the two periods has no data, so no difference is given.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 33,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 115,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

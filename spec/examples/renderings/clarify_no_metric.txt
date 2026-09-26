@@ -1,0 +1,12 @@
+Question: How am I doing?
+
+=== prose ===
+The question names no measurement and no period. Possible readings: time asleep over the last two weeks, daily steps over the last two weeks, or resting heart rate over the last two weeks.
+
+=== fields ===
+Answer
+note: The question names no measurement and no period.
+note: Possible readings: time asleep over the last two weeks, daily steps over the last two weeks, or resting heart rate over the last two weeks.
+
+=== json ===
+{"Answer": {"notes": ["The question names no measurement and no period.", "Possible readings: time asleep over the last two weeks, daily steps over the last two weeks, or resting heart rate over the last two weeks."]}}

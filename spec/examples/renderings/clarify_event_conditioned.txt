@@ -1,0 +1,12 @@
+Question: How was my sleep after days I worked out?
+
+=== prose ===
+The data cannot yet line up workout days with the night that follows. Possible readings: time asleep in weeks with more exercise, time asleep over the last two weeks, or workout time over the last two weeks.
+
+=== fields ===
+Answer
+note: The data cannot yet line up workout days with the night that follows.
+note: Possible readings: time asleep in weeks with more exercise, time asleep over the last two weeks, or workout time over the last two weeks.
+
+=== json ===
+{"Answer": {"notes": ["The data cannot yet line up workout days with the night that follows.", "Possible readings: time asleep in weeks with more exercise, time asleep over the last two weeks, or workout time over the last two weeks."]}}

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-sleep-exercise-reversed",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Do I sleep longer in weeks when I exercise more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "week",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "exercise_minutes",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "week",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and exercise minutes.",
+      "values": {
+        "sleep_duration.n_periods": 26,
+        "sleep_duration.n_periods_in_range": 26
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-03-23",
+        "sleep_duration.period_to": "2026-09-20"
+      },
+      "tokenCount": 29,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Weeks were split into thirds by exercise minutes per recorded day. Lowest third, 14m to 37m a day, 9 weeks: time asleep averaged 7h34m a night. Middle third, 39m to 49m a day, 9 weeks: time asleep averaged 7h32m a night. Highest third, 49m to 1h05m a day, 8 weeks: time asleep averaged 7h26m a night. Highest minus lowest: -8m, lower in the highest group. Time asleep goes down from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "sleep_duration.bucket1": 454.02566137566134,
+        "sleep_duration.bucket1.n": 9,
+        "exercise_minutes.bucket1.min": 13.714285714285714,
+        "exercise_minutes.bucket1.max": 36.857142857142854,
+        "sleep_duration.bucket2": 452.497619047619,
+        "sleep_duration.bucket2.n": 9,
+        "exercise_minutes.bucket2.min": 38.714285714285715,
+        "exercise_minutes.bucket2.max": 48.57142857142857,
+        "sleep_duration.bucket3": 445.7002976190476,
+        "sleep_duration.bucket3.n": 8,
+        "exercise_minutes.bucket3.min": 48.714285714285715,
+        "exercise_minutes.bucket3.max": 64.71428571428571,
+        "sleep_duration.delta": -8.32536375661374
+      },
+      "dates": {},
+      "tokenCount": 124,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 153,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

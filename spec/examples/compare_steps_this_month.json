@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-steps-this-month",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How are my steps this month compared with last month?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "calendarMonth": 0
+    },
+    "comparisonPeriod": {
+      "calendarMonth": -1
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-01",
+      "to": "2026-09-20",
+      "isPartial": true
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-01",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-04",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.33235189317462704,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps this month, 1 September to 20 September: 168,987 in total across 20 of 20 days recorded, or 8,449 per recorded day.",
+      "values": {
+        "steps.current": 8449.35,
+        "steps.n_days": 20,
+        "steps.n_days_in_period": 20,
+        "steps.total": 168987.0
+      },
+      "dates": {
+        "steps.period_from": "2026-09-01",
+        "steps.period_to": "2026-09-20"
+      },
+      "tokenCount": 31,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 1 August to 31 August, the total was 300,860 across 31 of 31 days recorded, or 9,705 per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -1,256 (-12.9%), lower.",
+      "values": {
+        "steps.prior": 9705.161290322581,
+        "steps.delta": -1255.811290322581,
+        "steps.n_days_prior": 31,
+        "steps.n_days_in_period_prior": 31,
+        "steps.total_prior": 300860.0,
+        "steps.delta_pct": -12.939623080502562
+      },
+      "dates": {
+        "steps.prior_from": "2026-08-01",
+        "steps.prior_to": "2026-08-31"
+      },
+      "tokenCount": 55,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "This month is still in progress, so its figures cover only the days so far.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 19,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 105,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

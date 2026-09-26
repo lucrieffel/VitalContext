@@ -1,0 +1,25 @@
+Question: How has my sleep changed over the past six months?
+
+=== prose ===
+Time asleep over the past six months, 23 March to 20 September; the record covers only 31 August to 20 September: 7h26m on 31 August and 7h56m on 20 September, a change of +31m, a least-squares slope of +1m per night. 19 of the 182 nights in the window have data. Over 31 August to 20 September, the direction is upward.
+The record starts on 31 August and holds 21 days; 161 of the requested days come before it. Shown by night because there were too few weeks with data.
+
+=== fields ===
+Answer
+measurement: time asleep
+period: 23 March to 20 September
+record starts: 31 August
+each point: one night
+first night, 31 August: 7h26m
+last night, 20 September: 7h56m
+change, first to last: +31m
+least-squares slope: +1m per night
+nights with data: 19 of 182
+direction, 31 August to 20 September: upward
+
+Limitations
+note: The record starts on 31 August and holds 21 days; 161 of the requested days come before it.
+note: Shown by night because there were too few weeks with data.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "period": "23 March to 20 September", "record starts": "31 August", "each point": "one night", "first night, 31 August": "7h26m", "last night, 20 September": "7h56m", "change, first to last": "+31m", "least-squares slope": "+1m per night", "nights with data": "19 of 182", "direction, 31 August to 20 September": "upward"}, "Limitations": {"notes": ["The record starts on 31 August and holds 21 days; 161 of the requested days come before it.", "Shown by night because there were too few weeks with data."]}}

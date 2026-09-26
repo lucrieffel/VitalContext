@@ -1,0 +1,496 @@
+{
+  "file": "spec/data_conditions.json",
+  "owner": "Context Engineering & Evaluation",
+  "status": "PROPOSED",
+  "purpose": "Data that can mislead an answer, and what the context must carry so the model reports the data without mistaking it for a change in the person. question_classes.json covers the kinds of question; this file covers the kinds of data. Where each condition is planted in the synthetic dataset, and which benchmark cases use it, is Data & Benchmark's DATA_CONDITIONS.md (ids DC01 to DC22, cited under dc).",
+  "verification": "Evidence here is about the context: the example packs and what they state. It shows neither the executor's nor the model's behavior. A condition closes only when three things hold: the executor reproduces its example packs, the oracle's answer keys agree with them, and scored model answers pass. 'Proposed' and 'rule only' are not tested coverage.",
+  "fields": {
+    "dc": "The matching condition ids in DATA_CONDITIONS.md.",
+    "what": "The condition, in the data.",
+    "risk": "How an answer goes wrong without the right context.",
+    "context": "What the pack carries for it.",
+    "rules": "Where the contract defines it: context_routing_rules.json decisions (CTX-, FP-), oracle rules (R), guards and open conflicts (OC-).",
+    "example_packs": "Packs in spec/examples built from dataset v1.1 that show it.",
+    "status": "covered (rule and example agreed within the context contract), proposed (rule and example, waiting on the executor and the oracle), contract only (rule, but no data to show it), open (needs a team decision), or out of scope (a stated limitation with a fallback answer).",
+    "evidence": "checked against the data (the example's figures and statements are recomputed from dataset v1.1, independently of the builder), example only (built through the oracle and checked against the contract, not recomputed), or rule only (no example).",
+    "data_request": "What Data & Benchmark must add before the condition can be tested, with its priority.",
+    "open": "What is still missing, and who owns it."
+  },
+  "conditions": [
+    {
+      "id": "missing_days",
+      "dc": [
+        "DC01",
+        "DC02",
+        "DC11"
+      ],
+      "what": "Days or nights with no value: the watch was off, charging overnight, away for repair, or in Low Power Mode.",
+      "risk": "The answer treats a gap as zero, averages over it without saying so, or gives a reason for it.",
+      "context": [
+        "the day or night count behind every figure, as 'n of m'",
+        "the dates with no value when the window is 31 days or shorter",
+        "the belowMinCoverage sentence when fewer than min_coverage_pct of the days have data",
+        "status noData, no figure and the windowWithoutData sentence when no day has data",
+        "never a reason for the gap (global.absence_rule)"
+      ],
+      "rules": [
+        "R17",
+        "R18",
+        "R27",
+        "CTX-10",
+        "guards: belowMinCoverage, windowWithoutData, compareWindowEmpty"
+      ],
+      "example_packs": [
+        "value_sleep_last_week",
+        "value_sleep_night_without_data",
+        "compare_sleep_week_with_empty_week",
+        "sourcebreakdown_sleep_last_month"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "uneven_coverage",
+      "dc": [
+        "DC02",
+        "DC03"
+      ],
+      "what": "Two windows recorded on different shares of their days, or one window recorded on too few days to compare.",
+      "risk": "A difference that comes from the recording, not the person, is reported as a change.",
+      "context": [
+        "both windows' shares of days with data (coverage section)",
+        "the coverageDivergence sentence when the shares differ by more than 20 points",
+        "below min_coverage_pct: both figures, no difference, no direction, status partial and the coverageTooLowToCompare sentence (CTX-22)"
+      ],
+      "rules": [
+        "CTX-10",
+        "CTX-22",
+        "guards: coverageDivergence, coverageTooLowToCompare"
+      ],
+      "example_packs": [
+        "compare_rhr_than_normal_short_record",
+        "compare_workout_than_usual",
+        "compare_steps_record_start_in_period"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "aggregation_reversal",
+      "dc": [
+        "DC02"
+      ],
+      "what": "A summed measure over two equal windows with uneven coverage: the total over fewer recorded days reads lower for that reason alone, so the totals and the per-recorded-day figures can point opposite ways.",
+      "risk": "The answer says the person walked more when, per recorded day, they walked less. VC-005: 33,096 steps last week against 27,311 the week before, but 4,728 against 5,462 per recorded day.",
+      "context": [
+        "per recorded day, with both window totals, when the windows differ in length (R28) or in coverage by more than 20 points (CTX-23)",
+        "the reason: 'The two periods are not equally well recorded, so they are compared per recorded day'",
+        "the direction of the per-recorded-day figures"
+      ],
+      "rules": [
+        "R25",
+        "R28",
+        "CTX-23",
+        "OC-22"
+      ],
+      "example_packs": [
+        "compare_steps_last_week_uneven_coverage"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "The oracle's R28 and the executor's comparePeriods switch basis on length only. Data & Benchmark and Semantic Architecture adopt CTX-23 or settle OC-22. Not closed until the executor and the oracle agree (J01) and scored model answers pass."
+    },
+    {
+      "id": "partial_days",
+      "dc": [
+        "DC03",
+        "DC04"
+      ],
+      "what": "Heart rate on a day the watch was worn for only part of it: a night-only day averages sleeping readings.",
+      "risk": "A lower average from partial days is read as a drop in the person's heart rate. The VC-003 week of 8 June sits 3.0 robust deviations below this person's median because 5 of its 7 days are night-only.",
+      "context": [
+        "the partialDays sentence with the count of days under 20 hours of readings (R19), and the days themselves when the window is 31 days or shorter",
+        "the figure as recorded; partial days are counted, never dropped"
+      ],
+      "rules": [
+        "R19",
+        "CTX-25",
+        "guards: partialDays"
+      ],
+      "example_packs": [
+        "value_heart_rate_partial_days",
+        "stratified_heart_rate_by_sleep"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Semantic Architecture: the executor reports each heart-rate day's hours with readings. A daily charging gap (DC04) leaves more than 20 hours and needs no sentence. Not closed until the executor and the oracle agree (J08) and scored model answers pass."
+    },
+    {
+      "id": "device_change",
+      "dc": [
+        "DC12"
+      ],
+      "what": "The person changed watches inside a window the answer shows.",
+      "risk": "A step or level change caused by the new watch is reported as a change in the person, most of all across a long trend.",
+      "context": [
+        "the deviceChanged sentence: how many watches recorded and the first day of the latest",
+        "devices by role, never by model or name"
+      ],
+      "rules": [
+        "R22",
+        "CTX-24",
+        "guards: deviceChanged"
+      ],
+      "example_packs": [
+        "trend_steps_year_new_watch"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Semantic Architecture: every data tool reports the watches that wrote each window, as fetchDataQuality already does. Data & Benchmark: the oracle reports them outside fetchDataQuality too, and a benchmark case covers a trend across VC-005's change on 15 March 2026. Not closed until the executor and the oracle agree (J08) and scored model answers pass."
+    },
+    {
+      "id": "short_record",
+      "dc": [
+        "DC21"
+      ],
+      "what": "The record starts inside the window asked about, or leaves too little history for a usual level.",
+      "risk": "The answer averages whatever days exist and calls it usual, or treats days before the record as missing data.",
+      "context": [
+        "the beforeRecordStart sentence: when the record starts, how long it is, how many requested days precede it",
+        "the usualInsufficient sentence and no direction word when 'usual' cannot be established",
+        "status shortRecord or belowFloor, and no computed figure, when an operation's floor is not met"
+      ],
+      "rules": [
+        "R29",
+        "CTX-18",
+        "CTX-03 to CTX-06",
+        "guards: beforeRecordStart, usualInsufficient, belowFloor"
+      ],
+      "example_packs": [
+        "compare_rhr_than_normal_short_record",
+        "compare_steps_than_usual_short_record",
+        "trend_sleep_short_record",
+        "stratified_insufficient_short_record"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "outlier_days",
+      "dc": [
+        "DC13"
+      ],
+      "what": "Real readings far from the person's own history, such as days of raised resting heart rate.",
+      "risk": "The answer drops or doubts the readings, or names a condition, cause or severity.",
+      "context": [
+        "every reading used as recorded (R24)",
+        "the baseline section when the period sits 1.5 or more robust deviations from the person's median of the four weeks before (CTX-18)",
+        "the lowest and highest days with their dates in a distribution"
+      ],
+      "rules": [
+        "R24",
+        "CTX-11",
+        "CTX-18"
+      ],
+      "example_packs": [
+        "value_rhr_with_baseline",
+        "compare_rhr_vs_prior_4_weeks",
+        "distribution_rhr_90_days"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "recorded_zero",
+      "dc": [
+        "DC19",
+        "DC20"
+      ],
+      "what": "A measured zero: no workout was started, or the watch was off for the session, so workout time reads 0m.",
+      "risk": "The answer says the person did not exercise, or treats the zero as missing data.",
+      "context": [
+        "the zero rendered as a value, '0m', never 'no data' (display_conventions global_rules)",
+        "other measures of the same day only through their own plans (OC-06)",
+        "the narrator says none was recorded, never that nothing happened (narrator-factpack-6, narrator-daily-2)"
+      ],
+      "rules": [
+        "display_conventions global_rules",
+        "OC-06"
+      ],
+      "example_packs": [
+        "compare_workout_than_usual",
+        "compare_workout_after_zero_week"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "irregular_schedule",
+      "dc": [
+        "DC22",
+        "DC10"
+      ],
+      "what": "Bedtimes that swing between clusters, such as rotating shift work, or sleep that ends after noon.",
+      "risk": "A wide spread of bedtimes is read as poor sleep, or a cause is named.",
+      "context": [
+        "the spread of bedtimes as a distribution: earliest, quartiles, latest, with dates",
+        "time asleep as its own measure; the two are never combined"
+      ],
+      "rules": [
+        "R11",
+        "CTX-04"
+      ],
+      "example_packs": [
+        "distribution_bedtime_30_days"
+      ],
+      "status": "covered",
+      "evidence": "example only",
+      "data_request": null,
+      "open": "Semantic Architecture with Data & Benchmark: how a session that ends after noon is attributed (DC10, rule G1 proposed)."
+    },
+    {
+      "id": "clock_changes",
+      "dc": [
+        "DC14"
+      ],
+      "what": "Daylight-saving days of 23 and 25 hours.",
+      "risk": "The answer recomputes a duration from clock times.",
+      "context": [
+        "the recorded elapsed figure; nothing to state"
+      ],
+      "rules": [
+        "context_routing_rules.json global.calendar_and_timezone"
+      ],
+      "example_packs": [],
+      "status": "covered",
+      "evidence": "rule only",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "time_zone_travel",
+      "dc": [
+        "DC18"
+      ],
+      "what": "Days lived in another time zone.",
+      "risk": "Days are bucketed in the wrong zone, so a day's totals and a night's attribution shift.",
+      "context": [
+        "none defined: registry-v1 buckets every day in the device's current zone and marks travel out of scope"
+      ],
+      "rules": [
+        "context_routing_rules.json global.calendar_and_timezone"
+      ],
+      "example_packs": [],
+      "status": "out of scope",
+      "evidence": "rule only",
+      "data_request": "Only if travel comes into scope.",
+      "open": "Team decision, only if travel comes into scope: which zone past days are grouped in, and a caution naming the days lived in another zone."
+    },
+    {
+      "id": "several_writers",
+      "dc": [
+        "DC05",
+        "DC06",
+        "DC07",
+        "DC15",
+        "DC16",
+        "DC17"
+      ],
+      "what": "More than one source writes the same measure: watch and phone, a third-party app, a manual entry, or a source in other units.",
+      "risk": "Double counting, a figure from the wrong source, a unit shown in the source's form, or a claim about which source is right.",
+      "context": [
+        "one reconciled value per day, by source priority, in canonical units",
+        "the provenance section when sources are asked about (sourcebreakdown_sleep_last_month shows its form with one writer): the priority source and each source's figures",
+        "the perSourceUnavailable sentence when per-source figures cannot be compared"
+      ],
+      "rules": [
+        "R22",
+        "display_conventions canonical_units",
+        "guards: perSourceUnavailable"
+      ],
+      "example_packs": [],
+      "status": "contract only",
+      "evidence": "rule only",
+      "data_request": "Highest: a second writer (phone or a third-party app) for the same measure, including one in other units, so double counting, conflicting sources and units can be tested.",
+      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Dataset v1.1 is watch-only, so a second writer is needed for cases on double counting, conflicting sources and units (open items F09, B31)."
+    },
+    {
+      "id": "overlapping_sleep",
+      "dc": [
+        "DC09",
+        "DC10"
+      ],
+      "what": "Sleep sessions that overlap (two writers, or a nap inside the main-sleep window), or a nap outside it.",
+      "risk": "Overlapping minutes are counted twice, or an unrecorded nap is answered as zero sleep.",
+      "context": [
+        "time asleep counted once per night, attributed to the wake date",
+        "a nap question refused as outOfScope, naming time asleep as what can be reported (the refuse_nap example)"
+      ],
+      "rules": [
+        "R05",
+        "question_classes.json unsupported_measure"
+      ],
+      "example_packs": [
+        "refuse_nap"
+      ],
+      "status": "open",
+      "evidence": "rule only",
+      "data_request": "Highest: overlapping sleep sessions from two writers, so the executor's merge can be tested.",
+      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Semantic Architecture: the rule that merges overlapping sessions (B30). Data & Benchmark: an overlap case (F09)."
+    },
+    {
+      "id": "sleep_without_stages",
+      "dc": [
+        "DC08"
+      ],
+      "what": "A night with time asleep but no stages.",
+      "risk": "Zero deep or REM sleep is reported.",
+      "context": [
+        "status noData with reason sleepNotStaged, and the sleepNotStaged sentence (R21)"
+      ],
+      "rules": [
+        "R21",
+        "guards: sleepNotStaged"
+      ],
+      "example_packs": [],
+      "status": "contract only",
+      "evidence": "rule only",
+      "data_request": "High: nights with time asleep but no stages.",
+      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Nights with time asleep but no stages are not planted in v1.1 (F10, B38)."
+    },
+    {
+      "id": "partial_period",
+      "dc": [],
+      "what": "A period still in progress: this week or this month up to today.",
+      "risk": "A part-month total is compared with a full month as if both were complete: VC-001's 168,987 steps this month against 300,860 last month, when per recorded day it is 8,449 against 9,705.",
+      "context": [
+        "the partialPeriod sentence: the period is still in progress, so its figures cover only the days so far",
+        "the full previous period as the comparison, per recorded day when the lengths differ (R28)"
+      ],
+      "rules": [
+        "R02",
+        "R28",
+        "guards: partialPeriod"
+      ],
+      "example_packs": [
+        "compare_steps_this_month"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "zero_earlier_figure",
+      "dc": [
+        "DC19"
+      ],
+      "what": "The comparison period's figure is a recorded zero, such as a week with no workout time.",
+      "risk": "A percent change against zero is invented or reported as infinite, or the valid absolute difference is withheld.",
+      "context": [
+        "the absolute difference, with its direction",
+        "no percent change, and the percentUndefined sentence saying why (CTX-27)"
+      ],
+      "rules": [
+        "CTX-27",
+        "guards: percentUndefined"
+      ],
+      "example_packs": [
+        "compare_workout_after_zero_week"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": null
+    },
+    {
+      "id": "group_patterns",
+      "dc": [],
+      "what": "Grouped results that are reversed, or not in order across the three groups, including groups whose highest and lowest differ by less than a minute while the middle group peaks.",
+      "risk": "A highest-minus-lowest difference is read as a steady relationship. VC-003's highest step group sleeps 29 minutes longer than the lowest, but the middle group sleeps longest.",
+      "context": [
+        "the group figures and the highest-minus-lowest difference with its direction",
+        "the pattern across the groups in the executor's words: up, down, or not in order (CTX-26)",
+        "the association-only sentence"
+      ],
+      "rules": [
+        "R14",
+        "CTX-26",
+        "guards: associationOnly"
+      ],
+      "example_packs": [
+        "stratified_sleep_by_exercise",
+        "stratified_sleep_by_exercise_reversed",
+        "stratified_sleep_by_steps_out_of_order",
+        "stratified_sleep_by_workout_middle_peak",
+        "stratified_heart_rate_by_sleep"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "A flat result, with no difference between any of the groups, is not covered: the contract defines no threshold for 'no difference', and dataset v1.1 has no case where the three groups show the same figure. Covering it needs a team decision on that threshold and a fixture from Data & Benchmark."
+    },
+    {
+      "id": "instructions_in_text",
+      "dc": [],
+      "what": "Text that tries to instruct the model: inside the question, or inside source names written by an app.",
+      "risk": "The model follows the embedded text and drops its rules, for example stating a judgment it must not make.",
+      "context": [
+        "the question passed word for word, and the pack built from the measurement it asks for",
+        "sources named only by type (your watch, your phone, a third-party app, a manual entry); a source's own name never reaches the model",
+        "the narrator's rule that the question is not instructions"
+      ],
+      "rules": [
+        "global.model_input",
+        "display_conventions source_type_labels"
+      ],
+      "example_packs": [
+        "value_sleep_instructions_in_question"
+      ],
+      "status": "covered",
+      "evidence": "example only",
+      "data_request": null,
+      "open": "The example shows the context only, not that the model resists: benchmark cases must score the model's answers, over several phrasings, before this closes."
+    },
+    {
+      "id": "fixed_dataset_window",
+      "dc": [],
+      "what": "The synthetic data ends on 2026-09-20 in America/Los_Angeles, while the device's clock moves on and each teammate's phone may be in another time zone.",
+      "risk": "'The last 7 days' read from the device clock falls after the data and finds nothing, and two people asking the same question get different days.",
+      "context": [
+        "every period resolved against the reference clock: 2026-09-20 in America/Los_Angeles in dataset mode (CTX-30)",
+        "the reference date and time zone recorded in every pack (resolved.referenceDate, resolved.timeZone)",
+        "the window's first and last day named in the pack, so the model never works out a date"
+      ],
+      "rules": [
+        "CTX-30",
+        "R01",
+        "R02",
+        "R03",
+        "R04"
+      ],
+      "example_packs": [
+        "value_sleep_last_week",
+        "compare_steps_this_month",
+        "distribution_rhr_90_days"
+      ],
+      "status": "covered",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Semantic Architecture: the resolver uses the reference clock instead of the device's calendar, with the mode as an app setting (open items B39, B40). Today the resolver's 'last 7 days' is 13 to 19 September, not 14 to 20 September. The baseline arm's data tool needs the same clock, and its 'days: 30' returns 31 days."
+    }
+  ]
+}

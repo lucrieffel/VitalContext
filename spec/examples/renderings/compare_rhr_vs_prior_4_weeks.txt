@@ -1,0 +1,23 @@
+Question: What did my resting heart rate do from 28 July to 3 August, compared with the four weeks before?
+
+=== prose ===
+Resting heart rate, 28 July to 3 August, averaged 71.9 bpm across 7 of 7 days.
+From 30 June to 27 July it averaged 61.6 bpm across 28 of 28 days. The difference is +10.4 bpm (+16.8%): higher.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+period: 28 July to 3 August
+average: 71.9 bpm
+days with data: 7 of 7
+
+Comparison
+period: 30 June to 27 July
+average: 61.6 bpm
+days with data: 28 of 28
+difference: +10.4 bpm
+difference in percent: +16.8%
+direction: higher
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "period": "28 July to 3 August", "average": "71.9 bpm", "days with data": "7 of 7"}, "Comparison": {"period": "30 June to 27 July", "average": "61.6 bpm", "days with data": "28 of 28", "difference": "+10.4 bpm", "difference in percent": "+16.8%", "direction": "higher"}}

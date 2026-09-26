@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-streak-steps",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How many days in a row have I reached 10,000 steps in the last 30 days?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "relativeDays": 30
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "streak",
+    "stratifyBy": null,
+    "filters": [
+      {
+        "threshold": {
+          "direction": "atLeast",
+          "value": 10000
+        }
+      }
+    ]
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-22",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 14,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the last 30 days, 22 August to 20 September, steps reached 10,000 or more on 8 days. The longest run was 3 days in a row, 28 August to 30 August. No run is in progress: the current run is 0 days.",
+      "values": {
+        "steps.threshold": 10000,
+        "steps.n_days_qualifying": 8,
+        "steps.longest_run": 3,
+        "steps.current_run": 0,
+        "steps.n_days_in_period": 30
+      },
+      "dates": {
+        "steps.period_from": "2026-08-22",
+        "steps.period_to": "2026-09-20",
+        "steps.longest_run_from": "2026-08-28",
+        "steps.longest_run_to": "2026-08-30"
+      },
+      "tokenCount": 50,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 50,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

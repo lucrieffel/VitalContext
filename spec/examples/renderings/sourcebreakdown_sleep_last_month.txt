@@ -1,0 +1,36 @@
+Question: Why is so much of my sleep missing last month?
+
+=== prose ===
+Sleep was recorded on 14 of the 31 nights last month, 1 August to 31 August (45%).
+17 nights have no sleep data; 4 runs of two or more nights: 1 August to 2 August (2 nights), 5 August to 12 August (8 nights), 17 August to 20 August (4 nights), and 28 August to 30 August (3 nights). On 12 of them there is no data for any measure; on 5, other measures have data but sleep does not.
+Every recorded night came from your watch, which took priority, averaging 7h08m on the 14 nights it recorded. No other source wrote sleep in this period.
+Less than half of the nights last month were recorded.
+
+=== fields ===
+Answer
+measurement: time asleep
+period: 1 August to 31 August
+nights with data: 14 of 31
+share of nights with data: 45%
+
+Coverage
+nights without data: 17
+runs of two or more nights without data: 4
+run without data, 1 August to 2 August: 2 nights
+run without data, 5 August to 12 August: 8 nights
+run without data, 17 August to 20 August: 4 nights
+run without data, 28 August to 30 August: 3 nights
+of those, no data for any measure: 12
+of those, other measures have data: 5
+
+Sources
+priority source: your watch
+your watch, average: 7h08m
+your watch, nights with data: 14
+note: No other source wrote sleep in this period.
+
+Limitations
+note: Less than half of the nights last month were recorded.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "period": "1 August to 31 August", "nights with data": "14 of 31", "share of nights with data": "45%"}, "Coverage": {"nights without data": "17", "runs of two or more nights without data": "4", "run without data, 1 August to 2 August": "2 nights", "run without data, 5 August to 12 August": "8 nights", "run without data, 17 August to 20 August": "4 nights", "run without data, 28 August to 30 August": "3 nights", "of those, no data for any measure": "12", "of those, other measures have data": "5"}, "Sources": {"priority source": "your watch", "your watch, average": "7h08m", "your watch, nights with data": "14", "notes": ["No other source wrote sleep in this period."]}, "Limitations": {"notes": ["Less than half of the nights last month were recorded."]}}

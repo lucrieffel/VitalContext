@@ -1,0 +1,23 @@
+Question: Have my steps been going up over the past year?
+
+=== prose ===
+Steps over the past year by calendar month, per recorded day, 21 September 2025 to 20 September: 6,389 a day in October 2025 and 9,796 a day in August 2026, a change of +3,407, a least-squares slope of +308 per month. 11 of the 11 months in the window have data. The direction is upward.
+The part-months at each end of the window, September 2025 and September 2026, were left out.
+
+=== fields ===
+Answer
+measurement: steps
+period: 21 September 2025 to 20 September
+each point: one month, per recorded day
+first month, October 2025: 6,389
+last month, August 2026: 9,796
+change, first to last: +3,407
+least-squares slope: +308 per month
+months with data: 11 of 11
+direction: upward
+
+Limitations
+note: The part-months at each end of the window, September 2025 and September 2026, were left out.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "21 September 2025 to 20 September", "each point": "one month, per recorded day", "first month, October 2025": "6,389", "last month, August 2026": "9,796", "change, first to last": "+3,407", "least-squares slope": "+308 per month", "months with data": "11 of 11", "direction": "upward"}, "Limitations": {"notes": ["The part-months at each end of the window, September 2025 and September 2026, were left out."]}}

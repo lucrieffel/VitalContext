@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-sourcebreakdown-sleep",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Why is so much of my sleep missing last month?",
+  "plan": {
+    "intent": "data_quality",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "calendarMonth": -1
+    },
+    "comparisonPeriod": null,
+    "grain": "month",
+    "aggregator": "mean",
+    "operation": "sourceBreakdown",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-01",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "month",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Sleep was recorded on 14 of the 31 nights last month, 1 August to 31 August (45%).",
+      "values": {
+        "sleep_duration.n_days": 14,
+        "sleep_duration.n_days_in_period": 31,
+        "sleep_duration.coverage_pct": 45.2
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-08-01",
+        "sleep_duration.period_to": "2026-08-31"
+      },
+      "tokenCount": 21,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "17 nights have no sleep data; 4 runs of two or more nights: 1 August to 2 August (2 nights), 5 August to 12 August (8 nights), 17 August to 20 August (4 nights), and 28 August to 30 August (3 nights). On 12 of them there is no data for any measure; on 5, other measures have data but sleep does not.",
+      "values": {
+        "sleep_duration.n_days_empty": 17,
+        "sleep_duration.n_days_empty_all": 12,
+        "sleep_duration.n_days_empty_metric_only": 5,
+        "sleep_duration.gap1.n_days": 2,
+        "sleep_duration.gap2.n_days": 8,
+        "sleep_duration.gap3.n_days": 4,
+        "sleep_duration.gap4.n_days": 3,
+        "sleep_duration.n_gap_runs": 4
+      },
+      "dates": {
+        "sleep_duration.gap1_from": "2026-08-01",
+        "sleep_duration.gap1_to": "2026-08-02",
+        "sleep_duration.gap2_from": "2026-08-05",
+        "sleep_duration.gap2_to": "2026-08-12",
+        "sleep_duration.gap3_from": "2026-08-17",
+        "sleep_duration.gap3_to": "2026-08-20",
+        "sleep_duration.gap4_from": "2026-08-28",
+        "sleep_duration.gap4_to": "2026-08-30"
+      },
+      "tokenCount": 75,
+      "ablatable": true
+    },
+    {
+      "name": "provenance",
+      "content": "Every recorded night came from your watch, which took priority, averaging 7h08m on the 14 nights it recorded. No other source wrote sleep in this period.",
+      "values": {
+        "sleep_duration.src_watch": 427.5571428571429,
+        "sleep_duration.src_watch.n_days": 14
+      },
+      "dates": {},
+      "tokenCount": 39,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "Less than half of the nights last month were recorded.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 14,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 149,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notApplicable",
+    "provenance": "included",
+    "limitations": "included"
+  }
+}

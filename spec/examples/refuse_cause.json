@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-refuse-cause",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Why did my resting heart rate go up this week?",
+  "plan": {
+    "intent": "refuse",
+    "scope": {
+      "refuse": {
+        "reason": "unanswerable"
+      }
+    },
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "relativeDays": 14
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": null,
+  "status": {
+    "code": "notRetrieved",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "This asks what caused a change, which the data cannot show; it shows how a measurement changed, not why. Resting heart rate this week compared with the week before can be reported instead.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 47,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 47,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notApplicable",
+    "baseline": "notApplicable",
+    "provenance": "notApplicable",
+    "limitations": "notApplicable"
+  }
+}

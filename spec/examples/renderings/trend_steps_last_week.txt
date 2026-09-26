@@ -1,0 +1,18 @@
+Question: Have my steps been going up this past week?
+
+=== prose ===
+Steps over the last 7 days, by day, 14 September to 20 September: 7 of the 7 days in the window have data.
+There were too few days with data for this, so it was not computed.
+
+=== fields ===
+Answer
+measurement: steps
+period: 14 September to 20 September
+each point: one day
+days with data: 7 of 7
+
+Limitations
+note: There were too few days with data for this, so it was not computed.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "14 September to 20 September", "each point": "one day", "days with data": "7 of 7"}, "Limitations": {"notes": ["There were too few days with data for this, so it was not computed."]}}

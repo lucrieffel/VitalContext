@@ -1,0 +1,23 @@
+Question: How did my exercise minutes last week compare with the week before?
+
+=== prose ===
+Exercise minutes, 7 September to 13 September, totalled 3h23m across 7 of 7 days.
+From 31 August to 6 September it totalled 3h34m across 7 of 7 days. The difference is -11m (-5.1%): lower.
+
+=== fields ===
+Answer
+measurement: exercise minutes
+period: 7 September to 13 September
+total: 3h23m
+days with data: 7 of 7
+
+Comparison
+period: 31 August to 6 September
+total: 3h34m
+days with data: 7 of 7
+difference: -11m
+difference in percent: -5.1%
+direction: lower
+
+=== json ===
+{"Answer": {"measurement": "exercise minutes", "period": "7 September to 13 September", "total": "3h23m", "days with data": "7 of 7"}, "Comparison": {"period": "31 August to 6 September", "total": "3h34m", "days with data": "7 of 7", "difference": "-11m", "difference in percent": "-5.1%", "direction": "lower"}}

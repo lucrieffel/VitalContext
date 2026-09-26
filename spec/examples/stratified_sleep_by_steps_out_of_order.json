@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-sleep-steps-out-of-order",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Do I sleep longer in weeks when I walk more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "week",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "steps",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "week",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and steps.",
+      "values": {
+        "sleep_duration.n_periods": 26,
+        "sleep_duration.n_periods_in_range": 26
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-03-23",
+        "sleep_duration.period_to": "2026-09-20"
+      },
+      "tokenCount": 26,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Weeks were split into thirds by steps per recorded day. Lowest third, 1,687 to 6,316 a day, 9 weeks: time asleep averaged 6h50m a night. Middle third, 6,434 to 6,936 a day, 9 weeks: time asleep averaged 7h24m a night. Highest third, 6,985 to 8,578 a day, 8 weeks: time asleep averaged 7h19m a night. Highest minus lowest: +29m, higher in the highest group. Time asleep does not go up or down steadily across the groups: it is highest in the middle group. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "sleep_duration.bucket1": 410.3126984126984,
+        "sleep_duration.bucket1.n": 9,
+        "steps.bucket1.min": 1687.0,
+        "steps.bucket1.max": 6315.714285714285,
+        "sleep_duration.bucket2": 444.4301587301587,
+        "sleep_duration.bucket2.n": 9,
+        "steps.bucket2.min": 6434.0,
+        "steps.bucket2.max": 6935.714285714285,
+        "sleep_duration.bucket3": 439.4821428571429,
+        "sleep_duration.bucket3.n": 8,
+        "steps.bucket3.min": 6984.714285714285,
+        "steps.bucket3.max": 8578.142857142857,
+        "sleep_duration.delta": 29.16944444444448
+      },
+      "dates": {},
+      "tokenCount": 136,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 162,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}
