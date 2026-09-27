@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RegisterView: View {
     @ObservedObject private var authViewModel = AppEnvironment.shared.authViewModel
-    @ObservedObject private var unauthorizedRouter = AppEnvironment.shared.unauthorizedRouter
 
     var body: some View {
         ScrollView {
@@ -58,10 +57,5 @@ struct RegisterView: View {
         .background(Theme.Palette.background)
         .navigationTitle("Register")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Back") { unauthorizedRouter.pop() }
-            }
-        }
     }
 }
