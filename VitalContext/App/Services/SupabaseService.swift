@@ -36,6 +36,7 @@ final class SupabaseService: AuthService {
         do {
             let response = try await client.auth.signUp(email: email, password: password)
             // With email confirmation enabled, signUp returns a user but no session
+            guard response.session != nil else {
                 throw AuthError.emailConfirmationRequired
             }
             return AuthSession(userID: response.user.id.uuidString, email: response.user.email ?? email)
