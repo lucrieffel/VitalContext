@@ -8,6 +8,7 @@ struct AuthSession: Sendable, Equatable {
 enum AuthError: LocalizedError, Equatable {
     case notConfigured(String)
     case invalidCredentials
+    case emailConfirmationRequired
     case network
     case unknown(String)
 
@@ -17,6 +18,9 @@ enum AuthError: LocalizedError, Equatable {
             return message
         case .invalidCredentials:
             return "Incorrect email or password."
+        case .emailConfirmationRequired:
+            // signUp with email confirmation on returns a user but no session
+            return "Account created. Confirm your email, then sign in."
         case .network:
             return "Network unavailable. Check your connection and try again."
         case .unknown(let message):
