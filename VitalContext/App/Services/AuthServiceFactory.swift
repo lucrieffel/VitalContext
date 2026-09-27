@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Supabase)
+import Supabase
+#endif
 
 // Chooses the auth backend at launch:
 //   - supabase-swift present + Secrets configured  -> real SupabaseService
@@ -11,6 +14,12 @@ enum AuthServiceFactory {
         #if canImport(HealthDataKit)
         let experimentStore: ExperimentStore?
         #endif
+        #if canImport(Supabase)
+        // The same authenticated client, reused by the synthetic (Supabase) source to read the
+        // dataset tables. Reads carry the user's session so they satisfy the "authenticated" RLS
+        // policy; a fresh anon client would be blocked. nil when Supabase is unconfigured.
+        let datasetClient: SupabaseClient?
+        #endif
         let configurationMessage: String?
     }
 
@@ -20,16 +29,16 @@ enum AuthServiceFactory {
         case .success(let config):
             let service = SupabaseService(config: config)
             #if canImport(HealthDataKit)
-            return Selection(service: service, rowUpserter: service, experimentStore: service, configurationMessage: nil)
+            return Selection(service: service, rowUpserter: service, experimentStore: service, datasetClient: service.client, configurationMessage: nil)
             #else
-            return Selection(service: service, rowUpserter: service, configurationMessage: nil)
+            return Selection(service: service, rowUpserter: service, datasetClient: service.client, configurationMessage: nil)
             #endif
         case .failure(let error):
             let message = error.errorDescription ?? "Supabase is not configured."
             #if canImport(HealthDataKit)
-            return Selection(service: UnconfiguredAuthService(message: message), rowUpserter: nil, experimentStore: nil, configurationMessage: message)
+            return Selection(service: UnconfiguredAuthService(message: message), rowUpserter: nil, experimentStore: nil, datasetClient: nil, configurationMessage: message)
             #else
-            return Selection(service: UnconfiguredAuthService(message: message), rowUpserter: nil, configurationMessage: message)
+            return Selection(service: UnconfiguredAuthService(message: message), rowUpserter: nil, datasetClient: nil, configurationMessage: message)
             #endif
         }
         #else

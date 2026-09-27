@@ -7,7 +7,17 @@ import Combine
 // linkage.
 enum DataSourceOption: String, CaseIterable, Codable, Sendable {
     case healthKit
+    // The synthetic dataset served from Supabase, scoped to one selected person. (A
+    // deterministic in-package generator is used only as an offline/test fallback.)
     case synthetic
+
+    // Human-readable label for the Setup picker.
+    var displayName: String {
+        switch self {
+        case .healthKit: return "HealthKit"
+        case .synthetic: return "Synthetic (Supabase)"
+        }
+    }
 }
 
 enum RunCondition: String, CaseIterable, Codable, Sendable {
@@ -15,12 +25,12 @@ enum RunCondition: String, CaseIterable, Codable, Sendable {
     case semantic
 }
 
+// Two arms only: raw (naive daily observations, the control) and factPack (the sectioned,
+// ablatable semantic layer under evaluation). The aggregated and hand-written semantic
+// builders were dropped as redundant middle rungs; the package still defines them, so rows
+// logged under those strategies stay reproducible.
 enum ContextStrategyOption: String, CaseIterable, Codable, Sendable {
     case raw
-    case aggregated
-    case semantic
-    // A4: the sectioned, ablatable fact pack (SemanticLayerKit). Appended last so existing
-    // allCases ordering is preserved and prior persisted selections still decode.
     case factPack
 }
 
@@ -43,6 +53,7 @@ final class UserData: ObservableObject {
     private enum Keys {
         static let appState = "appState"
         static let dataSource = "runConfig.dataSource"
+        static let personID = "runConfig.personID"
         static let condition = "runConfig.condition"
         static let contextStrategy = "runConfig.contextStrategy"
         static let normalization = "runConfig.normalization"
@@ -55,6 +66,12 @@ final class UserData: ObservableObject {
 
     @Published var dataSource: DataSourceOption {
         didSet { defaults.set(dataSource.rawValue, forKey: Keys.dataSource) }
+    }
+
+    // The dataset person whose data the synthetic (Supabase) source serves, e.g. "VC-001".
+    // Only meaningful when dataSource == .synthetic. Persisted so a sweep survives a relaunch.
+    @Published var personID: String {
+        didSet { defaults.set(personID, forKey: Keys.personID) }
     }
 
     @Published var condition: RunCondition {
@@ -80,8 +97,9 @@ final class UserData: ObservableObject {
     private init() {
         appState = AppStateEnum(rawValue: defaults.string(forKey: Keys.appState) ?? "") ?? .loading
         dataSource = DataSourceOption(rawValue: defaults.string(forKey: Keys.dataSource) ?? "") ?? .synthetic
+        personID = defaults.string(forKey: Keys.personID) ?? "VC-001"
         condition = RunCondition(rawValue: defaults.string(forKey: Keys.condition) ?? "") ?? .baseline
-        contextStrategy = ContextStrategyOption(rawValue: defaults.string(forKey: Keys.contextStrategy) ?? "") ?? .aggregated
+        contextStrategy = ContextStrategyOption(rawValue: defaults.string(forKey: Keys.contextStrategy) ?? "") ?? .factPack
         if let data = defaults.data(forKey: Keys.normalization),
            let decoded = try? JSONDecoder().decode(NormalizationConfig.self, from: data) {
             normalization = decoded

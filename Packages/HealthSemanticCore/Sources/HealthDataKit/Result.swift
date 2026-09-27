@@ -2,6 +2,8 @@ import Foundation
 
 public enum HealthDataSourceKind: String, Codable, Sendable, Equatable {
     case healthKit
+    // The synthetic source. In the app this is the fixed dataset served from Supabase; the
+    // deterministic in-package generator is only an offline/test fallback under the same kind.
     case synthetic
 }
 

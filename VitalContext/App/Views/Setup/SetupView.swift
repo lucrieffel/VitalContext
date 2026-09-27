@@ -7,12 +7,29 @@ struct SetupView: View {
     @ObservedObject private var authViewModel = AppEnvironment.shared.authViewModel
     @ObservedObject private var viewModel = AppEnvironment.shared.setupViewModel
 
+    // The eight people, VC-001…VC-008. Uses the labels fetched from Supabase when available,
+    // otherwise a plain id-only fallback so the picker always works offline.
+    private var datasetPersonOptions: [SetupViewModel.DatasetPersonDisplay] {
+        if !viewModel.datasetPersons.isEmpty { return viewModel.datasetPersons }
+        return (1...8).map { n in
+            let id = String(format: "VC-%03d", n)
+            return SetupViewModel.DatasetPersonDisplay(id: id, label: "Person \(n)")
+        }
+    }
+
     var body: some View {
         Form {
             Section("Data source") {
                 Picker("Source", selection: $userData.dataSource) {
                     ForEach(DataSourceOption.allCases, id: \.self) { option in
-                        Text(option.rawValue).tag(option)
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                if userData.dataSource == .synthetic {
+                    Picker("Person", selection: $userData.personID) {
+                        ForEach(datasetPersonOptions, id: \.id) { person in
+                            Text(person.pickerTitle).tag(person.id)
+                        }
                     }
                 }
             }
@@ -92,6 +109,9 @@ struct SetupView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.Palette.background)
         .iPadReadableWidth()
+        .task {
+            await viewModel.loadDatasetPersons()
+        }
         #if canImport(HealthDataKit)
         .task {
             await viewModel.refreshModelAvailability()

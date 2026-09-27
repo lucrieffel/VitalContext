@@ -4,6 +4,9 @@ import Combine
 import HealthDataKit
 import InferenceKit
 #endif
+#if canImport(Supabase)
+import Supabase
+#endif
 
 // Run configuration lives in UserData; this owns Health authorization, model availability,
 // and the session lifecycle. (brief section 4)
@@ -16,11 +19,39 @@ final class SetupViewModel: ObservableObject {
         let status: String
     }
 
+    // One selectable dataset person for the Setup picker.
+    struct DatasetPersonDisplay: Identifiable, Equatable {
+        let id: String            // person_id, e.g. "VC-001"
+        let label: String         // short pattern name, e.g. "Stable active routine"
+        var pickerTitle: String { "\(id) — \(label)" }
+    }
+
     @Published var healthAuthEntries: [MetricAuthDisplay] = []
     @Published var healthAuthError: String?
     @Published var modelAvailability = "Unknown"
     @Published var sessionActive = false
     @Published var sessionLabel = ""
+    @Published var datasetPersons: [DatasetPersonDisplay] = []
+
+    // Loaded from Supabase so the picker is dynamic; falls back to VC-001…VC-008 in the view if
+    // this stays empty (offline or unconfigured). Fetched once.
+    func loadDatasetPersons() async {
+        #if canImport(Supabase)
+        guard datasetPersons.isEmpty, let client = AppEnvironment.shared.datasetClient else { return }
+        struct PersonRow: Decodable { let person_id: String; let label: String }
+        do {
+            let rows: [PersonRow] = try await client
+                .from("dataset_person")
+                .select("person_id,label")
+                .order("person_id", ascending: true)
+                .execute()
+                .value
+            datasetPersons = rows.map { DatasetPersonDisplay(id: $0.person_id, label: $0.label) }
+        } catch {
+            // Leave empty; the view supplies a static fallback list.
+        }
+        #endif
+    }
 
     func startSession() {
         sessionActive = true
@@ -36,6 +67,7 @@ final class SetupViewModel: ObservableObject {
         modelAvailability = "Unknown"
         sessionActive = false
         sessionLabel = ""
+        datasetPersons = []
     }
 
     #if canImport(HealthDataKit)

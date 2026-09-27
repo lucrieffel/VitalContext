@@ -24,8 +24,6 @@ extension ContextStrategyOption {
     func toContextStrategy() -> ContextStrategy {
         switch self {
         case .raw: return .raw
-        case .aggregated: return .aggregated
-        case .semantic: return .semantic
         case .factPack: return .factPack
         }
     }

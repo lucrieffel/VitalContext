@@ -28,6 +28,14 @@ public enum InferenceErrorType: String, Codable, Sendable, Equatable {
     // crash. (brief section 8)
     case contextWindowExceeded
     case modelUnavailable
+    // The model produced output that could not be deserialized into the structured answer type
+    // (often an enumeration/list question against the single-value schema, or generation cut
+    // short). Distinguished from the generic failure so it is actionable.
+    case decodingFailure
+    // The on-device session was rate limited, or a second prompt was sent while the first was
+    // still generating. Transient — retrying usually succeeds.
+    case rateLimited
+    case concurrentRequests
     case generationFailed
     case other
 }

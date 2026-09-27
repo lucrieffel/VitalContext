@@ -1,0 +1,9 @@
+# The dataset payload lives in Supabase; it is loaded with supabase/ and the CSVs are
+# regenerated from the synthetic dump by supabase/export_csv.py. Keep the large blobs out of
+# git history — only the loading tooling and docs are tracked.
+persons/
+vitalcontext_synthetic_v1_1.sql
+supabase/csv/
+
+# The answer key must NEVER be committed with the app. (data dictionary)
+vitalcontext_truth_v1_1.sql

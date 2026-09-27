@@ -16,7 +16,7 @@ enum HealthKitError: LocalizedError {
         case .dataUnavailable:
             return "HealthKit is not available on this device."
         case .unsupportedMetric(let metric):
-            return "\(metric.rawValue) is not supported yet (sleep lands in Phase 7)."
+            return "\(metric.rawValue) is not supported from HealthKit yet."
         case .missingType(let metric):
             return "No HealthKit type is mapped for \(metric.rawValue)."
         }
@@ -93,7 +93,7 @@ final class HealthKitService: HealthDataSource {
             return .unavailable(reason: "HealthKit is not available on this device.")
         }
         if metric.kind == .interval {
-            return .unavailable(reason: "Sleep duration support arrives in Phase 7.")
+            return .unavailable(reason: "Sleep duration is not available from HealthKit yet.")
         }
         return .unknown
     }

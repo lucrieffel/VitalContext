@@ -1,5 +1,11 @@
 import Foundation
 import Combine
+#if canImport(HealthDataKit)
+import HealthDataKit
+#endif
+#if canImport(Supabase)
+import Supabase
+#endif
 
 // The single app-wide environment. ViewModels are hung off AppEnvironment.shared and
 // observed with @ObservedObject; no @EnvironmentObject. (brief section 4 / DoD)
@@ -23,6 +29,10 @@ final class AppEnvironment: ObservableObject {
     let experimentLogger: ExperimentLogger
     let experimentStore: ExperimentStore?
     #endif
+    #if canImport(Supabase)
+    // The authenticated Supabase client, reused for dataset reads. nil when unconfigured.
+    let datasetClient: SupabaseClient?
+    #endif
 
     private init() {
         let selection = AuthServiceFactory.make()
@@ -31,7 +41,23 @@ final class AppEnvironment: ObservableObject {
         experimentLogger = ExperimentLogger(outbox: outbox, upserter: selection.rowUpserter)
         experimentStore = selection.experimentStore
         #endif
+        #if canImport(Supabase)
+        datasetClient = selection.datasetClient
+        #endif
     }
+
+    #if canImport(HealthDataKit)
+    // Builds the dataset-backed source for the given person, or nil if Supabase is unconfigured
+    // (the caller then falls back to the placeholder synthetic source).
+    func makeDatasetSource(personID: String) -> (any HealthDataSource)? {
+        #if canImport(Supabase)
+        guard let datasetClient else { return nil }
+        return SupabaseDatasetSource(client: datasetClient, personID: personID)
+        #else
+        return nil
+        #endif
+    }
+    #endif
 
     // Called from AuthViewModel.signOut(). Every ViewModel resets so no health data or
     // experiment rows leak across accounts.
