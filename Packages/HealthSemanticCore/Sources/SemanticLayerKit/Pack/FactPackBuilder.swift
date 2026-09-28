@@ -187,15 +187,26 @@ public struct FactPackBuilder: Sendable {
                 )
             }
 
-            // Name every day with no value when the window is short enough to list them.
-            let missing = result.coverage.missingDates
-            if !missing.isEmpty && expected <= 31 {
-                for (index, date) in missing.enumerated() {
-                    dates["\(id).missing\(index + 1)"] = ValueFormatter.isoDate(date, calendar: calendar)
+            // How many days carry no value, stated as its own figure. "26 of 28" implies it,
+            // but a question can ask for the count directly ("how many nights have no
+            // recorded sleep?"), and a number the model has to subtract for itself is a
+            // number it can get wrong.
+            let emptyCount = max(0, expected - observed)
+            values["\(id).n_days_empty"] = Double(emptyCount)
+
+            if emptyCount > 0 {
+                let noun = MetricID.countNoun(for: metric, plural: emptyCount != 1)
+                let missing = result.coverage.missingDates
+                // Name every empty day when the window is short enough to list them.
+                if expected <= 31 && missing.count == emptyCount {
+                    for (index, date) in missing.enumerated() {
+                        dates["\(id).missing\(index + 1)"] = ValueFormatter.isoDate(date, calendar: calendar)
+                    }
+                    let listed = Self.list(missing.map { dayPhrase($0) })
+                    lines.append("There is no \(name.lowercased()) data for \(emptyCount) \(noun): \(listed).")
+                } else {
+                    lines.append("There is no \(name.lowercased()) data for \(emptyCount) \(noun).")
                 }
-                let listed = missing.map { dayPhrase($0) }.joined(separator: ", ")
-                let singular = MetricID.countNoun(for: metric, plural: false)
-                lines.append("There is no \(name.lowercased()) data for the \(singular) \(missing.count == 1 ? "" : "s ")\(listed).")
             }
         }
 

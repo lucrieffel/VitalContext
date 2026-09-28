@@ -366,6 +366,30 @@ struct FactPackTests {
         #expect(current > 400 && current < 500, "expected minutes, got \(current)")
     }
 
+    @Test("the count of empty days is emitted, and named when the window is short")
+    func emptyDayCountIsEmitted() throws {
+        // A question can ask for this directly ("how many nights have no recorded sleep?"),
+        // and a number the model has to subtract for itself is one it can get wrong.
+        let data = result(buckets: buckets(days: 28) { $0 == 3 || $0 == 11 ? nil : 7.0 })
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: data, comparison: nil)
+
+        #expect(try #require(pack.allValues["sleep_duration.n_days_empty"]) == 2)
+        #expect(pack.allDates["sleep_duration.missing1"] != nil)
+        #expect(pack.allDates["sleep_duration.missing2"] != nil)
+        // The stated count must be grounded in the mirror.
+        let report = GroundingVerifier().verify(text: "Two nights are missing: 2 of them.", against: pack)
+        #expect(report.passed, "ungrounded: \(report.ungrounded)")
+    }
+
+    @Test("a fully recorded window emits a zero empty count and says nothing about it")
+    func noEmptyDays() throws {
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(), primary: result(buckets: buckets(days: 20) { _ in 7.0 }), comparison: nil
+        )
+        #expect(try #require(pack.allValues["sleep_duration.n_days_empty"]) == 0)
+        #expect(!pack.rendered.contains("There is no"))
+    }
+
     @Test("every date stated has an entry in the dates mirror")
     func datesAreMirrored() {
         let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
