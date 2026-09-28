@@ -1,12 +1,11 @@
-// The A5 control arm: a deterministic answer assembled from the fact pack with no model at
-// all.
+// The A5 control arm: a deterministic answer assembled from the fact pack with no model.
 //
-// Its purpose is measurement, not product. A5 vs A6 isolates exactly what the language model
-// contributes beyond deterministic assembly — if a template scores as well as the on-device
-// model on a question class, the model is not earning its latency there.
+// Its purpose is measurement, not product. A5 against a narrated arm isolates what the
+// language model contributes beyond deterministic assembly — if a template scores as well as
+// the on-device model on a question class, the model is not earning its latency there.
 //
-// It also gives the console a zero-latency, zero-cost mode, and gives the grounding verifier
-// something to fall back to in enforcement mode.
+// It reads only the values mirror, never the rendered prose, so it cannot state a number the
+// pack did not emit. A test asserts its own output is fully grounded.
 
 import Foundation
 import HealthDataKit
@@ -15,70 +14,68 @@ public struct TemplateRenderer: Sendable {
     public init() {}
 
     /// One template per operation. Every case in the closed set is handled; there is no
-    /// default branch, so adding an operation is a compile error rather than a silent fallthrough.
+    /// default branch, so adding an operation is a compile error rather than a silent
+    /// fallthrough to something vague.
     public func render(pack: FactPack, plan: QueryPlan) -> String {
         let metric = plan.primary.metric
+        let id = MetricID.id(for: metric)
         let name = MetricRegistry.definition(for: metric).displayName.lowercased()
-        let window = plan.primaryLabel
-        let primary = pack.section(.primary)?.values
-        let headline = primary?["headline"]
+        let noun = MetricID.countNoun(for: metric)
+        let values = pack.allValues
 
-        guard let headline else {
-            // A daily-representation pack (A2) carries the series but derives nothing from
-            // it, so a missing headline is not missing data. Conflating the two would report
-            // absence where there is 27 days of it — the exact I2 failure this layer exists
-            // to prevent. No number is stated, because none was derived to state.
-            if let primary, !primary.isEmpty {
-                return "Your daily \(name) values for \(window) are listed in the context."
+        guard let current = values["\(id).current"] else {
+            // A daily-representation pack derives no headline, so a missing one is not missing
+            // data. Conflating the two would report absence where there is a full window.
+            if pack.representation == .daily {
+                return "Your daily \(name) values are listed in the context."
             }
-            return "No \(name) data was recorded for \(window)."
+            return "There is no \(name) data for the period asked about."
         }
-        let value = ValueFormatter.render(headline, metric: metric)
-        let stat = FactPackBuilder.statLabel(plan.primary.aggregation)
 
+        let rendered = ValueFormatter.render(current, metric: metric)
         var sentence: String
+
         switch plan.operation {
         case .value:
-            sentence = "Your \(name) \(stat) for \(window) was \(value)."
+            sentence = "Your \(name) was \(rendered)."
 
         case .comparison:
-            sentence = "Your \(name) \(stat) for \(window) was \(value)."
-            if let comparison = pack.section(.comparison)?.values,
-               let difference = comparison["difference"],
-               let percent = comparison["percentChange"],
-               let label = plan.comparisonLabel {
-                let direction = difference > 0 ? "up" : (difference < 0 ? "down" : "unchanged")
-                sentence += difference == 0
-                    ? " That is unchanged from \(label)."
-                    : " That is \(direction) \(ValueFormatter.render(abs(difference), metric: metric)) (\(ValueFormatter.percent(percent))) from \(label)."
+            sentence = "Your \(name) was \(rendered)."
+            if let prior = values["\(id).prior"], let delta = values["\(id).delta"] {
+                let direction = delta > 0 ? "higher" : (delta < 0 ? "lower" : "unchanged")
+                if delta == 0 {
+                    sentence += " That is unchanged from \(ValueFormatter.render(prior, metric: metric))."
+                } else {
+                    sentence += " That is \(ValueFormatter.delta(delta, metric: metric)), \(direction)"
+                    if let percent = values["\(id).delta_pct"] {
+                        sentence += " (\(ValueFormatter.percentChange(percent)))"
+                    }
+                    sentence += ", against \(ValueFormatter.render(prior, metric: metric))."
+                }
             }
 
         case .trend:
-            sentence = "Your \(name) \(stat) for \(window) was \(value)."
-            if let change = primary?["trendChangeOverWindow"] {
-                let direction = change > 0 ? "rising" : (change < 0 ? "falling" : "flat")
-                sentence += direction == "flat"
-                    ? " It has been flat across the window."
-                    : " It has been \(direction) by \(ValueFormatter.render(abs(change), metric: metric)) across the window."
+            sentence = "Your \(name) averaged \(rendered)."
+            if let delta = values["\(id).delta"] {
+                let direction = delta > 0 ? "upward" : (delta < 0 ? "downward" : "unchanged")
+                sentence += delta == 0
+                    ? " The direction across the window is unchanged."
+                    : " The direction across the window is \(direction), \(ValueFormatter.delta(delta, metric: metric)) from first to last."
             }
 
         case .extremum:
-            sentence = "The \(stat) \(name) for \(window) was \(value)."
+            sentence = "The figure for \(name) was \(rendered)."
 
         case .series:
-            sentence = "Here are your daily \(name) values for \(window)."
+            sentence = "Your daily \(name) values are listed in the context."
         }
 
-        // Coverage is stated rather than implied, so an incomplete window is never presented
-        // as a complete one (I2).
-        if let coverage = pack.section(.coverage)?.values,
-           let observed = coverage["observedDays"], let expected = coverage["expectedDays"],
-           observed < expected {
-            sentence += " Based on \(ValueFormatter.coverage(observed: Int(observed), expected: Int(expected)))."
+        if let observed = values["\(id).n_days"], let expected = values["\(id).n_days_in_period"], observed < expected {
+            sentence += " That is based on \(Int(observed)) of \(Int(expected)) recorded \(noun)."
         }
 
-        if let baseline = pack.section(.baseline)?.values, let median = baseline["baselineMedian"] {
-            sentence += " Your usual is \(ValueFormatter.render(median, metric: metric))."
+        if let baseline = values["\(id).baseline"] {
+            sentence += " This person's median over the preceding window is \(ValueFormatter.render(baseline, metric: metric))."
         }
 
         return sentence

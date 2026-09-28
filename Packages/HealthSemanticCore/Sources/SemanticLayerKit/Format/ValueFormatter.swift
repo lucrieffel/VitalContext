@@ -1,72 +1,180 @@
-// Deterministic rendering of every number that reaches the model (brief I4).
+// Deterministic rendering of every number that reaches the model (invariant I4).
 //
-// Fact packs contain "6h12m", never 6.2. Grounded-number rate is a project metric, and it
-// requires that a number stated by the model traces back to a number the pack emitted.
+// Implements spec/display_conventions.yaml §3–§5. The pack and the grounding check must agree
+// on the exact text of every number, so this file and GroundingVerifier are a matched pair:
+// each convention here has a parse-back rule there.
 //
-// Everything here avoids NumberFormatter and locale entirely: identical input must produce
-// byte-identical output on any machine (I10), and NumberFormatter is locale-sensitive.
+// Locale is never consulted. Identical input must produce byte-identical output on any machine
+// (invariant I10), and NumberFormatter is locale-sensitive.
 
 import Foundation
 import HealthDataKit
 
 public enum ValueFormatter {
-    /// Renders a metric value in its canonical unit, using the unit's natural human form.
+
+    // MARK: - Rounding (§3)
+
+    /// Half away from zero, via Decimal.
+    ///
+    /// Not `String(format: "%.1f")` and not `(x * 10).rounded() / 10`: both disagree at ties,
+    /// and a tie rounded two ways renders a different number, breaking I10 across the Swift
+    /// and Python paths. Contract test vectors: 15.549999999999999 → 15.5, 61.55 → 61.6,
+    /// 42.5 → 43.
+    public static func round(_ value: Double, places: Int) -> Decimal {
+        // "\(value)" is Swift's shortest round-tripping representation, which is what the
+        // contract says to parse as a decimal before rounding.
+        var input = Decimal(string: "\(value)") ?? Decimal(value)
+        var result = Decimal()
+        NSDecimalRound(&result, &input, places, .plain)
+        return result
+    }
+
+    /// Rounded to `places` and rendered plainly, with no grouping and no locale.
+    static func decimal(_ value: Double, places: Int) -> String {
+        let rounded = round(value, places: places)
+        var text = "\(rounded)"
+        guard places > 0 else { return text }
+        // Decimal drops trailing zeros ("61.6" but also "49" for 49.0); the conventions want a
+        // fixed number of places.
+        if let dot = text.firstIndex(of: ".") {
+            let existing = text.distance(from: text.index(after: dot), to: text.endIndex)
+            if existing < places { text += String(repeating: "0", count: places - existing) }
+        } else {
+            text += "." + String(repeating: "0", count: places)
+        }
+        return text
+    }
+
+    static func whole(_ value: Double) -> Int {
+        NSDecimalNumber(decimal: round(value, places: 0)).intValue
+    }
+
+    /// Comma thousands separator, built by hand so it is locale-independent.
+    public static func grouped(_ value: Double) -> String {
+        let rounded = whole(value)
+        let digits = String(abs(rounded))
+        var out = ""
+        for (offset, character) in digits.reversed().enumerated() {
+            if offset > 0 && offset % 3 == 0 { out.append(",") }
+            out.append(character)
+        }
+        return (rounded < 0 ? "-" : "") + String(out.reversed())
+    }
+
+    // MARK: - Levels (§4)
+
+    /// Renders a value already in the metric's canonical unit.
     public static func render(_ value: Double, metric: HealthMetric) -> String {
         switch metric {
-        case .sleepDuration:
-            return duration(hours: value)
-        case .exerciseTime:
-            return "\(integer(value)) min"
+        case .sleepDuration, .exerciseTime:
+            return duration(minutes: value)
         case .stepCount:
-            return "\(integer(value)) steps"
+            return grouped(value)
         case .activeEnergy:
-            return "\(integer(value)) kcal"
+            return "\(grouped(value)) kcal"
         case .restingHeartRate, .heartRate:
-            return "\(decimal(value, places: 0)) bpm"
+            return "\(decimal(value, places: 1)) bpm"
         case .heartRateVariabilitySDNN:
-            return "\(decimal(value, places: 0)) ms"
+            return "\(whole(value)) ms"
         }
     }
 
-    /// A signed delta, rendered in the same shape as the value it compares.
-    public static func renderDelta(_ value: Double, metric: HealthMetric) -> String {
-        let sign = value >= 0 ? "+" : "−"
-        return sign + render(abs(value), metric: metric)
+    /// `min` convention: whole minutes; below 60 minutes only, at or above 60 hours and
+    /// ZERO-PADDED minutes. The whole quantity rounds first and is then split, so 359.6 gives
+    /// 6h00m and never 5h60m.
+    public static func duration(minutes: Double) -> String {
+        let total = whole(minutes)
+        let sign = total < 0 ? "-" : ""
+        let magnitude = abs(total)
+        if magnitude < 60 { return "\(sign)\(magnitude)m" }
+        return String(format: "%@%dh%02dm", sign, magnitude / 60, magnitude % 60)
     }
 
-    /// "6h12m" from 6.2 hours. Minutes are rounded, and 60 rounds up into the hour so
-    /// "5h60m" can never be emitted.
-    public static func duration(hours: Double) -> String {
-        let totalMinutes = Int((hours * 60).rounded())
-        let wholeHours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        return minutes == 0 ? "\(wholeHours)h" : "\(wholeHours)h\(minutes)m"
-    }
+    // MARK: - Derived quantities (§5)
 
-    /// Thousands-separated integer, built by hand so it is locale-independent.
-    public static func integer(_ value: Double) -> String {
-        let rounded = Int(value.rounded())
-        let digits = String(abs(rounded))
-        var grouped = ""
-        for (offset, character) in digits.reversed().enumerated() {
-            if offset > 0 && offset % 3 == 0 { grouped.append(",") }
-            grouped.append(character)
+    /// A difference in the metric's own convention with an explicit **ASCII** sign.
+    ///
+    /// When it rounds to zero at the metric's precision but is not exactly zero, no numeral is
+    /// rendered: "+0m" beside the word "higher" hands the model a contradiction.
+    public static func delta(_ value: Double, metric: HealthMetric) -> String {
+        if value == 0 { return "no change" }
+        let rendered = render(abs(value), metric: metric)
+        if isSubPrecision(value, metric: metric) {
+            return "less than \(precisionPhrase(for: metric))"
         }
-        return (rounded < 0 ? "-" : "") + String(grouped.reversed())
+        return (value > 0 ? "+" : "-") + rendered
     }
 
-    public static func decimal(_ value: Double, places: Int) -> String {
-        String(format: "%.\(places)f", value)
+    /// True when the magnitude rounds away at the metric's rendering precision.
+    static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
+        switch metric {
+        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN:
+            return whole(abs(value)) == 0
+        case .restingHeartRate, .heartRate:
+            return round(abs(value), places: 1) == Decimal(0)
+        }
     }
 
-    public static func percent(_ value: Double) -> String {
-        String(format: "%+.1f%%", value)
+    public static func precisionPhrase(for metric: HealthMetric) -> String {
+        switch metric {
+        case .sleepDuration, .exerciseTime: return "a minute"
+        case .stepCount: return "one step"
+        case .activeEnergy: return "one kilocalorie"
+        case .restingHeartRate, .heartRate: return "a tenth of a beat per minute"
+        case .heartRateVariabilitySDNN: return "one millisecond"
+        }
     }
 
-    /// Coverage as whole percent: "6 of 7 days (86%)".
-    public static func coverage(observed: Int, expected: Int) -> String {
-        guard expected > 0 else { return "no days in window" }
-        let percent = Int((Double(observed) / Double(expected) * 100).rounded())
-        return "\(observed) of \(expected) days (\(percent)%)"
+    /// `delta_pct`: one decimal with an explicit sign. Omitted entirely when the prior figure
+    /// is zero or null — that is the caller's job (see FactPackBuilder).
+    public static func percentChange(_ value: Double) -> String {
+        if value == 0 { return "no change" }
+        if round(abs(value), places: 1) == Decimal(0) { return "less than a tenth of a percent" }
+        return (value > 0 ? "+" : "-") + decimal(abs(value), places: 1) + "%"
     }
+
+    /// Robust z: one decimal, explicit sign, and never "-0.0".
+    public static func zScore(_ value: Double) -> String {
+        let rounded = round(value, places: 1)
+        if rounded == Decimal(0) { return "0.0" }
+        return (value > 0 ? "+" : "-") + decimal(abs(value), places: 1)
+    }
+
+    public static func coveragePercent(observed: Int, expected: Int) -> Int {
+        guard expected > 0 else { return 0 }
+        return whole(Double(observed) / Double(expected) * 100)
+    }
+
+    /// "6 of 7 nights (86%)" — the contract's `coverage_template`.
+    public static func coverage(observed: Int, expected: Int, metric: HealthMetric) -> String {
+        let noun = MetricID.countNoun(for: metric)
+        return "\(observed) of \(expected) \(noun) (\(coveragePercent(observed: observed, expected: expected))%)"
+    }
+
+    // MARK: - Dates (§2)
+
+    /// "7 September", with the year only when it differs from the reference date's year.
+    public static func day(_ date: Date, calendar: Calendar, referenceYear: Int) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let day = parts.day ?? 1
+        let month = monthNames[(parts.month ?? 1) - 1]
+        guard let year = parts.year, year != referenceYear else { return "\(day) \(month)" }
+        return "\(day) \(month) \(year)"
+    }
+
+    /// "7 September to 13 September".
+    public static func range(from: Date, to: Date, calendar: Calendar, referenceYear: Int) -> String {
+        "\(day(from, calendar: calendar, referenceYear: referenceYear)) to \(day(to, calendar: calendar, referenceYear: referenceYear))"
+    }
+
+    /// ISO form for the dates mirror.
+    public static func isoDate(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static let monthNames = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
 }

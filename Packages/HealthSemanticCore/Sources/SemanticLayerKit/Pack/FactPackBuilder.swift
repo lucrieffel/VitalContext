@@ -1,14 +1,16 @@
 // Assembles a QueryPlan + HealthResult into a budgeted, sectioned FactPack.
 //
-// It conforms to the repo's own ContextBuilder protocol, so transferring this work is the
-// one-line factory swap ARCHITECTURE.md already anticipates:
+// It conforms to the repo's ContextBuilder protocol, so it drops into `makeContextBuilder`.
 //
-//     public func makeContextBuilder(_ strategy: ContextStrategy) -> ContextBuilder
-//
-// Every number reaching the model is formatted by ValueFormatter (I4) and mirrored into
-// `values` (so grounding never parses prose). The model is never handed two numbers it is
-// expected to combine (I3) — differences, percentages, slopes and z-scores are all computed
-// here.
+// Contract rules enforced here:
+//   - values are keyed `<metric_id>.<qualifier>` in canonical units, each key in one section
+//   - every date stated in content has an entry in the same section's dates mirror
+//   - sections are added in render order, identically in every arm
+//   - a section the operation requires is never dropped for budget and never ablated
+//   - the baseline comes from the 28 days BEFORE the period, never the period's own days
+//   - no verdict words, no reason for missing data, no mention of a switched-off component
+//   - the model is never handed two numbers to combine: every difference, percentage, slope
+//     and z is computed here
 
 import Foundation
 import HealthDataKit
@@ -16,47 +18,104 @@ import HealthDataKit
 public struct FactPackBuilder: Sendable {
     public let config: LayerConfig
     public let counter: any TokenCounting
+    /// The calendar the dates are rendered in. Dataset runs must pass the dataset's zone, or
+    /// day boundaries land in the host's zone and every window shifts.
+    public let calendar: Calendar
 
-    public init(config: LayerConfig, counter: any TokenCounting = HeuristicTokenCounter()) {
+    public init(
+        config: LayerConfig,
+        counter: any TokenCounting = HeuristicTokenCounter(),
+        calendar: Calendar = .current
+    ) {
         self.config = config
         self.counter = counter
+        self.calendar = calendar
     }
 
+    /// - Parameter baseline: recorded values from the 28 days ending the day before the period
+    ///   starts. Omit it and the baseline section is omitted: a baseline computed from the
+    ///   period's own days cannot show whether the period was unusual, so no baseline is
+    ///   better than a misleading one.
     public func build(
         plan: QueryPlan,
         primary: HealthResult,
         comparison: HealthResult?,
+        baseline baselineWindow: HealthResult? = nil,
         runID: String = UUID().uuidString
     ) -> FactPack {
+        let operation = plan.operation
         var sections: [FactSection] = []
+        var status: [String: SectionStatus] = [:]
+
+        func note(_ name: SectionName, _ value: SectionStatus) {
+            status[name.rawValue] = value
+        }
+
+        // --- render order: primary, comparison, stratification, coverage, baseline,
+        //     provenance, limitations ---
 
         sections.append(primarySection(plan: plan, result: primary))
+        note(.primary, .included)
 
-        if config.allows(.comparison), let comparison {
-            if let section = comparisonSection(plan: plan, primary: primary, comparison: comparison) {
+        if let comparison, plan.comparison != nil {
+            if config.allows(.comparison, operation: operation),
+               let section = comparisonSection(plan: plan, primary: primary, comparison: comparison) {
                 sections.append(section)
+                note(.comparison, .included)
+            } else {
+                note(.comparison, config.ablation.contains(.comparison) ? .configOff : .notTriggered)
             }
-        }
-        if config.allows(.baseline), let section = baselineSection(result: primary) {
-            sections.append(section)
-        }
-        if config.allows(.coverage), let section = coverageSection(result: primary) {
-            sections.append(section)
-        }
-        if config.allows(.provenance), let section = provenanceSection(result: primary) {
-            sections.append(section)
-        }
-        if config.allows(.limitations), let section = limitationsSection(plan: plan, result: primary) {
-            sections.append(section)
+        } else {
+            note(.comparison, .notApplicable)
         }
 
-        let (kept, dropped, truncated) = applyBudget(to: sections)
+        // stratifiedCompare is not implemented yet; the section is declared so its status is
+        // explicit rather than silently absent.
+        note(.stratification, .notApplicable)
+
+        if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
+            sections.append(section)
+            note(.coverage, .included)
+        } else {
+            note(.coverage, config.ablation.contains(.coverage) ? .configOff : .notTriggered)
+        }
+
+        if config.allows(.baseline, operation: operation),
+           let baselineWindow,
+           let section = baselineSection(plan: plan, result: primary, window: baselineWindow) {
+            sections.append(section)
+            note(.baseline, .included)
+        } else {
+            note(.baseline, config.ablation.contains(.baseline) ? .configOff : .notTriggered)
+        }
+
+        if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
+            sections.append(section)
+            note(.provenance, .included)
+        } else {
+            note(.provenance, config.ablation.contains(.provenance) ? .configOff : .notTriggered)
+        }
+
+        if config.allows(.limitations, operation: operation),
+           let section = limitationsSection(plan: plan, result: primary, comparison: comparison) {
+            sections.append(section)
+            note(.limitations, .included)
+        } else {
+            note(.limitations, config.ablation.contains(.limitations) ? .configOff : .notTriggered)
+        }
+
+        let (kept, dropped, truncated) = applyBudget(to: sections, operation: operation)
+        for name in dropped { status[name.rawValue] = .dropped }
 
         return FactPack(
             runID: runID,
             configHash: config.hash,
             question: plan.question,
+            representation: config.representation,
+            degradedContext: config.degradedContext,
+            ablation: config.ablation,
             sections: kept,
+            sectionStatus: status,
             truncated: truncated,
             tokenizer: counter.name,
             droppedSections: dropped
@@ -67,169 +126,222 @@ public struct FactPackBuilder: Sendable {
 
     private func primarySection(plan: QueryPlan, result: HealthResult) -> FactSection {
         let metric = result.metric
-        let definition = MetricRegistry.definition(for: metric)
-        var lines = ["Metric: \(definition.displayName) over \(plan.primaryLabel)."]
+        let id = MetricID.id(for: metric)
+        let noun = MetricID.countNoun(for: metric)
+        let name = MetricRegistry.definition(for: metric).displayName
+        let window = windowPhrase(plan.primaryLabel, from: plan.primary.start, to: plan.primary.end)
+
+        var lines: [String] = []
         var values: [String: Double] = [:]
+        var dates: [String: String] = periodDates(id: id, prefix: "period", from: plan.primary.start, to: plan.primary.end)
 
         switch config.representation {
         case .daily:
-            // A2: the daily series and nothing derived. The model does its own reading.
-            lines.append("Daily values:")
-            for bucket in result.buckets {
-                let day = Self.dayString(bucket.start)
+            // A2: the daily series and nothing derived. The model reads and counts it itself.
+            lines.append("\(name) \(window), by \(MetricID.countNoun(for: metric, plural: false)):")
+            for (index, bucket) in result.buckets.enumerated() {
+                let key = "\(id).day\(index + 1)"
+                dates[key] = ValueFormatter.isoDate(bucket.start, calendar: calendar)
                 guard let value = bucket.value else {
-                    lines.append("  \(day): no data")
+                    lines.append("  \(dayPhrase(bucket.start)): no data")
                     continue
                 }
-                lines.append("  \(day): \(ValueFormatter.render(value, metric: metric))")
-                values[day] = value
+                let canonical = MetricID.canonical(value, for: metric)
+                values[key] = canonical
+                lines.append("  \(dayPhrase(bucket.start)): \(ValueFormatter.render(canonical, metric: metric))")
             }
 
         case .semantic, .full:
-            if let headline = headlineValue(plan: plan, result: result) {
-                let label = Self.statLabel(plan.primary.aggregation)
-                lines.append("\(label.capitalizedFirst): \(ValueFormatter.render(headline, metric: metric)).")
-                values["headline"] = headline
-            } else {
-                lines.append("No data was recorded for this window.")
+            let observed = result.coverage.observedBuckets
+            let expected = result.coverage.expectedBuckets
+            values["\(id).n_days"] = Double(observed)
+            values["\(id).n_days_in_period"] = Double(expected)
+
+            guard let headline = headlineValue(plan: plan, result: result) else {
+                // No data is stated plainly and never given a reason: an app cannot tell a
+                // denied permission from a day the watch was not worn.
+                lines.append("There is no \(name.lowercased()) data for \(window).")
+                return FactSection(
+                    name: .primary,
+                    content: lines.joined(separator: "\n"),
+                    values: values,
+                    dates: dates,
+                    tokenCount: counter.count(lines.joined(separator: "\n"))
+                )
             }
 
+            let canonical = MetricID.canonical(headline, for: metric)
+            values["\(id).current"] = canonical
+            lines.append(
+                "\(name) \(window) \(Self.aggregateVerb(plan.primary.aggregation)) "
+                + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
+            )
+
             if plan.operation == .trend, let trend = trend(from: result) {
+                let change = MetricID.canonical(trend.changeOverWindow, for: metric)
+                values["\(id).delta"] = change
+                values["\(id).n_periods"] = Double(trend.observationCount)
                 lines.append(
-                    "Trend: \(ValueFormatter.renderDelta(trend.changeOverWindow, metric: metric)) "
-                    + "across \(trend.windowDays) days (\(trend.direction.rawValue)), "
-                    + "from \(trend.observationCount) observations."
+                    "Across the window the direction is \(Self.trendWord(trend.direction)), "
+                    + "\(ValueFormatter.delta(change, metric: metric)) from first to last."
                 )
-                // Every number the sentence states is mirrored, including the window length
-                // and observation count — otherwise a model that repeats them back reads as
-                // ungrounded.
-                values["trendChangeOverWindow"] = trend.changeOverWindow
-                values["trendSlopePerDay"] = trend.slopePerDay
-                values["trendWindowDays"] = Double(trend.windowDays)
-                values["trendObservations"] = Double(trend.observationCount)
+            }
+
+            // Name every day with no value when the window is short enough to list them.
+            let missing = result.coverage.missingDates
+            if !missing.isEmpty && expected <= 31 {
+                for (index, date) in missing.enumerated() {
+                    dates["\(id).missing\(index + 1)"] = ValueFormatter.isoDate(date, calendar: calendar)
+                }
+                let listed = missing.map { dayPhrase($0) }.joined(separator: ", ")
+                let singular = MetricID.countNoun(for: metric, plural: false)
+                lines.append("There is no \(name.lowercased()) data for the \(singular) \(missing.count == 1 ? "" : "s ")\(listed).")
             }
         }
 
-        return FactSection(
-            name: .primary,
-            content: lines.joined(separator: "\n"),
-            values: values,
-            tokenCount: counter.count(lines.joined(separator: "\n"))
-        )
+        let content = lines.joined(separator: "\n")
+        return FactSection(name: .primary, content: content, values: values, dates: dates, tokenCount: counter.count(content))
     }
 
     private func comparisonSection(plan: QueryPlan, primary: HealthResult, comparison: HealthResult) -> FactSection? {
         guard let current = headlineValue(plan: plan, result: primary),
-              let previous = headlineValue(plan: plan, result: comparison),
-              let label = plan.comparisonLabel else { return nil }
+              let prior = headlineValue(plan: plan, result: comparison),
+              let query = plan.comparison else { return nil }
 
         let metric = primary.metric
-        let difference = current - previous
-        let percent = previous != 0 ? (difference / previous) * 100 : 0
-        let direction: AnswerDirection = difference > 0 ? .increased : (difference < 0 ? .decreased : .unchanged)
+        let id = MetricID.id(for: metric)
+        let noun = MetricID.countNoun(for: metric)
+        let window = windowPhrase(plan.comparisonLabel ?? "the previous period", from: query.start, to: query.end)
 
-        let content = [
-            "Compared with \(label): \(ValueFormatter.render(previous, metric: metric)).",
-            "Difference: \(ValueFormatter.renderDelta(difference, metric: metric)) (\(ValueFormatter.percent(percent))), \(direction.rawValue)."
-        ].joined(separator: "\n")
+        let currentCanonical = MetricID.canonical(current, for: metric)
+        let priorCanonical = MetricID.canonical(prior, for: metric)
+        let delta = currentCanonical - priorCanonical
 
-        return FactSection(
-            name: .comparison,
-            content: content,
-            values: ["previous": previous, "difference": difference, "percentChange": percent],
-            tokenCount: counter.count(content)
-        )
-    }
-
-    private func baselineSection(result: HealthResult) -> FactSection? {
-        let observed = result.buckets.compactMap(\.value)
-        guard let baseline = Baseline.build(from: observed),
-              let latest = result.summary else { return nil }
-
-        let metric = result.metric
-        let descriptor = baseline.descriptor(for: latest)
-        var content = "Normal for this person: \(ValueFormatter.render(baseline.median, metric: metric)) "
-            + "(median of \(baseline.observationCount) days). This window reads \(descriptor)."
         var values: [String: Double] = [
-            "baselineMedian": baseline.median,
-            "baselineObservations": Double(baseline.observationCount)
+            "\(id).prior": priorCanonical,
+            "\(id).delta": delta,
+            "\(id).n_days_prior": Double(comparison.coverage.observedBuckets),
+            "\(id).n_days_in_period_prior": Double(comparison.coverage.expectedBuckets)
         ]
-        if let z = baseline.zScore(for: latest) {
-            content += " Deviation: \(ValueFormatter.decimal(z, places: 1)) MAD."
-            values["zScore"] = z
+        let dates = periodDates(id: id, prefix: "prior", from: query.start, to: query.end)
+
+        var lines = [
+            "\(window.capitalizedFirst) \(Self.aggregateVerb(plan.primary.aggregation)) "
+            + "\(ValueFormatter.render(priorCanonical, metric: metric)) across "
+            + "\(comparison.coverage.observedBuckets) of \(comparison.coverage.expectedBuckets) \(noun)."
+        ]
+
+        let direction = delta > 0 ? "higher" : (delta < 0 ? "lower" : "unchanged")
+        if delta == 0 {
+            lines.append("That is no change.")
+        } else {
+            lines.append("That is \(ValueFormatter.delta(delta, metric: metric)), \(direction).")
         }
 
-        return FactSection(name: .baseline, content: content, values: values, tokenCount: counter.count(content))
+        // A percent change against a recorded zero is undefined; the absolute difference is
+        // still a valid answer, so it is given and the percentage is explained away.
+        if priorCanonical == 0 {
+            lines.append("There is no percent change because the earlier figure is zero.")
+        } else {
+            let percent = (delta / priorCanonical) * 100
+            values["\(id).delta_pct"] = percent
+            lines.append("That is \(ValueFormatter.percentChange(percent)).")
+        }
+
+        let content = lines.joined(separator: "\n")
+        return FactSection(name: .comparison, content: content, values: values, dates: dates, tokenCount: counter.count(content))
     }
 
-    private func coverageSection(result: HealthResult) -> FactSection? {
+    private func coverageSection(plan: QueryPlan, result: HealthResult) -> FactSection? {
         let coverage = result.coverage
-        guard coverage.expectedBuckets > 0 else { return nil }
-        let content = "Coverage: \(ValueFormatter.coverage(observed: coverage.observedBuckets, expected: coverage.expectedBuckets))."
+        guard coverage.expectedBuckets > 0, coverage.observedBuckets < coverage.expectedBuckets else { return nil }
+        let id = MetricID.id(for: result.metric)
+        let percent = ValueFormatter.coveragePercent(observed: coverage.observedBuckets, expected: coverage.expectedBuckets)
+        let content = "The window is \(percent)% recorded."
         return FactSection(
             name: .coverage,
             content: content,
-            values: [
-                "observedDays": Double(coverage.observedBuckets),
-                "expectedDays": Double(coverage.expectedBuckets),
-                // The rendered string states a percentage, so the percentage is emitted too.
-                "coveragePercent": (Double(coverage.observedBuckets) / Double(coverage.expectedBuckets) * 100).rounded()
-            ],
+            values: ["\(id).coverage_pct": Double(percent)],
             tokenCount: counter.count(content)
         )
+    }
+
+    /// The baseline window is supplied by the caller and is the 28 days ending the day before
+    /// the period starts. Nothing here reads the period's own values.
+    private func baselineSection(plan: QueryPlan, result: HealthResult, window: HealthResult) -> FactSection? {
+        let observed = window.buckets.compactMap(\.value).map { MetricID.canonical($0, for: result.metric) }
+        guard let baseline = Baseline.build(from: observed),
+              let current = headlineValue(plan: plan, result: result) else { return nil }
+
+        let metric = result.metric
+        let id = MetricID.id(for: metric)
+        let canonical = MetricID.canonical(current, for: metric)
+
+        var values: [String: Double] = [
+            "\(id).baseline": baseline.median,
+            "\(id).mad": baseline.mad,
+            "\(id).n_days_baseline": Double(baseline.observationCount)
+        ]
+        // No verdict words. The pack states the person's own median and the deviation from it;
+        // judging whether that is good or bad is not the model's job.
+        var lines = [
+            "This person's median over the \(baseline.observationCount) recorded "
+            + "\(MetricID.countNoun(for: metric)) before the window is "
+            + "\(ValueFormatter.render(baseline.median, metric: metric))."
+        ]
+        if let z = baseline.zScore(for: canonical) {
+            values["\(id).z"] = z
+            lines.append("The window is \(ValueFormatter.zScore(z)) robust deviations from that median.")
+        }
+
+        let content = lines.joined(separator: "\n")
+        return FactSection(name: .baseline, content: content, values: values, dates: [:], tokenCount: counter.count(content))
     }
 
     private func provenanceSection(result: HealthResult) -> FactSection? {
         guard !result.sourceNames.isEmpty else { return nil }
-        var content = "Sources: \(result.sourceNames.joined(separator: ", "))."
-        if !result.appliedNormalizationRules.isEmpty {
-            content += " Rules applied: \(result.appliedNormalizationRules.joined(separator: ", "))."
-        }
+        let id = MetricID.id(for: result.metric)
+        let content = "Recorded by \(Self.list(result.sourceNames))."
         return FactSection(
             name: .provenance,
             content: content,
-            values: ["sourceCount": Double(result.sourceNames.count)],
+            values: ["\(id).n_devices": Double(result.sourceNames.count)],
             tokenCount: counter.count(content)
         )
     }
 
-    private func limitationsSection(plan: QueryPlan, result: HealthResult) -> FactSection? {
+    private func limitationsSection(plan: QueryPlan, result: HealthResult, comparison: HealthResult?) -> FactSection? {
         var notes: [String] = []
         let coverage = result.coverage
 
         if coverage.expectedBuckets > 0 {
             let fraction = Double(coverage.observedBuckets) / Double(coverage.expectedBuckets)
             if fraction < 0.8 {
-                notes.append("\(coverage.expectedBuckets - coverage.observedBuckets) of \(coverage.expectedBuckets) days have no data, so this window is incompletely observed")
+                notes.append("the window is only partly recorded")
             }
         }
         if plan.operation == .trend && trend(from: result) == nil {
-            notes.append("too few observations to estimate a trend")
-        }
-        if config.allows(.baseline) && Baseline.build(from: result.buckets.compactMap(\.value)) == nil {
-            notes.append("fewer than \(Baseline.minimumObservations) days observed, so no baseline is available")
+            notes.append("there are too few recorded \(MetricID.countNoun(for: result.metric)) to give a direction")
         }
         if plan.inheritedMetricFromContext == true {
-            notes.append("the metric was inferred from the previous question, not named in this one")
+            notes.append("the measurement was taken from the previous question, which this one does not name")
         }
-        if !config.coverageGating {
-            notes.append("missing days were counted as zero")
-        }
+        // NOTE: nothing here mentions a switched-off component. Announcing an ablation tells
+        // the model what is missing, so the arm would measure the announcement instead.
 
         guard !notes.isEmpty else { return nil }
-        let content = "Limitations: " + notes.joined(separator: "; ") + "."
+        let content = "Note that " + Self.list(notes) + "."
         return FactSection(name: .limitations, content: content, values: [:], tokenCount: counter.count(content))
     }
 
     // MARK: - Values
 
-    /// The single number this window reduces to.
+    /// The single number this window reduces to, in the pipeline's unit.
     ///
     /// With `coverageGating` ON this is the source's own summary, which divides by the days
     /// actually observed. With it OFF, a mean is recomputed dividing by the days EXPECTED —
     /// treating a charging day as a zero. That is the wrong answer a naive implementation
-    /// produces, and reproducing it faithfully is the entire point of the switch (IV.3): an
-    /// ablation that disables a component while preserving correct behavior measures nothing.
+    /// produces, and reproducing it faithfully is the point of the switch.
     private func headlineValue(plan: QueryPlan, result: HealthResult) -> Double? {
         guard !config.coverageGating else { return result.summary }
         guard plan.primary.aggregation == .mean else { return result.summary }
@@ -240,25 +352,30 @@ public struct FactPackBuilder: Sendable {
     }
 
     private func trend(from result: HealthResult) -> Trend? {
-        Trend.build(from: result.buckets.compactMap { bucket in
-            bucket.value.map { (date: bucket.start, value: $0) }
-        })
+        Trend.build(
+            from: result.buckets.compactMap { bucket in
+                bucket.value.map { (date: bucket.start, value: $0) }
+            },
+            minimumObservations: config.trendFloorOverride ?? Trend.minimumObservations
+        )
     }
 
     // MARK: - Budget
 
-    /// Sections are dropped from the tail in a fixed order. `primary` is never dropped; if it
-    /// alone exceeds the budget the pack is marked truncated and logged rather than mangled.
+    /// Sections are dropped from the tail in a fixed order. A section the operation requires is
+    /// never dropped — it is the answer itself.
     static let dropOrder: [SectionName] = [.limitations, .provenance, .baseline, .coverage, .comparison]
 
-    private func applyBudget(to sections: [FactSection]) -> ([FactSection], [SectionName], Bool) {
+    private func applyBudget(to sections: [FactSection], operation: PlanOperation) -> ([FactSection], [SectionName], Bool) {
         var kept = sections
         var dropped: [SectionName] = []
+        let protected = LayerConfig.required(for: operation)
 
         func total() -> Int { kept.reduce(0) { $0 + $1.tokenCount } }
 
         for candidate in Self.dropOrder where total() > config.tokenBudget {
-            guard let index = kept.firstIndex(where: { $0.name == candidate }) else { continue }
+            guard !protected.contains(candidate),
+                  let index = kept.firstIndex(where: { $0.name == candidate }) else { continue }
             kept.remove(at: index)
             dropped.append(candidate)
         }
@@ -266,24 +383,58 @@ public struct FactPackBuilder: Sendable {
         return (kept, dropped, total() > config.tokenBudget)
     }
 
-    // MARK: - Helpers
+    // MARK: - Phrasing
 
-    /// Built per call rather than cached: ISO8601DateFormatter is a mutable class and so not
-    /// Sendable, and this type must stay Sendable to sit behind the ContextBuilder protocol.
-    static func dayString(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withFullDate]
-        return formatter.string(from: date)
+    /// "last week, 7 September to 13 September" — the registry phrase, then the resolved dates,
+    /// so the narrator never has to work a date out.
+    private func windowPhrase(_ label: String, from: Date, to: Date) -> String {
+        let cleaned = label.replacingOccurrences(of: " (default)", with: "")
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
+        return "\(cleaned), \(ValueFormatter.range(from: from, to: lastDay, calendar: calendar, referenceYear: referenceYear))"
     }
 
-    static func statLabel(_ aggregation: Aggregation) -> String {
+    private func dayPhrase(_ date: Date) -> String {
+        ValueFormatter.day(date, calendar: calendar, referenceYear: referenceYear)
+    }
+
+    private func periodDates(id: String, prefix: String, from: Date, to: Date) -> [String: String] {
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
+        return [
+            "\(id).\(prefix)_from": ValueFormatter.isoDate(from, calendar: calendar),
+            "\(id).\(prefix)_to": ValueFormatter.isoDate(lastDay, calendar: calendar)
+        ]
+    }
+
+    private var referenceYear: Int {
+        calendar.component(.year, from: config.referenceDate)
+    }
+
+    static func aggregateVerb(_ aggregation: Aggregation) -> String {
         switch aggregation {
-        case .mean: return "average"
-        case .sum: return "total"
-        case .min: return "minimum"
-        case .max: return "maximum"
-        case .latest: return "latest"
-        case .dailySeries: return "daily values"
+        case .mean: return "averaged"
+        case .sum: return "totalled"
+        case .min: return "reached a low of"
+        case .max: return "reached a high of"
+        case .latest: return "was last"
+        case .dailySeries: return "was recorded as"
+        }
+    }
+
+    static func trendWord(_ direction: AnswerDirection) -> String {
+        switch direction {
+        case .increased: return "upward"
+        case .decreased: return "downward"
+        case .unchanged: return "unchanged"
+        case .notApplicable: return "unchanged"
+        }
+    }
+
+    static func list(_ items: [String]) -> String {
+        switch items.count {
+        case 0: return ""
+        case 1: return items[0]
+        case 2: return "\(items[0]) and \(items[1])"
+        default: return items.dropLast().joined(separator: ", ") + " and " + (items.last ?? "")
         }
     }
 }
@@ -292,17 +443,23 @@ public struct FactPackBuilder: Sendable {
 
 /// Drops into `makeContextBuilder(_:)` beside the three existing builders.
 ///
-/// Reports `.factPack`, not `.semantic`: `BuiltContext.strategy` is what distinguishes this
-/// arm from the one the original SemanticContextBuilder produces, and conflating them would
-/// make rows from the two indistinguishable in the results.
+/// Reports `.factPack`, not `.semantic`: `BuiltContext.strategy` is what distinguishes this arm
+/// from the original semantic builder, and conflating them would make rows from the two
+/// indistinguishable in the results.
 public struct FactPackContextBuilder: ContextBuilder {
     public let strategy: ContextStrategy = .factPack
     private let builder: FactPackBuilder
 
-    public init(config: LayerConfig, counter: any TokenCounting = HeuristicTokenCounter()) {
-        self.builder = FactPackBuilder(config: config, counter: counter)
+    public init(
+        config: LayerConfig,
+        counter: any TokenCounting = HeuristicTokenCounter(),
+        calendar: Calendar = .current
+    ) {
+        self.builder = FactPackBuilder(config: config, counter: counter, calendar: calendar)
     }
 
+    /// The protocol carries no baseline window, so packs built through it have no baseline
+    /// section. Callers that want one use FactPackBuilder directly and pass the 28-day window.
     public func build(plan: QueryPlan, primary: HealthResult, comparison: HealthResult?) -> BuiltContext {
         let pack = builder.build(plan: plan, primary: primary, comparison: comparison)
         return BuiltContext(text: pack.rendered, estimatedTokens: pack.totalTokens, strategy: strategy)

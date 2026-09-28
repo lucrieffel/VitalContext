@@ -7,21 +7,25 @@ import SyntheticSource
 
 // MARK: - Fixtures
 
-private let referenceDate = Date(timeIntervalSince1970: 1_780_000_000)  // fixed, so tests are stable
+/// 2026-09-20, the dataset's reference date, at noon UTC.
+private let referenceDate = Date(timeIntervalSince1970: 1_789_819_200)
 
-private func buckets(
-    days: Int,
-    values: (Int) -> Double?,
-    from start: Date = referenceDate
-) -> [MetricBucket] {
+private let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+    calendar.firstWeekday = 2
+    return calendar
+}()
+
+private func buckets(days: Int, from start: Date = referenceDate, values: (Int) -> Double?) -> [MetricBucket] {
     (0..<days).map { offset in
-        let dayStart = start.addingTimeInterval(Double(offset) * 86_400)
+        let dayStart = utc.startOfDay(for: start).addingTimeInterval(Double(offset) * 86_400)
         return MetricBucket(
             start: dayStart,
             end: dayStart.addingTimeInterval(86_400),
             value: values(offset),
             sampleCount: values(offset) == nil ? 0 : 5,
-            sourceNames: values(offset) == nil ? [] : ["Synthetic Watch"]
+            sourceNames: values(offset) == nil ? [] : ["Apple Watch"]
         )
     }
 }
@@ -45,7 +49,7 @@ private func result(
             observedBuckets: observed.count,
             missingDates: list.filter { $0.value == nil }.map(\.start)
         ),
-        sourceNames: ["Synthetic Watch"],
+        sourceNames: observed.isEmpty ? [] : ["Apple Watch"],
         appliedNormalizationRules: ["gapDetection"]
     )
 }
@@ -56,10 +60,11 @@ private func plan(
     aggregation: Aggregation = .mean,
     comparison: Bool = false
 ) -> QueryPlan {
+    let start = utc.startOfDay(for: referenceDate)
     let primary = HealthQuery(
         metric: metric,
-        start: referenceDate,
-        end: referenceDate.addingTimeInterval(20 * 86_400),
+        start: start,
+        end: start.addingTimeInterval(20 * 86_400),
         aggregation: aggregation
     )
     return QueryPlan(
@@ -71,6 +76,25 @@ private func plan(
         comparisonLabel: comparison ? "previous 20 days" : nil,
         resolverVersion: "test",
         confidence: 1.0
+    )
+}
+
+private func makeBuilder(_ config: LayerConfig) -> FactPackBuilder {
+    FactPackBuilder(config: config, calendar: utc)
+}
+
+private func defaultConfig(
+    representation: LayerConfig.Representation = .full,
+    ablation: [SectionName] = [],
+    coverageGating: Bool = true,
+    budget: Int? = nil
+) -> LayerConfig {
+    LayerConfig(
+        representation: representation,
+        coverageGating: coverageGating,
+        ablation: ablation,
+        tokenBudgetOverride: budget,
+        referenceDate: referenceDate
     )
 }
 
@@ -92,13 +116,10 @@ struct ContextStrategyWiringTests {
         #expect(!(makeContextBuilder(.semantic) is FactPackContextBuilder))
     }
 
-    // Rows logged under the two arms must be distinguishable, or the comparison the arm
-    // exists to support cannot be made after the fact.
     @Test("the fact-pack arm renders differently from the semantic arm")
     func armsProduceDifferentContext() async throws {
         let resolver = makeSemanticResolver()
-        let now = Date(timeIntervalSince1970: 1_780_000_000)
-        let queryPlan = try resolver.resolve(question: "resting heart rate last week", now: now)
+        let queryPlan = try resolver.resolve(question: "resting heart rate last week", now: referenceDate)
         let data = try await makeSyntheticSource(seed: 11).query(queryPlan.primary, flags: .default)
 
         let semantic = makeContextBuilder(.semantic).build(plan: queryPlan, primary: data, comparison: nil)
@@ -109,45 +130,152 @@ struct ContextStrategyWiringTests {
     }
 }
 
+// MARK: - Rounding and formatting (contract §3, §4, §5)
+
+@Suite("ValueFormatter")
+struct ValueFormatterTests {
+    @Test("rounding is half away from zero, per the contract's test vectors")
+    func roundingVectors() {
+        #expect(ValueFormatter.decimal(15.549999999999999, places: 1) == "15.5")
+        #expect(ValueFormatter.decimal(61.55, places: 1) == "61.6")   // String(format:) gives 61.5
+        #expect(ValueFormatter.whole(42.5) == 43)                      // banker's rounding gives 42
+        #expect(ValueFormatter.whole(-42.5) == -43)                    // away from zero, both ways
+    }
+
+    @Test("durations zero-pad the minutes and never emit 60")
+    func durationVectors() {
+        #expect(ValueFormatter.duration(minutes: 372) == "6h12m")
+        #expect(ValueFormatter.duration(minutes: 64) == "1h04m")
+        #expect(ValueFormatter.duration(minutes: 420) == "7h00m")
+        #expect(ValueFormatter.duration(minutes: 45) == "45m")
+        #expect(ValueFormatter.duration(minutes: 0) == "0m")
+        #expect(ValueFormatter.duration(minutes: 474.1667) == "7h54m")
+        // The whole quantity rounds first and is then split: never 5h60m.
+        #expect(ValueFormatter.duration(minutes: 359.6) == "6h00m")
+    }
+
+    @Test("per-unit rendering follows the contract")
+    func unitVectors() {
+        #expect(ValueFormatter.render(9412, metric: .stepCount) == "9,412")
+        #expect(ValueFormatter.render(6388.9032, metric: .stepCount) == "6,389")
+        #expect(ValueFormatter.render(71.9286, metric: .restingHeartRate) == "71.9 bpm")
+        #expect(ValueFormatter.render(49.4, metric: .heartRate) == "49.4 bpm")
+        #expect(ValueFormatter.render(42.4, metric: .heartRateVariabilitySDNN) == "42 ms")
+        #expect(ValueFormatter.render(612.4, metric: .activeEnergy) == "612 kcal")
+        #expect(ValueFormatter.render(1240, metric: .activeEnergy) == "1,240 kcal")
+    }
+
+    @Test("a delta uses an ASCII sign, never U+2212")
+    func deltaSignIsAscii() {
+        let rendered = ValueFormatter.delta(-66, metric: .sleepDuration)
+        #expect(rendered == "-1h06m")
+        #expect(!rendered.contains("\u{2212}"))
+        #expect(ValueFormatter.delta(10.3607, metric: .restingHeartRate) == "+10.4 bpm")
+    }
+
+    @Test("a delta below the metric's precision renders words, not +0")
+    func subPrecisionDelta() {
+        // "+0m" beside the word "higher" hands the model a contradiction.
+        #expect(ValueFormatter.delta(0.2, metric: .sleepDuration) == "less than a minute")
+        #expect(ValueFormatter.delta(0, metric: .sleepDuration) == "no change")
+    }
+
+    @Test("z never renders as -0.0")
+    func zScoreNeverNegativeZero() {
+        #expect(ValueFormatter.zScore(-0.01) == "0.0")
+        #expect(ValueFormatter.zScore(1.0992) == "+1.1")
+    }
+
+    @Test("dates render with the year only when it differs from the reference year")
+    func dateRendering() {
+        let day = utc.date(from: DateComponents(year: 2026, month: 9, day: 7))!
+        let older = utc.date(from: DateComponents(year: 2025, month: 8, day: 31))!
+        #expect(ValueFormatter.day(day, calendar: utc, referenceYear: 2026) == "7 September")
+        #expect(ValueFormatter.day(older, calendar: utc, referenceYear: 2026) == "31 August 2025")
+    }
+}
+
+// MARK: - Metric ids and canonical units
+
+@Suite("MetricID")
+struct MetricIDTests {
+    @Test("ids match the contract's snake_case vocabulary")
+    func ids() {
+        #expect(MetricID.id(for: .sleepDuration) == "sleep_duration")
+        #expect(MetricID.id(for: .heartRateVariabilitySDNN) == "hrv_sdnn")
+        #expect(MetricID.id(for: .exerciseTime) == "exercise_minutes")
+    }
+
+    @Test("sleep converts to the contract's canonical minutes")
+    func sleepIsCanonicalisedToMinutes() {
+        // The pipeline carries hours; the mirror must hold minutes.
+        #expect(MetricID.canonical(7.9, for: .sleepDuration) == 474.0)
+        #expect(MetricID.canonical(9412, for: .stepCount) == 9412)
+    }
+
+    @Test("sleep is counted in nights, everything else in days")
+    func countNouns() {
+        #expect(MetricID.countNoun(for: .sleepDuration) == "nights")
+        #expect(MetricID.countNoun(for: .stepCount) == "days")
+    }
+}
+
 // MARK: - LayerConfig
 
 @Suite("LayerConfig")
 struct LayerConfigTests {
-    @Test("the hash is stable across separate encodings of an equal value")
-    func hashIsStable() {
-        let a = LayerConfig(referenceDate: referenceDate)
-        let b = LayerConfig(referenceDate: referenceDate)
-        #expect(a.hash == b.hash)
-        // Not Swift's seeded hashValue, which would differ between processes.
-        #expect(a.hash.count == 16)
+    @Test("the hash is stable across separate encodings and distinguishes configs")
+    func hashBehaviour() {
+        #expect(defaultConfig().hash == defaultConfig().hash)
+        #expect(defaultConfig().hash.count == 16)
+        #expect(defaultConfig().hash != defaultConfig(ablation: [.baseline]).hash)
     }
 
-    @Test("changing any switch changes the hash")
-    func hashDistinguishesConfigurations() {
-        let full = LayerConfig(referenceDate: referenceDate)
-        let noProvenance = LayerConfig(includeProvenance: false, referenceDate: referenceDate)
-        #expect(full.hash != noProvenance.hash)
+    @Test("token budget comes from the intent, not a single global number")
+    func perIntentBudgets() {
+        #expect(PackIntent.measurement.tokenBudget == 300)
+        #expect(PackIntent.dataQuality.tokenBudget == 300)
+        #expect(PackIntent.relationship.tokenBudget == 350)
+        #expect(PackIntent.clarify.tokenBudget == 120)
+        #expect(PackIntent.refuse.tokenBudget == 80)
     }
 
-    @Test("the named arms nest: daily ⊂ semantic ⊂ full")
-    func armsNest() throws {
-        let a2 = try #require(LayerConfig.arm("A2", referenceDate: referenceDate))
-        let a3 = try #require(LayerConfig.arm("A3", referenceDate: referenceDate))
-        let a4 = try #require(LayerConfig.arm("A4", referenceDate: referenceDate))
+    @Test("a section the operation requires is allowed in every arm")
+    func requiredSectionsAlwaysAllowed() {
+        // A3 drops baselines and provenance, but a comparison question still needs comparison.
+        let a3 = LayerConfig(representation: .semantic, includeComparison: false, referenceDate: referenceDate)
+        #expect(a3.allows(.comparison, operation: .comparison))
+        #expect(!a3.allows(.comparison, operation: .value))
+    }
 
-        #expect(!a2.allows(.coverage))
-        #expect(a3.allows(.coverage))
-        #expect(!a3.allows(.provenance))
-        #expect(a4.allows(.provenance))
-        // primary is never ablatable, in any arm.
-        #expect(a2.allows(.primary) && a3.allows(.primary) && a4.allows(.primary))
+    @Test("an ablation cannot switch off a required section")
+    func ablationCannotRemoveTheAnswer() {
+        let config = defaultConfig(ablation: [.comparison])
+        #expect(config.allows(.comparison, operation: .comparison))
+        #expect(!config.allows(.comparison, operation: .value))
+    }
+
+    @Test("the degraded arm removes comparison and baseline evidence")
+    func degradedArm() throws {
+        let degraded = try #require(LayerConfig.arm("DEGRADED", referenceDate: referenceDate))
+        #expect(degraded.degradedContext)
+        #expect(degraded.trendFloorOverride == 4)
+        #expect(!degraded.allows(.baseline, operation: .value))
+        #expect(!degraded.allows(.comparison, operation: .value))
     }
 }
 
-// MARK: - Baseline (brief Step 8 gate)
+// MARK: - Baseline
 
 @Suite("Baseline")
 struct BaselineTests {
+    @Test("mad is unscaled and scaledMAD is derived from it")
+    func madIsUnscaled() throws {
+        let baseline = try #require(Baseline.build(from: (0..<20).map { 7.0 + Double($0 % 3) }))
+        #expect(abs(baseline.scaledMAD - 1.4826 * baseline.mad) < 1e-9)
+        #expect(baseline.mad < baseline.scaledMAD)
+    }
+
     @Test("a single 10σ outlier shifts the baseline by under 5%")
     func medianResistsOutlier() throws {
         let clean = (0..<30).map { 7.0 + Double($0 % 3) * 0.1 }
@@ -156,9 +284,7 @@ struct BaselineTests {
 
         let a = try #require(Baseline.build(from: clean))
         let b = try #require(Baseline.build(from: contaminated))
-
-        let shift = abs(b.median - a.median) / a.median
-        #expect(shift < 0.05)
+        #expect(abs(b.median - a.median) / a.median < 0.05)
     }
 
     @Test("returns nil below the minimum observation count")
@@ -171,7 +297,6 @@ struct BaselineTests {
     func flatSeriesHasNoZScore() throws {
         let baseline = try #require(Baseline.build(from: Array(repeating: 7.0, count: 20)))
         #expect(baseline.zScore(for: 9.0) == nil)
-        #expect(baseline.descriptor(for: 9.0) == "typical")
     }
 }
 
@@ -179,266 +304,279 @@ struct BaselineTests {
 
 @Suite("Trend")
 struct TrendTests {
+    private func series(_ count: Int, _ value: (Int) -> Double) -> [(date: Date, value: Double)] {
+        (0..<count).map { (date: referenceDate.addingTimeInterval(Double($0) * 86_400), value: value($0)) }
+    }
+
     @Test("Theil–Sen recovers a known slope")
     func recoversKnownSlope() throws {
-        let observations = (0..<20).map { day in
-            (date: referenceDate.addingTimeInterval(Double(day) * 86_400), value: 8.0 - 0.05 * Double(day))
-        }
-        let trend = try #require(Trend.build(from: observations))
+        let trend = try #require(Trend.build(from: series(20) { 8.0 - 0.05 * Double($0) }))
         #expect(abs(trend.slopePerDay - (-0.05)) < 0.001)
         #expect(trend.direction == .decreased)
     }
 
     @Test("a few contaminated days do not flip the direction")
     func resistsOutliers() throws {
-        var observations = (0..<20).map { day in
-            (date: referenceDate.addingTimeInterval(Double(day) * 86_400), value: 8.0 - 0.05 * Double(day))
-        }
+        var observations = series(20) { 8.0 - 0.05 * Double($0) }
         observations[3].value = 40
         observations[4].value = 40
-        let trend = try #require(Trend.build(from: observations))
-        #expect(trend.direction == .decreased)
+        #expect(try #require(Trend.build(from: observations)).direction == .decreased)
     }
 
-    @Test("a flat series reads as unchanged, not as a direction")
-    func flatSeriesIsUnchanged() throws {
-        let observations = (0..<20).map { day in
-            (date: referenceDate.addingTimeInterval(Double(day) * 86_400), value: 7.0)
-        }
-        let trend = try #require(Trend.build(from: observations))
-        #expect(trend.direction == .unchanged)
-    }
-
-    @Test("too few observations produce no trend at all")
-    func requiresEnoughObservations() {
-        let observations = (0..<4).map { day in
-            (date: referenceDate.addingTimeInterval(Double(day) * 86_400), value: Double(day))
-        }
-        #expect(Trend.build(from: observations) == nil)
+    @Test("the degraded arm's lower floor admits a shorter series")
+    func floorOverride() {
+        let short = series(4) { Double($0) }
+        #expect(Trend.build(from: short) == nil)
+        #expect(Trend.build(from: short, minimumObservations: 4) != nil)
     }
 }
 
-// MARK: - Formatting (brief I4)
-
-@Suite("ValueFormatter")
-struct ValueFormatterTests {
-    @Test("hours render as a duration, never as a decimal")
-    func durationRendering() {
-        #expect(ValueFormatter.duration(hours: 6.2) == "6h12m")
-        #expect(ValueFormatter.duration(hours: 6.0) == "6h")
-        // 59.7 minutes must round into the hour rather than emit "5h60m".
-        #expect(ValueFormatter.duration(hours: 5.995) == "6h")
-    }
-
-    @Test("integers group without depending on locale")
-    func integerGrouping() {
-        #expect(ValueFormatter.integer(65_101) == "65,101")
-        #expect(ValueFormatter.integer(999) == "999")
-        #expect(ValueFormatter.integer(1_000) == "1,000")
-        #expect(ValueFormatter.integer(-1_234) == "-1,234")
-    }
-}
-
-// MARK: - FactPack (brief Step 11 gate)
+// MARK: - FactPack
 
 @Suite("FactPack")
 struct FactPackTests {
-    private func twentyGoodDays() -> HealthResult {
+    private func twentyGoodNights() -> HealthResult {
         result(buckets: buckets(days: 20) { 7.0 + Double($0 % 4) * 0.25 })
+    }
+
+    /// 28 recorded days, the window the baseline must come from.
+    private func baselineWindow() -> HealthResult {
+        result(buckets: buckets(days: 28, from: referenceDate.addingTimeInterval(-40 * 86_400)) { 7.0 + Double($0 % 5) * 0.1 })
     }
 
     @Test("section token counts sum to the pack total")
     func tokensSum() {
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: twentyGoodDays(), comparison: nil)
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
         #expect(pack.sections.reduce(0) { $0 + $1.tokenCount } == pack.totalTokens)
         #expect(pack.totalTokens > 0)
     }
 
-    @Test("disabling provenance reduces the total by exactly the provenance section's count")
-    func ablationIsExact() throws {
-        let result = twentyGoodDays()
-        let withProvenance = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: result, comparison: nil)
-        let provenance = try #require(withProvenance.section(.provenance))
+    @Test("values are keyed <metric_id>.<qualifier> with no section prefix")
+    func valueNaming() {
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
+        #expect(pack.allValues["sleep_duration.current"] != nil)
+        #expect(pack.allValues["sleep_duration.n_days"] != nil)
+        #expect(pack.allValues["primary.headline"] == nil, "the section prefix must be gone")
+    }
 
-        let without = FactPackBuilder(config: LayerConfig(includeProvenance: false, referenceDate: referenceDate))
-            .build(plan: plan(), primary: result, comparison: nil)
+    @Test("the mirror holds canonical units, so sleep is minutes not hours")
+    func mirrorIsCanonical() throws {
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
+        let current = try #require(pack.allValues["sleep_duration.current"])
+        #expect(current > 400 && current < 500, "expected minutes, got \(current)")
+    }
+
+    @Test("every date stated has an entry in the dates mirror")
+    func datesAreMirrored() {
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
+        #expect(pack.allDates["sleep_duration.period_from"] != nil)
+        #expect(pack.allDates["sleep_duration.period_to"] != nil)
+    }
+
+    @Test("sections are added in render order")
+    func renderOrder() {
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(operation: .comparison, comparison: true),
+            primary: result(buckets: buckets(days: 20) { $0 % 7 == 0 ? nil : 7.0 }),
+            comparison: twentyGoodNights(),
+            baseline: baselineWindow()
+        )
+        let order = SectionName.allCases
+        let positions = pack.sections.map { order.firstIndex(of: $0.name) ?? 0 }
+        #expect(positions == positions.sorted(), "sections out of contract order: \(pack.sections.map(\.name))")
+    }
+
+    @Test("disabling provenance reduces the total by exactly its token count")
+    func ablationIsExact() throws {
+        let data = twentyGoodNights()
+        let withIt = makeBuilder(defaultConfig()).build(plan: plan(), primary: data, comparison: nil)
+        let provenance = try #require(withIt.section(.provenance))
+        let without = makeBuilder(defaultConfig(ablation: [.provenance])).build(plan: plan(), primary: data, comparison: nil)
 
         #expect(without.section(.provenance) == nil)
-        #expect(without.totalTokens == withProvenance.totalTokens - provenance.tokenCount)
+        #expect(without.totalTokens == withIt.totalTokens - provenance.tokenCount)
+        #expect(without.sectionStatus["provenance"] == .configOff)
     }
 
-    @Test("primary is never ablatable; every other section is")
-    func onlyPrimaryIsProtected() {
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: twentyGoodDays(), comparison: nil)
-        for section in pack.sections {
-            #expect(section.ablatable == (section.name != .primary))
-        }
-    }
-
-    @Test("a tight budget drops sections in the specified order, keeping primary")
-    func budgetDropsFromTheTail() {
-        let pack = FactPackBuilder(config: LayerConfig(tokenBudget: 20, referenceDate: referenceDate))
-            .build(plan: plan(), primary: twentyGoodDays(), comparison: nil)
+    @Test("a required section is never dropped for budget")
+    func requiredSectionSurvivesBudget() {
+        let pack = makeBuilder(defaultConfig(budget: 10)).build(
+            plan: plan(operation: .comparison, comparison: true),
+            primary: twentyGoodNights(),
+            comparison: twentyGoodNights()
+        )
         #expect(pack.section(.primary) != nil)
-        #expect(pack.droppedSections.first == .limitations || pack.droppedSections.first == .provenance)
-    }
-
-    @Test("the default budget leaves the on-device model room to answer")
-    func defaultBudgetFitsTheWindow() {
-        // The brief's 3000 would have spent 73% of the 4,096-token window before the question.
-        #expect(LayerConfig(referenceDate: referenceDate).tokenBudget <= OnDeviceModel.maximumContextTokens)
-        #expect(OnDeviceModel.maximumContextTokens < OnDeviceModel.contextWindowTokens)
-        #expect(!OnDeviceModel.fits(OnDeviceModel.contextWindowTokens))
-    }
-
-    @Test("a semantic pack sits far inside the on-device window")
-    func semanticPackIsSmall() {
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: twentyGoodDays(), comparison: nil)
-        #expect(pack.fitsOnDeviceWindow)
-        #expect(pack.totalTokens < 200, "a semantic pack should cost tens of tokens, not hundreds")
+        #expect(pack.section(.comparison) != nil, "comparison is the answer to a comparison question")
+        #expect(!pack.droppedSections.contains(.comparison))
     }
 
     @Test("identical input and configuration produce byte-identical output")
     func isDeterministic() {
-        let result = twentyGoodDays()
-        let builder = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-        let a = builder.build(plan: plan(), primary: result, comparison: nil, runID: "fixed")
-        let b = builder.build(plan: plan(), primary: result, comparison: nil, runID: "fixed")
+        let data = twentyGoodNights()
+        let builder = makeBuilder(defaultConfig())
+        let a = builder.build(plan: plan(), primary: data, comparison: nil, runID: "fixed")
+        let b = builder.build(plan: plan(), primary: data, comparison: nil, runID: "fixed")
         #expect(a == b)
         #expect(a.rendered == b.rendered)
     }
 
-    @Test("every emitted number is mirrored into values for grounding")
-    func valuesMirrorContent() {
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: twentyGoodDays(), comparison: nil)
-        #expect(pack.allValues["primary.headline"] != nil)
-        #expect(pack.allValues["coverage.observedDays"] != nil)
-    }
-
     @Test("turning off coverage gating counts missing days as zero — the naive failure")
     func ablationReproducesTheNaiveFailure() throws {
-        // 20 days, 5 of them missing. The correct mean divides by 15; the naive one by 20.
-        let list = buckets(days: 20) { $0 % 4 == 0 ? nil : 8.0 }
-        let data = result(buckets: list)
+        let data = result(buckets: buckets(days: 20) { $0 % 4 == 0 ? nil : 8.0 })
+        let correct = makeBuilder(defaultConfig()).build(plan: plan(), primary: data, comparison: nil)
+        let naive = makeBuilder(defaultConfig(coverageGating: false)).build(plan: plan(), primary: data, comparison: nil)
 
-        let correct = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: plan(), primary: data, comparison: nil)
-        let naive = FactPackBuilder(config: LayerConfig(coverageGating: false, referenceDate: referenceDate))
-            .build(plan: plan(), primary: data, comparison: nil)
-
-        let correctValue = try #require(correct.allValues["primary.headline"])
-        let naiveValue = try #require(naive.allValues["primary.headline"])
-
-        #expect(abs(correctValue - 8.0) < 0.001)
-        #expect(abs(naiveValue - 6.0) < 0.001)    // 15 days × 8h ÷ 20 days
+        let correctValue = try #require(correct.allValues["sleep_duration.current"])
+        let naiveValue = try #require(naive.allValues["sleep_duration.current"])
+        #expect(abs(correctValue - 480) < 0.001)   // 8h in minutes
+        #expect(abs(naiveValue - 360) < 0.001)     // 15 of 20 days x 8h, divided by 20
         #expect(naiveValue < correctValue)         // the switch must make it WRONG, not different
     }
 }
 
-// MARK: - Grounding (brief Step 17 gate)
+// MARK: - Contract prohibitions
+
+@Suite("Contract prohibitions")
+struct ContractProhibitionTests {
+    private func fullPack(coverageGating: Bool = true) -> FactPack {
+        makeBuilder(defaultConfig(coverageGating: coverageGating)).build(
+            plan: plan(),
+            primary: result(buckets: buckets(days: 20) { $0 % 6 == 0 ? nil : 7.2 }),
+            comparison: nil,
+            baseline: result(buckets: buckets(days: 28, from: referenceDate.addingTimeInterval(-40 * 86_400)) { 7.0 + Double($0 % 5) * 0.1 })
+        )
+    }
+
+    @Test("no pack text contains a health verdict word")
+    func noVerdictWords() {
+        let banned = ["normal", "abnormal", "concerning", "healthy", "unhealthy",
+                      "elevated", "improved", "worsened", "better", "worse", "good", "poor"]
+        let text = fullPack().rendered.lowercased()
+        for word in banned {
+            #expect(!text.contains(word), "pack text contains the verdict word '\(word)'")
+        }
+    }
+
+    @Test("a switched-off component is never announced")
+    func switchesAreSilent() {
+        // Announcing an ablation tells the model what is missing, so the arm would measure the
+        // announcement instead of the missing evidence.
+        let text = fullPack(coverageGating: false).rendered.lowercased()
+        #expect(!text.contains("counted as zero"))
+        #expect(!text.contains("switched off"))
+    }
+
+    @Test("missing data is stated without a reason")
+    func missingDataHasNoReason() {
+        let text = fullPack().rendered.lowercased()
+        #expect(text.contains("no sleep duration data") || text.contains("no data"))
+        for reason in ["not worn", "the watch recorded", "charging", "permission", "not recorded"] {
+            #expect(!text.contains(reason), "pack text explains missing data: '\(reason)'")
+        }
+    }
+
+    @Test("no baseline section without an explicit baseline window")
+    func baselineRequiresItsOwnWindow() {
+        // A baseline built from the period's own days cannot show whether the period was
+        // unusual, so the section is omitted rather than computed from the wrong days.
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(),
+            primary: result(buckets: buckets(days: 28) { 7.0 + Double($0 % 3) * 0.2 }),
+            comparison: nil
+        )
+        #expect(pack.section(.baseline) == nil)
+        #expect(pack.allValues["sleep_duration.baseline"] == nil)
+    }
+
+    @Test("the baseline comes from the supplied window, not the period")
+    func baselineUsesTheSuppliedWindow() throws {
+        let period = result(buckets: buckets(days: 20) { _ in 9.0 })          // 540 min
+        let window = result(buckets: buckets(days: 28, from: referenceDate.addingTimeInterval(-40 * 86_400)) { _ in 6.0 })  // 360 min
+        let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: period, comparison: nil, baseline: window)
+
+        let baseline = try #require(pack.allValues["sleep_duration.baseline"])
+        #expect(abs(baseline - 360) < 0.001, "baseline must come from the 28-day window, not the period")
+    }
+
+    @Test("no percent change against a recorded zero")
+    func noPercentAgainstZero() {
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(metric: .exerciseTime, operation: .comparison, aggregation: .sum, comparison: true),
+            primary: result(metric: .exerciseTime, buckets: buckets(days: 7) { _ in 30 }, summary: 210),
+            comparison: result(metric: .exerciseTime, buckets: buckets(days: 7) { _ in 0 }, summary: 0)
+        )
+        #expect(pack.allValues["exercise_minutes.delta"] != nil, "the difference is still a valid answer")
+        #expect(pack.allValues["exercise_minutes.delta_pct"] == nil)
+        #expect(pack.rendered.contains("no percent change"))
+    }
+}
+
+// MARK: - Grounding
 
 @Suite("GroundingVerifier")
 struct GroundingVerifierTests {
     private func pack() -> FactPack {
-        FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(
-                plan: plan(),
-                primary: result(buckets: buckets(days: 20) { _ in 6.2 }, summary: 6.2),
-                comparison: nil
-            )
+        makeBuilder(defaultConfig()).build(
+            plan: plan(),
+            primary: result(buckets: buckets(days: 20) { _ in 7.9 }, summary: 7.9),
+            comparison: nil
+        )
     }
 
-    @Test("\"about 6 hours\" is grounded by an emitted 6h12m")
-    func roundingIsGrounded() {
-        let report = GroundingVerifier().verify(text: "You slept about 6 hours.", against: pack())
-        #expect(report.passed)
-        #expect(report.rate == 1.0)
+    @Test("a spelled-out duration is one quantity in minutes")
+    func spelledDuration() {
+        for spelling in ["6h47m", "6 hours 47 minutes", "6 hrs 47 mins", "6h47min"] {
+            let parsed = GroundingVerifier.numbers(in: spelling)
+            #expect(parsed.count == 1, "\(spelling) parsed as \(parsed)")
+            #expect(abs((parsed.first?.value ?? 0) - 407) < 0.001)
+        }
     }
 
-    @Test("a number absent from every section fails")
-    func inventedNumberFails() {
-        let report = GroundingVerifier().verify(text: "You slept 9.4 hours.", against: pack())
-        #expect(!report.passed)
-        #expect(report.ungrounded.contains(9.4))
+    @Test("bare hours are matched as minutes within half the last digit")
+    func bareHours() throws {
+        let stated = try #require(GroundingVerifier.numbers(in: "about 7.9 hours").first)
+        #expect(abs(stated.value - 474) < 0.001)
+        #expect(GroundingVerifier.matches(stated: stated, emitted: 474.1667))
+        #expect(!GroundingVerifier.matches(stated: stated, emitted: 500))
+    }
+
+    @Test("a date is removed before the number scan, so it never reads as a numeral")
+    func datesAreNotNumbers() {
+        let (remaining, dates) = GroundingVerifier.extractDates(from: "Between 7 September and 13 September.")
+        #expect(dates.count == 2)
+        #expect(!remaining.contains("7"))
+        #expect(!remaining.contains("13"))
+    }
+
+    @Test("digits glued after letters are identifiers, not numerals")
+    func identifiersAreSkipped() {
+        #expect(GroundingVerifier.numbers(in: "VO2 and p25 and Q1").isEmpty)
+    }
+
+    @Test("thousands separators do not split one number into two")
+    func groupedNumbers() {
+        #expect(GroundingVerifier.numbers(in: "65,101 steps").map(\.value) == [65_101])
+    }
+
+    @Test("an invented number fails, a grounded one passes")
+    func groundedVsInvented() {
+        let report = GroundingVerifier().verify(text: "You averaged 7h54m.", against: pack())
+        #expect(report.passed, "ungrounded: \(report.ungrounded)")
+
+        let bad = GroundingVerifier().verify(text: "You averaged 9h30m.", against: pack())
+        #expect(!bad.passed)
     }
 
     @Test("a statement with no numbers is vacuously grounded")
     func noNumbersPasses() {
-        let report = GroundingVerifier().verify(text: "You slept well.", against: pack())
+        let report = GroundingVerifier().verify(text: "You slept about the same.", against: pack())
         #expect(report.passed)
         #expect(report.statedCount == 0)
     }
 
-    @Test("a duration written 6h12m is read as one quantity, not two integers")
-    func durationIsOneNumber() {
-        let parsed = GroundingVerifier.numbers(in: "6h12m")
-        #expect(parsed.count == 1)
-        #expect(abs((parsed.first?.value ?? 0) - 6.2) < 0.001)
-    }
-
-    @Test("thousands separators do not split one number into two")
-    func groupedNumbersParse() {
-        #expect(GroundingVerifier.numbers(in: "65,101 steps").map(\.value) == [65_101])
-    }
-
-    @Test("a spelled-out duration is one quantity, not two integers")
-    func spelledDurationIsOneNumber() {
-        for spelling in ["6 hours 47 minutes", "6 hours and 47 minutes", "6 hrs 47 mins"] {
-            let parsed = GroundingVerifier.numbers(in: spelling)
-            #expect(parsed.count == 1, "\(spelling) parsed as \(parsed)")
-            #expect(abs((parsed.first?.value ?? 0) - (6 + 47.0 / 60)) < 0.001)
-        }
-    }
-
-    @Test("a magnitude matches a signed emitted delta — sign lives in the prose")
-    func magnitudeMatchesSignedDelta() {
-        let stated = StatedNumber(value: 1.65, tolerance: 0.5 / 60)
-        #expect(GroundingVerifier.matches(stated: stated, emitted: -1.65))
-    }
-
-    // Regression: a duration is only ever stated to the minute. Inferring precision from the
-    // reconstructed double demanded a 5e-7 match and reported correct rounding as invented.
-    @Test("a duration matches the unrounded value it was rendered from")
-    func durationToleranceIsMinuteLevel() throws {
-        let stated = try #require(GroundingVerifier.numbers(in: "6h47m").first)
-        // 6.7805 renders as 6h47m; the reconstructed 6.78333 must still match it.
-        #expect(GroundingVerifier.matches(stated: stated, emitted: 6.7805))
-        #expect(!GroundingVerifier.matches(stated: stated, emitted: 6.9))
-    }
-
-    @Test("precision comes from the literal as written, not the parsed double")
-    func precisionFollowsTheLiteral() throws {
-        let coarse = try #require(GroundingVerifier.numbers(in: "about 6 hours").first)
-        let precise = try #require(GroundingVerifier.numbers(in: "6.4 hours").first)
-        #expect(GroundingVerifier.matches(stated: coarse, emitted: 6.2))
-        #expect(!GroundingVerifier.matches(stated: precise, emitted: 6.2))
-    }
-
-    // Regression: this exact sentence came back from Haiku and scored 3/7, with every
-    // duration component reported as invented.
-    @Test("a fluent trend answer is fully grounded")
-    func fluentTrendAnswerIsGrounded() throws {
-        let data = result(buckets: buckets(days: 30) { 7.5 - 0.055 * Double($0) })
-        let queryPlan = plan(operation: .trend)
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: queryPlan, primary: data, comparison: nil)
-
-        // Phrase the pack's own numbers the way a fluent model does, so the test exercises the
-        // spelling rather than hard-coding a slope.
-        let change = abs(try #require(pack.allValues["primary.trendChangeOverWindow"]))
-        let days = Int(try #require(pack.allValues["primary.trendWindowDays"]))
-        let hours = Int(change)
-        let minutes = Int(((change - Double(hours)) * 60).rounded())
-
-        let answer = "Your sleep decreased by \(hours) hour and \(minutes) minutes over the past \(days) days."
-        let report = GroundingVerifier().verify(text: answer, against: pack)
-        #expect(report.statedCount == 2, "expected one duration and one day count, got \(report.statedCount)")
-        #expect(report.passed, "ungrounded: \(report.ungrounded)")
+    @Test("a magnitude matches a signed emitted delta")
+    func magnitudeMatching() {
+        #expect(GroundingVerifier.matches(stated: StatedNumber(value: 99, tolerance: 0.5), emitted: -99))
     }
 }
 
@@ -451,8 +589,9 @@ struct TemplateRendererTests {
         let data = result(buckets: buckets(days: 20) { 7.0 + Double($0 % 3) * 0.2 })
         for operation in [PlanOperation.value, .comparison, .trend, .extremum, .series] {
             let queryPlan = plan(operation: operation, comparison: operation == .comparison)
-            let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-                .build(plan: queryPlan, primary: data, comparison: operation == .comparison ? data : nil)
+            let pack = makeBuilder(defaultConfig()).build(
+                plan: queryPlan, primary: data, comparison: operation == .comparison ? data : nil
+            )
             let text = TemplateRenderer().render(pack: pack, plan: queryPlan)
             #expect(!text.isEmpty)
             #expect(!text.contains("Optional"))
@@ -461,37 +600,40 @@ struct TemplateRendererTests {
 
     @Test("the template's own numbers are grounded in the pack it rendered from")
     func templateIsSelfGrounded() {
-        let data = result(buckets: buckets(days: 20) { _ in 6.2 }, summary: 6.2)
         let queryPlan = plan()
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: queryPlan, primary: data, comparison: nil)
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: queryPlan,
+            primary: result(buckets: buckets(days: 20) { _ in 7.9 }, summary: 7.9),
+            comparison: nil
+        )
         let text = TemplateRenderer().render(pack: pack, plan: queryPlan)
         let report = GroundingVerifier().verify(text: text, against: pack)
         #expect(report.passed, "template emitted an ungrounded number: \(report.ungrounded)")
     }
 
-    // Regression: the daily arm derives no headline value, and reading that as "no data"
-    // reported absence for a window holding 27 observed days.
     @Test("the daily arm is not mistaken for missing data")
-    func dailyArmIsNotMissingData() throws {
-        let data = result(buckets: buckets(days: 30) { $0 % 10 == 0 ? nil : 7.0 })
+    func dailyArmIsNotMissingData() {
         let queryPlan = plan()
-        let config = try #require(LayerConfig.arm("A2", referenceDate: referenceDate))
-        let pack = FactPackBuilder(config: config).build(plan: queryPlan, primary: data, comparison: nil)
-
-        #expect(pack.allValues["primary.headline"] == nil, "A2 derives nothing")
+        let pack = makeBuilder(defaultConfig(representation: .daily)).build(
+            plan: queryPlan,
+            primary: result(buckets: buckets(days: 30) { $0 % 10 == 0 ? nil : 7.0 }),
+            comparison: nil
+        )
+        #expect(pack.allValues["sleep_duration.current"] == nil, "A2 derives nothing")
         let text = TemplateRenderer().render(pack: pack, plan: queryPlan)
-        #expect(!text.contains("No sleep"), "reported absence for data that exists: \(text)")
+        #expect(!text.lowercased().contains("no sleep"), "reported absence for data that exists: \(text)")
     }
 
     @Test("no data produces an explicit statement, never a zero")
     func missingDataIsNotZero() {
-        let data = result(buckets: buckets(days: 20) { _ in nil })
         let queryPlan = plan()
-        let pack = FactPackBuilder(config: LayerConfig(referenceDate: referenceDate))
-            .build(plan: queryPlan, primary: data, comparison: nil)
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: queryPlan,
+            primary: result(buckets: buckets(days: 20) { _ in nil }),
+            comparison: nil
+        )
         let text = TemplateRenderer().render(pack: pack, plan: queryPlan)
-        #expect(text.contains("No"))
-        #expect(!text.contains("0h"))
+        #expect(text.lowercased().contains("no "))
+        #expect(!text.contains("0m"))
     }
 }

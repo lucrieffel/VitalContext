@@ -13,10 +13,14 @@ import HealthDataKit
 
 public struct Baseline: Codable, Sendable, Equatable {
     public let median: Double
-    /// Median absolute deviation, already scaled by 1.4826 to be comparable to a standard
-    /// deviation for normally distributed data.
-    public let scaledMAD: Double
+    /// Median absolute deviation, **unscaled** — this is the contract's `mad` qualifier and
+    /// the value that goes into the values mirror.
+    public let mad: Double
     public let observationCount: Int
+
+    /// `mad` multiplied by 1.4826, comparable to a standard deviation for normally distributed
+    /// data. Used to compute z; never emitted as `mad`.
+    public var scaledMAD: Double { 1.4826 * mad }
 
     /// How unusual a value is against this baseline. nil when the MAD is zero (a perfectly
     /// flat series), because the z-score would be infinite rather than meaningful.
@@ -25,28 +29,24 @@ public struct Baseline: Codable, Sendable, Equatable {
         return (value - median) / scaledMAD
     }
 
-    /// Plain-language band for a z-score, so the pack never asks the model to judge magnitude.
-    public func descriptor(for value: Double) -> String {
-        guard let z = zScore(for: value) else { return "typical" }
-        switch abs(z) {
-        case ..<1.0: return "typical"
-        case ..<2.0: return z > 0 ? "somewhat above normal" : "somewhat below normal"
-        default:     return z > 0 ? "well above normal" : "well below normal"
-        }
-    }
+    // NOTE: the verdict-word descriptor ("typical", "well above normal") was removed per the
+    // context contract. The pack states the median and the z, and the model is forbidden from
+    // judging health values — "normal" and "abnormal" are on the contract's `never` list.
 
     /// Minimum observations before a baseline is reported at all. Below this the median is
-    /// too unstable to call anything "normal".
+    /// too unstable to compare against.
     public static let minimumObservations = 14
 
-    /// Builds a baseline from a daily series. Returns nil below `minimumObservations`.
+    /// Builds a baseline from the recorded days of the **baseline window**, which is the 28
+    /// days ending the day before the period starts — never the period's own days. A baseline
+    /// built from the same days cannot show whether the period was unusual.
     public static func build(from values: [Double]) -> Baseline? {
         guard values.count >= minimumObservations else { return nil }
         let med = median(of: values)
         let deviations = values.map { abs($0 - med) }
         return Baseline(
             median: med,
-            scaledMAD: 1.4826 * median(of: deviations),
+            mad: median(of: deviations),
             observationCount: values.count
         )
     }
