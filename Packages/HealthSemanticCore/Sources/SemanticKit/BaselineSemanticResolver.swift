@@ -39,7 +39,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 
     public func resolve(question: String, now: Date, priorContext: ConversationAnchor?) throws -> QueryPlan {
-        let text = question.lowercased()
+        let text = Self.normalised(question)
         let calendar = self.calendar
 
         let (matchedMetric, metricMatched) = Self.matchMetric(in: text)
@@ -107,6 +107,26 @@ public struct BaselineSemanticResolver: SemanticResolver {
         )
     }
 
+    // MARK: Normalisation
+
+    /// Lowercases and turns every word separator into a plain space.
+    ///
+    /// Matching is plain substring matching, so "resting-heart-rate" missed the synonym
+    /// "resting heart rate" entirely and the question abstained — which looked like a correct
+    /// refusal for entirely the wrong reason. Hyphens (including the typographic ones a word
+    /// processor substitutes), underscores and slashes are all word separators here.
+    static func normalised(_ question: String) -> String {
+        var text = question.lowercased()
+        for separator in ["-", "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "_", "/"] {
+            text = text.replacingOccurrences(of: separator, with: " ")
+        }
+        // Collapse the runs this leaves behind, so "resting  heart rate" matches too.
+        while text.contains("  ") {
+            text = text.replacingOccurrences(of: "  ", with: " ")
+        }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     // MARK: Metric
 
     // Longest phrase first so "resting heart rate" beats "heart rate". (brief phase 5)
@@ -143,40 +163,66 @@ public struct BaselineSemanticResolver: SemanticResolver {
         let explicit: Bool
     }
 
+    /// Resolves the phrase to a window that is **inclusive of the reference day**.
+    ///
+    /// Team decision, 2026-09-29: "the last 7 days" ends on the reference day and counts back
+    /// six more — with a reference day of 20 September that is 14-20 September, not 13-19.
+    /// For dataset runs the reference day is the last day data exists for (see
+    /// `ReferenceClock.datasetEnd`), so the window always ends on real data rather than
+    /// trailing off the end of it.
+    ///
+    /// This was previously exclusive: `[today - n, today)`, which excluded the reference day
+    /// because on a live device today is only partly recorded. That is defensible for a live
+    /// clock and wrong for a fixed dataset whose last day is complete, and it put every
+    /// benchmark window one day early.
     private static func matchWindow(in text: String, now: Date, calendar: Calendar) -> Window {
         let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
 
-        func daysBack(_ n: Int, label: String) -> Window {
-            let start = calendar.date(byAdding: .day, value: -n, to: today) ?? today
-            return Window(start: start, end: today, days: n, label: label, explicit: true)
+        /// The `n` days ending on the reference day, inclusive of it.
+        func trailing(_ n: Int, label: String) -> Window {
+            let start = calendar.date(byAdding: .day, value: -(n - 1), to: today) ?? today
+            return Window(start: start, end: tomorrow, days: n, label: label, explicit: true)
         }
 
+        /// One whole day, `offset` days from the reference day.
+        func singleDay(_ offset: Int, label: String) -> Window {
+            let start = calendar.date(byAdding: .day, value: offset, to: today) ?? today
+            let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start
+            return Window(start: start, end: end, days: 1, label: label, explicit: true)
+        }
+
+        // Single days, not trailing windows: "yesterday" is the day before the reference day,
+        // which `trailing(1)` would now resolve to the reference day itself.
         if text.contains("yesterday") {
-            return daysBack(1, label: "yesterday")
+            return singleDay(-1, label: "yesterday")
         }
         if text.contains("last night") {
-            return daysBack(1, label: "last night")
+            // What "last night" means is open joint decision J03: the most recent sleep
+            // session, or the night ending on the reference date. Treated as the day before
+            // until that is settled.
+            return singleDay(-1, label: "last night")
         }
 
         // "past 14 days", "last 21 days", etc.
         if let n = firstInteger(before: "day", in: text) {
-            return daysBack(n, label: "past \(n) days")
+            return trailing(n, label: "past \(n) days")
         }
 
         if text.contains("90 days") || text.contains("three months") || text.contains("3 months") {
-            return daysBack(90, label: "past 90 days")
+            return trailing(90, label: "past 90 days")
         }
         if text.contains("30 days") || text.contains("last month") || text.contains("past month") {
-            return daysBack(30, label: "past 30 days")
+            return trailing(30, label: "past 30 days")
         }
         if text.contains("7 days") || text.contains("last week") || text.contains("past week") || text.contains("this week") {
-            return daysBack(7, label: "past 7 days")
+            return trailing(7, label: "past 7 days")
         }
         if text.contains("today") {
-            return Window(start: today, end: now, days: 1, label: "today", explicit: true)
+            return singleDay(0, label: "today")
         }
 
-        return daysBack(7, label: "past 7 days (default)")
+        return trailing(7, label: "past 7 days (default)")
     }
 
     private static func precedingWindow(of window: Window, calendar: Calendar) -> Window {
@@ -205,14 +251,29 @@ public struct BaselineSemanticResolver: SemanticResolver {
         return cues.contains { text.contains($0) }
     }
 
+    /// Words that name a statistic. Their presence means the question wants one number, not a
+    /// day-by-day list, however it phrases the granularity.
+    private static let aggregatorCues = [
+        "average", "mean", "avg", "total", "sum",
+        "highest", "lowest", "maximum", "minimum", "peak",
+        "most recent", "latest", "current"
+    ]
+
     private static func detectOperation(in text: String, wantsComparison: Bool) -> PlanOperation {
         if wantsComparison { return .comparison }
         if text.contains("highest") || text.contains("lowest") || text.contains("peak")
             || text.contains("maximum") || text.contains("minimum") {
             return .extremum
         }
-        if text.contains("each day") || text.contains("by day") || text.contains("daily")
-            || text.contains("day by day") || text.contains("series") {
+
+        let asksForEachDay = text.contains("each day") || text.contains("by day")
+            || text.contains("day by day") || text.contains("series")
+        // "daily" on its own used to force a series, but it is ordinary phrasing for a rate:
+        // "average daily steps" wants a mean. Because a series sets the aggregation to
+        // dailySeries, and summarize returns nil for that by design, the pack came back with
+        // no headline value at all — an empty answer rather than a wrong one.
+        let bareDaily = text.contains("daily") && !aggregatorCues.contains { text.contains($0) }
+        if asksForEachDay || bareDaily {
             return .series
         }
         if text.contains("trend") || text.contains("trending") || text.contains("over time") {
