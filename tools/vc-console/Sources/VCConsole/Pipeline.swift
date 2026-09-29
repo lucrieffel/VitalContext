@@ -1,0 +1,217 @@
+// One turn, without any printing.
+//
+// The REPL and the benchmark runner both go through here, so an answer produced interactively
+// and an answer produced in a scored run cannot drift apart — which would make the benchmark
+// measure the harness rather than the layer.
+//
+// Mirrors PipelineRunner.runSemantic / runBaseline in the app.
+
+import Foundation
+import HealthDataKit
+import SemanticKit
+import SyntheticSource
+import InferenceKit
+import SemanticLayerKit
+
+struct TurnArtifacts: Sendable {
+    var plan: QueryPlan?
+    var primary: HealthResult?
+    var comparison: HealthResult?
+    var pack: FactPack?
+    var context: BuiltContext?
+    var output: InferenceOutput?
+    /// The A5 control: the same pack rendered deterministically, with no model.
+    var template: String?
+    var grounding: GroundingReport?
+    var toolCalls: [String] = []
+
+    var resolveMs: Double = 0
+    var queryMs: Double = 0
+    var contextMs: Double = 0
+    var inferenceMs: Double = 0
+    var totalMs: Double { resolveMs + queryMs + contextMs + inferenceMs }
+
+    /// The resolver found no metric and had no prior turn to inherit from. A first-class
+    /// outcome, not an error.
+    var abstained = false
+    var abstainMessage: String?
+    var error: String?
+
+    var modelIdentifier: String = ""
+}
+
+enum ConsolePipeline {
+    static func run(
+        question: String,
+        settings: Settings,
+        anchor: ConversationAnchor?
+    ) async -> TurnArtifacts {
+        settings.condition == .baseline
+            ? await runBaseline(question: question, settings: settings)
+            : await runSemantic(question: question, settings: settings, anchor: anchor)
+    }
+
+    // MARK: - Semantic
+
+    private static func runSemantic(
+        question: String,
+        settings: Settings,
+        anchor: ConversationAnchor?
+    ) async -> TurnArtifacts {
+        var artifacts = TurnArtifacts()
+        let clock = ContinuousClock()
+        let flags = settings.flags
+        let engine: InferenceEngine = settings.useEcho
+            ? EchoEngine()
+            : ClaudeBridgeEngine(endpoint: settings.bridgeURL, modelName: settings.model)
+        artifacts.modelIdentifier = engine.modelIdentifier
+
+        // --- resolve ---
+        let resolveStart = clock.now
+        do {
+            artifacts.plan = try makeSemanticResolver()
+                .resolve(question: question, now: settings.resolveNow, priorContext: anchor)
+        } catch let error as SemanticResolverError {
+            artifacts.abstained = true
+            artifacts.abstainMessage = error.errorDescription ?? "No health metric was named."
+            return artifacts
+        } catch {
+            artifacts.error = "\(error)"
+            return artifacts
+        }
+        artifacts.resolveMs = ms(resolveStart.duration(to: clock.now))
+        guard let plan = artifacts.plan else { return artifacts }
+
+        // --- query ---
+        let source = settings.makeSource()
+        let queryStart = clock.now
+        do {
+            artifacts.primary = try await source.query(plan.primary, flags: flags)
+            if let comparisonQuery = plan.comparison {
+                artifacts.comparison = try await source.query(comparisonQuery, flags: flags)
+            }
+        } catch {
+            artifacts.error = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+            return artifacts
+        }
+        artifacts.queryMs = ms(queryStart.duration(to: clock.now))
+        guard let primary = artifacts.primary else { return artifacts }
+
+        // --- build context ---
+        let contextStart = clock.now
+        switch settings.strategy {
+        case .raw:
+            artifacts.context = makeContextBuilder(.raw)
+                .build(plan: plan, primary: primary, comparison: artifacts.comparison)
+        case .factPack:
+            let pack = FactPackBuilder(config: settings.layerConfig, calendar: settings.calendar)
+                .build(plan: plan, primary: primary, comparison: artifacts.comparison)
+            artifacts.pack = pack
+            artifacts.context = BuiltContext(
+                text: pack.rendered,
+                estimatedTokens: pack.totalTokens,
+                strategy: .factPack
+            )
+            artifacts.template = TemplateRenderer().render(pack: pack, plan: plan)
+        }
+        artifacts.contextMs = ms(contextStart.duration(to: clock.now))
+        guard let context = artifacts.context else { return artifacts }
+
+        // --- infer ---
+        let inferenceStart = clock.now
+        let output = await engine.answer(
+            question: question,
+            context: context.text,
+            estimatedTokens: context.estimatedTokens
+        )
+        artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
+        artifacts.output = output
+
+        // Measurement mode only: the grounding rate has to reflect unmodified model
+        // behaviour, so nothing is regenerated or replaced on a failure.
+        if let pack = artifacts.pack {
+            artifacts.grounding = GroundingVerifier().verify(text: output.prose, against: pack)
+        }
+
+        return artifacts
+    }
+
+    // MARK: - Baseline
+
+    /// The model drives the health tool itself: no plan, no pack, no precomputed figures.
+    private static func runBaseline(question: String, settings: Settings) async -> TurnArtifacts {
+        var artifacts = TurnArtifacts()
+        artifacts.modelIdentifier = "claude-cli-bridge/\(settings.model)+tool"
+
+        guard !settings.useEcho else {
+            artifacts.error = "the baseline arm needs a model; use :engine claude"
+            return artifacts
+        }
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        let source = settings.makeSource()
+        let flags = settings.flags
+        let now = settings.resolveNow
+
+        var transcript: [String] = []
+        var answer: [String: Any]?
+
+        for round in 1...VCConsole.maxToolCalls {
+            let reply = await settings.bridge.post("/baseline", body: [
+                "model": settings.model,
+                "question": question,
+                "instructions": InferenceInstructions.baselineText,
+                "tool_spec": VCConsole.toolSpec,
+                "transcript": transcript,
+                "force_answer": round == VCConsole.maxToolCalls
+            ])
+
+            guard let reply else {
+                artifacts.error = "bridge unreachable"
+                return artifacts
+            }
+            if let error = reply["error"] as? String {
+                artifacts.error = error
+                return artifacts
+            }
+
+            if let call = reply["tool"] as? [String: Any] {
+                let rendering = await VCConsole.runTool(call, source: source, flags: flags, now: now)
+                artifacts.toolCalls.append(rendering)
+                transcript.append("Tool call: \(VCConsole.describe(call))")
+                transcript.append("Tool result:\n\(rendering)")
+                continue
+            }
+            answer = reply["answer"] as? [String: Any]
+            break
+        }
+
+        artifacts.inferenceMs = ms(start.duration(to: clock.now))
+
+        guard let answer else {
+            artifacts.error = "the model made \(VCConsole.maxToolCalls) tool calls without answering"
+            return artifacts
+        }
+
+        artifacts.output = InferenceOutput(
+            prose: answer["prose"] as? String ?? "",
+            structured: StructuredAnswer(
+                value: answer["value"] as? Double,
+                unit: answer["unit"] as? String,
+                direction: AnswerDirection(rawValue: answer["direction"] as? String ?? "") ?? .notApplicable,
+                insufficientData: answer["insufficientData"] as? Bool ?? false
+            ),
+            estimatedPromptTokens: TokenEstimator.estimate(artifacts.toolCalls.joined(separator: "\n")),
+            latency: .zero,
+            refused: false,
+            errorType: nil
+        )
+        return artifacts
+    }
+
+    static func ms(_ duration: Duration) -> Double {
+        let (seconds, attoseconds) = duration.components
+        return Double(seconds) * 1000 + Double(attoseconds) / 1_000_000_000_000_000
+    }
+}

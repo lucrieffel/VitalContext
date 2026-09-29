@@ -1,0 +1,630 @@
+// A console stand-in for VitalContext's Chat tab.
+//
+// It reproduces PipelineRunner.runSemantic() and the parts of ChatViewModel that shape a
+// conversation — turn accumulation, the conversation anchor for metric-less follow-ups, and
+// the abstain path when the resolver can't identify a metric — using the repo's REAL
+// resolver, synthetic source, and context builders. Nothing in the repo is modified.
+//
+// Configuration mirrors the app's Setup tab: condition (baseline / semantic), context
+// strategy (raw / factPack), and the dataset person. Two stages necessarily differ:
+//   - data source: the Supabase dataset via the bridge, or the in-package generator as an
+//                  offline fallback. HealthKit needs a device.
+//   - inference:   EchoEngine, or the `claude` CLI via the bridge (Foundation Models is
+//                  on-device only)
+
+import Foundation
+import HealthDataKit
+import SemanticKit
+import SyntheticSource
+import InferenceKit
+import SemanticLayerKit
+
+@main
+struct VCConsole {
+    static func main() async {
+        var settings = Settings()
+        if let raw = ProcessInfo.processInfo.environment["VC_BRIDGE_URL"],
+           let url = URL(string: raw) {
+            settings.bridgeURL = url
+        }
+        if let model = ProcessInfo.processInfo.environment["VC_MODEL"], !model.isEmpty {
+            settings.model = model
+        }
+
+        // Non-interactive benchmark mode. Everything below this is the REPL.
+        let arguments = CommandLine.arguments
+        func value(_ flag: String) -> String? {
+            guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
+            return arguments[index + 1]
+        }
+        if let casesPath = value("--bench") {
+            if let arm = value("--arm"), let config = LayerConfig.arm(arm, referenceDate: settings.resolveNow) {
+                settings.strategy = .factPack
+                settings.representation = config.representation
+                settings.includeBaselines = config.includeBaselines
+                settings.includeProvenance = config.includeProvenance
+            }
+            if let raw = value("--condition"), let condition = ConsoleCondition(rawValue: raw) {
+                settings.condition = condition
+            }
+            if let raw = value("--strategy"), let strategy = ConsoleStrategy(rawValue: raw) {
+                settings.strategy = strategy
+            }
+            if let raw = value("--source"), let source = ConsoleSource(rawValue: raw) {
+                settings.source = source
+            }
+            if value("--engine") == "echo" { settings.useEcho = true }
+            if let model = value("--model") { settings.model = model }
+
+            let output = value("--out") ?? "results.json"
+            let code = await BenchmarkRunner.run(casesPath: casesPath, outputPath: output, settings: settings)
+            exit(code)
+        }
+
+        var chat = Chat()
+
+        printBanner(settings)
+
+        while true {
+            print("\n\u{001B}[1;36myou>\u{001B}[0m ", terminator: "")
+            guard let line = readLine() else { break }
+            // A piped stdin can carry a BOM or zero-width junk, which would otherwise end up
+            // inside the question text and the rendered context.
+            let input = line
+                .replacingOccurrences(of: "\u{FEFF}", with: "")
+                .replacingOccurrences(of: "\u{200B}", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if input.isEmpty { continue }
+
+            if input.hasPrefix(":") {
+                if await handleCommand(input, settings: &settings, chat: &chat) { break }
+                continue
+            }
+
+            await ask(input, settings: settings, chat: &chat)
+        }
+
+        print("\nbye.")
+    }
+
+    // MARK: - One turn, mirroring PipelineRunner.runSemantic + ChatViewModel.send
+
+    static func ask(_ question: String, settings: Settings, chat: inout Chat) async {
+        if settings.condition == .baseline {
+            await askBaseline(question, settings: settings, chat: &chat)
+            return
+        }
+        if !settings.useEcho { print(dim("\n  … thinking (claude CLI)")) }
+
+        // The REPL and the benchmark runner share one pipeline, so an answer given here and an
+        // answer given in a scored run cannot drift apart.
+        let artifacts = await ConsolePipeline.run(question: question, settings: settings, anchor: chat.anchor)
+
+        if artifacts.abstained {
+            print("\n\u{001B}[1;33mvitalcontext>\u{001B}[0m \(artifacts.abstainMessage ?? "Couldn't identify a metric.")")
+            print(dim("  (abstain — resolver found no metric and there was no prior turn to inherit from)"))
+            chat.turns.append(Turn(question: question, metric: nil, windowLabel: nil))
+            return
+        }
+        if let error = artifacts.error {
+            print("\n\u{001B}[1;31merror>\u{001B}[0m \(error)")
+            return
+        }
+        guard let plan = artifacts.plan, let primary = artifacts.primary,
+              let context = artifacts.context, let output = artifacts.output else { return }
+        let comparison = artifacts.comparison
+        let pack = artifacts.pack
+        let (resolveMs, queryMs, contextMs, inferenceMs) =
+            (artifacts.resolveMs, artifacts.queryMs, artifacts.contextMs, artifacts.inferenceMs)
+
+        // ---- present -------------------------------------------------------------
+        print("\n\u{001B}[1;32mvitalcontext>\u{001B}[0m \(output.prose)")
+
+        let chips = [
+            plan.primary.metric.rawValue,
+            plan.primaryLabel,
+            plan.operation.rawValue,
+            plan.primary.aggregation.rawValue
+        ].joined(separator: " · ")
+        print(dim("  [\(chips)]"))
+        if plan.inheritedMetricFromContext == true {
+            print(dim("  ↳ metric inherited from the previous turn (coreference)"))
+        }
+
+        // The A5 control and the grounding check exist only for the fact-pack arm.
+        if pack != nil, let template = artifacts.template {
+            print("\n\u{001B}[1;35mtemplate>\u{001B}[0m \(template)")
+            print(dim("  (A5 control — deterministic, no model)"))
+        }
+        if let report = artifacts.grounding {
+            var verdict = report.passed
+                ? "\u{001B}[32m\(report.groundedCount)/\(report.statedCount) grounded\u{001B}[0m"
+                : "\u{001B}[31m\(report.groundedCount)/\(report.statedCount) grounded — invented \(report.ungrounded.map { String(format: "%g", $0) }.joined(separator: ", "))\u{001B}[0m"
+            if !report.ungroundedDates.isEmpty {
+                verdict += "\u{001B}[31m · unmatched dates \(report.ungroundedDates.joined(separator: ", "))\u{001B}[0m"
+            }
+            print(dim("  grounding: ") + verdict)
+        }
+
+        if settings.inspect {
+            printInspector(
+                plan: plan, primary: primary, comparison: comparison, context: context,
+                pack: pack, output: output, modelIdentifier: artifacts.modelIdentifier, settings: settings,
+                resolveMs: resolveMs, queryMs: queryMs, contextMs: contextMs, inferenceMs: inferenceMs
+            )
+        } else {
+            let total = resolveMs + queryMs + contextMs + inferenceMs
+            print(dim(String(format: "  %.0f ms · ~%d tokens · %@",
+                             total, context.estimatedTokens, artifacts.modelIdentifier)))
+        }
+
+        chat.turns.append(Turn(
+            question: question,
+            metric: plan.primary.metric,
+            windowLabel: plan.primaryLabel
+        ))
+    }
+
+    // MARK: - The Inspector sheet, as text
+
+    static func printInspector(
+        plan: QueryPlan, primary: HealthResult, comparison: HealthResult?,
+        context: BuiltContext, pack: FactPack?, output: InferenceOutput, modelIdentifier: String,
+        settings: Settings,
+        resolveMs: Double, queryMs: Double, contextMs: Double, inferenceMs: Double
+    ) {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withFullDate]
+        let rule = String(repeating: "─", count: 64)
+
+        print("\n" + dim(rule))
+        print(dim("INSPECTOR"))
+
+        print(dim("\n  plan"))
+        field("operation", plan.operation.rawValue)
+        field("metric", "\(plan.primary.metric.rawValue) (\(primary.unit), \(plan.primary.metric.kind.rawValue))")
+        field("aggregation", plan.primary.aggregation.rawValue)
+        field("resolver", plan.resolverVersion)
+        field("confidence", String(format: "%.2f", plan.confidence))
+        field("primary window", "\(plan.primaryLabel)  \(fmt.string(from: plan.primary.start)) → \(fmt.string(from: plan.primary.end))")
+        if let comparisonQuery = plan.comparison, let label = plan.comparisonLabel {
+            field("comparison", "\(label)  \(fmt.string(from: comparisonQuery.start)) → \(fmt.string(from: comparisonQuery.end))")
+        }
+
+        print(dim("\n  data (synthetic, seed \(settings.seed))"))
+        field("summary", primary.summary.map { String(format: "%.2f %@", $0, primary.unit) } ?? "no data")
+        if let comparison {
+            field("comparison summary", comparison.summary.map { String(format: "%.2f %@", $0, primary.unit) } ?? "no data")
+        }
+        field("coverage", "\(primary.coverage.observedBuckets)/\(primary.coverage.expectedBuckets) days observed")
+        field("sources", primary.sourceNames.joined(separator: ", "))
+        field("rules fired", primary.appliedNormalizationRules.isEmpty
+              ? "none" : primary.appliedNormalizationRules.joined(separator: ", "))
+
+        if let pack {
+            print(dim("\n  fact pack (\(settings.representation.rawValue), config \(pack.configHash))"))
+            for section in pack.sections {
+                let flag = section.ablatable ? "ablatable" : "protected"
+                let name = section.name.rawValue.padding(toLength: 14, withPad: " ", startingAt: 0)
+                print("      \(name)\u{001B}[2m\(String(format: "%5d", section.tokenCount)) tok  [\(flag)]\u{001B}[0m")
+            }
+            let budgetGauge = bar(pack.totalTokens, limit: settings.tokenBudget)
+            print("      \u{001B}[2m" + String(repeating: "─", count: 40) + "\u{001B}[0m")
+            print("      \(("total").padding(toLength: 14, withPad: " ", startingAt: 0))\(String(format: "%5d", pack.totalTokens)) / \(settings.tokenBudget)  \(budgetGauge)")
+            // The budget is a policy; the 4,096-token window is physics. A pack can sit
+            // inside the first and still not fit the second.
+            let headroom = OnDeviceModel.maximumContextTokens
+            let windowNote = pack.fitsOnDeviceWindow
+                ? dim("fits (\(headroom) usable of \(OnDeviceModel.contextWindowTokens))")
+                : "\u{001B}[31mOVERFLOWS the on-device window (\(headroom) usable)\u{001B}[0m"
+            field("on-device", windowNote)
+            if !pack.droppedSections.isEmpty {
+                field("dropped", pack.droppedSections.map(\.rawValue).joined(separator: " → "))
+            }
+            field("tokenizer", pack.tokenizer)
+            print(dim("\n  rendered"))
+            for line in pack.rendered.split(separator: "\n", omittingEmptySubsequences: false) {
+                print("      \u{001B}[2m│\u{001B}[0m \(line)")
+            }
+        } else {
+            print(dim("\n  context (\(context.strategy.rawValue))"))
+            let gauge = bar(context.estimatedTokens, limit: 4096)
+            field("est. tokens", "\(context.estimatedTokens) / 4096  \(gauge)")
+            for line in context.text.split(separator: "\n", omittingEmptySubsequences: false) {
+                print("      \u{001B}[2m│\u{001B}[0m \(line)")
+            }
+        }
+
+        print(dim("\n  output"))
+        field("model", modelIdentifier)
+        field("value", output.structured.value.map { String(format: "%.2f", $0) } ?? "nil")
+        field("unit", output.structured.unit ?? "nil")
+        field("direction", output.structured.direction.rawValue)
+        field("insufficientData", "\(output.structured.insufficientData)")
+        field("refused", "\(output.refused)")
+
+        print(dim("\n  timings (ms)"))
+        field("resolve", String(format: "%.1f", resolveMs))
+        field("query", String(format: "%.1f", queryMs))
+        field("context", String(format: "%.1f", contextMs))
+        field("inference", String(format: "%.1f", inferenceMs))
+        field("total", String(format: "%.1f", resolveMs + queryMs + contextMs + inferenceMs))
+        print(dim(rule))
+    }
+
+    // MARK: - Commands
+
+    /// Returns true when the REPL should exit.
+    static func handleCommand(_ input: String, settings: inout Settings, chat: inout Chat) async -> Bool {
+        let parts = input.dropFirst().split(separator: " ", maxSplits: 1).map(String.init)
+        let command = parts.first?.lowercased() ?? ""
+        let argument = parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : ""
+
+        switch command {
+        case "q", "quit", "exit":
+            return true
+
+        case "help", "?":
+            printHelp()
+
+        case "new":
+            chat = Chat()
+            print(dim("  new chat — conversation anchor cleared"))
+
+        case "strategy":
+            guard let strategy = ConsoleStrategy(rawValue: argument) else {
+                print(dim("  usage: :strategy raw|factPack   (the app's two arms)"))
+                break
+            }
+            settings.strategy = strategy
+            print(dim("  context strategy → \(strategy.rawValue)"))
+
+        case "condition":
+            guard let condition = ConsoleCondition(rawValue: argument) else {
+                print(dim("  usage: :condition baseline|semantic"))
+                break
+            }
+            settings.condition = condition
+            print(dim("  condition → \(condition.rawValue)"))
+            if condition == .baseline {
+                print(dim("  (the model drives the health tool itself; resolve/context are skipped)"))
+            }
+
+        case "source":
+            guard let source = ConsoleSource(rawValue: argument) else {
+                print(dim("  usage: :source dataset|generator"))
+                break
+            }
+            settings.source = source
+            print(dim("  data source → \(source.rawValue)"))
+            if source == .dataset && settings.clock == .now {
+                print("  \u{001B}[33m⚠ the clock is on real time; the dataset ends \(ReferenceClock.label(.datasetEnd)),")
+                print("    so relative windows will land past the data and come back empty.\u{001B}[0m")
+                print(dim("    :clock dataset to pin it to the dataset's last day"))
+            }
+
+        case "clock":
+            let mode: ReferenceClock.Mode?
+            switch argument.lowercased() {
+            case "dataset", "datasetend": mode = .datasetEnd
+            case "now", "real", "realtime": mode = .now
+            default: mode = nil
+            }
+            guard let mode else {
+                print(dim("  usage: :clock dataset|now"))
+                print(dim("    dataset — treat the dataset's last day (\(ReferenceClock.label(.datasetEnd))) as today"))
+                print(dim("    now     — the real wall clock"))
+                break
+            }
+            settings.clock = mode
+            print(dim("  clock → \(mode.label), resolving as of \(ReferenceClock.label(mode)) (PST)"))
+            if mode == .now && settings.source == .dataset {
+                print("  \u{001B}[33m⚠ the dataset ends \(ReferenceClock.label(.datasetEnd)); expect empty windows.\u{001B}[0m")
+            }
+
+        case "person":
+            guard !argument.isEmpty else {
+                print(dim("  usage: :person VC-001    (:persons to list)"))
+                break
+            }
+            settings.personID = argument.uppercased()
+            settings.source = .dataset
+            print(dim("  person → \(settings.personID)"))
+
+        case "persons":
+            let reply = await settings.bridge.post("/persons", body: [:], timeout: 30)
+            if let error = reply?["error"] as? String {
+                print(dim("  \(error)"))
+            } else if let rows = reply?["persons"] as? [[String: Any]], !rows.isEmpty {
+                for row in rows {
+                    let id = row["person_id"] as? String ?? "?"
+                    let label = row["label"] as? String ?? ""
+                    let marker = id == settings.personID ? "→" : " "
+                    print(dim("  \(marker) \(id)  \(label)"))
+                }
+            } else {
+                print(dim("  no persons returned (is the bridge running with Supabase configured?)"))
+            }
+
+        case "engine":
+            switch argument {
+            case "echo":
+                settings.useEcho = true
+                print(dim("  engine → EchoEngine (no inference, repo's CI fallback)"))
+            case "claude":
+                settings.useEcho = false
+                print(dim("  engine → claude CLI bridge (\(settings.model))"))
+            default:
+                print(dim("  usage: :engine echo|claude"))
+            }
+
+        case "model":
+            guard !argument.isEmpty else { print(dim("  usage: :model <model-id>")); break }
+            settings.model = argument
+            settings.useEcho = false
+            print(dim("  model → \(argument)"))
+
+        case "seed":
+            guard let seed = UInt64(argument) else { print(dim("  usage: :seed <number>")); break }
+            settings.seed = seed
+            print(dim("  synthetic seed → \(seed) (values are deterministic per seed)"))
+
+        case "arm":
+            guard let config = LayerConfig.arm(argument) else {
+                print(dim("  usage: :arm A2|A3|A4   (daily / semantic / full)"))
+                break
+            }
+            settings.strategy = .factPack
+            settings.representation = config.representation
+            settings.includeBaselines = config.includeBaselines
+            settings.includeProvenance = config.includeProvenance
+            print(dim("  arm → \(argument.uppercased()) (\(config.representation.rawValue)), config \(settings.layerConfig.hash)"))
+
+        case "section":
+            let parts = argument.split(separator: " ").map(String.init)
+            guard parts.count == 2, let on = ["on": true, "off": false][parts[1].lowercased()] else {
+                print(dim("  usage: :section baseline|provenance|coverage|comparison|limitations on|off"))
+                break
+            }
+            switch parts[0].lowercased() {
+            case "baseline":    settings.includeBaselines = on
+            case "provenance":  settings.includeProvenance = on
+            case "coverage":    settings.includeCoverage = on
+            case "comparison":  settings.includeComparison = on
+            case "limitations": settings.includeLimitations = on
+            default:
+                print(dim("  unknown section. primary is never ablatable."))
+                return false
+            }
+            print(dim("  \(parts[0].lowercased()) → \(on ? "on" : "off"), config \(settings.layerConfig.hash)"))
+
+        case "gating":
+            settings.coverageGating.toggle()
+            print(dim("  coverageGating → \(settings.coverageGating)"))
+            if !settings.coverageGating {
+                print(dim("  ⚠ missing days now count as zero — this is the naive failure, on purpose"))
+            }
+
+        case "budget":
+            guard let budget = Int(argument), budget > 0 else {
+                print(dim("  usage: :budget <tokens>"))
+                break
+            }
+            settings.tokenBudget = budget
+            print(dim("  token budget → \(budget)"))
+
+        case "inspect":
+            settings.inspect.toggle()
+            print(dim("  inspector → \(settings.inspect ? "on" : "off")"))
+
+        case "outlier":
+            settings.outlierFlagging.toggle()
+            print(dim("  outlierFlagging → \(settings.outlierFlagging)"))
+
+        case "weighted":
+            settings.dailyWeightedMean.toggle()
+            print(dim("  dailyWeightedMean → \(settings.dailyWeightedMean)"))
+
+        case "turns":
+            if chat.turns.isEmpty {
+                print(dim("  no turns yet"))
+            } else {
+                for (index, turn) in chat.turns.enumerated() {
+                    let metric = turn.metric?.rawValue ?? "(abstained)"
+                    print(dim("  \(index). \(metric) — \(turn.question)"))
+                }
+                print(dim("  anchor: \(chat.anchor?.metric.rawValue ?? "none")"))
+            }
+
+        case "settings":
+            printBanner(settings)
+
+        default:
+            print(dim("  unknown command. :help for the list"))
+        }
+        return false
+    }
+
+    // MARK: - Chrome
+
+    static func printBanner(_ settings: Settings) {
+        print("""
+
+        \u{001B}[1mVitalContext — console\u{001B}[0m  \(dim("(stand-in for the iPhone Chat tab)"))
+          data source  \(settings.source == .dataset
+                            ? "Supabase dataset · person \(settings.personID)"
+                            : "in-package generator, seed \(settings.seed)")
+          clock        \(settings.clock.label) · resolves as of \(ReferenceClock.label(settings.clock)) \(dim("(PST)"))
+          condition    \(settings.condition.rawValue)
+          strategy     \(settings.strategy.rawValue)\(settings.strategy == .factPack
+                            ? dim("  ·  \(settings.representation.rawValue), budget \(settings.tokenBudget), config \(settings.layerConfig.hash)")
+                            : "")
+          engine       \(settings.useEcho ? "echo" : "claude CLI · \(settings.model)")
+          normalization  outlierFlagging=\(settings.outlierFlagging) dailyWeightedMean=\(settings.dailyWeightedMean)
+          inspector    \(settings.inspect ? "on" : "off")
+
+        \(dim("Ask a health question, or :help for commands."))
+        """)
+    }
+
+    static func printHelp() {
+        print("""
+
+        \(dim("  :condition baseline|semantic        model-drives-tool vs the layer (app parity)"))
+        \(dim("  :strategy raw|factPack              the app's two context arms"))
+        \(dim("  :source dataset|generator           Supabase dataset vs in-package generator"))
+        \(dim("  :clock dataset|now                  treat the dataset's last day as today, or use the real clock"))
+        \(dim("  :person VC-001                      which dataset person to serve"))
+        \(dim("  :persons                            list the dataset people"))
+        \(dim("  :arm A2|A3|A4                       daily / semantic / full representation"))
+        \(dim("  :section <name> on|off              ablate one fact-pack section"))
+        \(dim("  :gating                             toggle coverage gating (off = naive failure)"))
+        \(dim("  :budget <tokens>                    set the fact-pack token budget"))
+        \(dim("  :engine echo|claude                 swap the inference engine"))
+        \(dim("  :model <id>                         pick the claude model"))
+        \(dim("  :seed <n>                           reseed the synthetic data"))
+        \(dim("  :outlier / :weighted                toggle the 2 experimental rules"))
+        \(dim("  :inspect                            toggle the inspector"))
+        \(dim("  :new                                new chat (clears the anchor)"))
+        \(dim("  :turns                              list this chat's turns"))
+        \(dim("  :settings                           show current configuration"))
+        \(dim("  :q                                  quit"))
+
+        \(dim("  try:  what were my steps last week?"))
+        \(dim("        is my resting heart rate higher than the week before?"))
+        \(dim("        what about sleep?                 <- inherits nothing, names sleep"))
+        \(dim("        compare that to the previous week <- inherits the metric"))
+        """)
+    }
+
+    static func field(_ label: String, _ value: String) {
+        let padded = label.padding(toLength: max(18, label.count), withPad: " ", startingAt: 0)
+        print("      \u{001B}[2m\(padded)\u{001B}[0m \(value)")
+    }
+
+    static func bar(_ value: Int, limit: Int) -> String {
+        let width = 20
+        let filled = min(width, Int((Double(value) / Double(limit)) * Double(width)))
+        return "[" + String(repeating: "█", count: filled)
+             + String(repeating: "·", count: width - filled) + "]"
+    }
+
+    static func dim(_ text: String) -> String { "\u{001B}[2m\(text)\u{001B}[0m" }
+
+
+    static func ms(_ duration: Duration) -> Double {
+        let (seconds, attoseconds) = duration.components
+        return Double(seconds) * 1000 + Double(attoseconds) / 1_000_000_000_000_000
+    }
+}
+
+// MARK: - State
+
+// Mirrors the app's ContextStrategyOption. `aggregated` and `semantic` were dropped there as
+// redundant middle rungs; the package still defines them, so old rows stay reproducible.
+enum ConsoleStrategy: String, CaseIterable {
+    case raw
+    case factPack
+}
+
+// Mirrors the app's RunCondition.
+enum ConsoleCondition: String, CaseIterable {
+    case baseline   // the model drives the health tool itself
+    case semantic   // the layer resolves and precomputes; the model narrates
+}
+
+// The app offers HealthKit or the Supabase dataset. HealthKit needs a device, so the console
+// offers the dataset or the in-package generator as an offline fallback.
+enum ConsoleSource: String, CaseIterable {
+    case dataset     // Supabase, via the bridge — what the app calls "Synthetic (Supabase)"
+    case generator   // the deterministic in-package SyntheticSource
+}
+
+struct Settings {
+    var condition: ConsoleCondition = .semantic
+    var strategy: ConsoleStrategy = .factPack
+    var source: ConsoleSource = .dataset
+    var personID = "VC-001"
+    /// Defaults to the dataset's last day, because the default source is the dataset and the
+    /// real clock against fixed data returns nothing at all.
+    var clock: ReferenceClock.Mode = .datasetEnd
+    var seed: UInt64 = 42
+    var useEcho = false
+    var inspect = true
+    var outlierFlagging = false
+    var dailyWeightedMean = false
+    var model = "claude-haiku-4-5-20251001"
+    var bridgeURL = URL(string: "http://host.docker.internal:8765")!
+
+    // v2 / LayerConfig
+    var representation: LayerConfig.Representation = .full
+    var includeBaselines = true
+    var includeProvenance = true
+    var includeCoverage = true
+    var includeComparison = true
+    var includeLimitations = true
+    var coverageGating = true
+    var tokenBudget = OnDeviceModel.defaultContextBudget
+
+    // The five hygiene rules are always on, exactly as NormalizationConfig.toFlags() hardcodes.
+    var flags: NormalizationFlags {
+        NormalizationFlags(outlierFlagging: outlierFlagging, dailyWeightedMean: dailyWeightedMean)
+    }
+
+    var bridge: BridgeClient { BridgeClient(endpoint: bridgeURL) }
+
+    /// Which day counts as today. Independent of the data source, so a dataset run can be
+    /// pointed at the real clock (and come back empty, informatively) and a generator run can
+    /// be pinned to the dataset's last day for a like-for-like comparison.
+    var resolveNow: Date { ReferenceClock.now(clock) }
+
+    /// Always the fixed zone. Day boundaries used to come from Calendar.current — UTC in the
+    /// container — which shifted every window against a dataset keyed to Los Angeles dates.
+    var calendar: Calendar { ReferenceClock.calendar }
+
+    func makeSource() -> any HealthDataSource {
+        switch source {
+        case .dataset:
+            return BridgeDatasetSource(client: bridge, personID: personID)
+        case .generator:
+            return makeSyntheticSource(seed: seed)
+        }
+    }
+
+    var layerConfig: LayerConfig {
+        LayerConfig(
+            representation: representation,
+            includeBaselines: includeBaselines,
+            includeProvenance: includeProvenance,
+            includeCoverage: includeCoverage,
+            includeComparison: includeComparison,
+            includeLimitations: includeLimitations,
+            coverageGating: coverageGating,
+            // The contract sets the ceiling from the question's intent; the console keeps an
+            // explicit override so `:budget` can still force section dropping for a demo.
+            tokenBudgetOverride: tokenBudget,
+            referenceDate: resolveNow
+        )
+    }
+}
+
+struct Turn {
+    let question: String
+    let metric: HealthMetric?
+    let windowLabel: String?
+}
+
+struct Chat {
+    var turns: [Turn] = []
+
+    // ChatViewModel.conversationAnchor: walk backwards to the most recent turn that actually
+    // resolved a metric, so abstained turns don't become the topic.
+    var anchor: ConversationAnchor? {
+        for turn in turns.reversed() {
+            if let metric = turn.metric {
+                return ConversationAnchor(metric: metric, windowLabel: turn.windowLabel)
+            }
+        }
+        return nil
+    }
+}

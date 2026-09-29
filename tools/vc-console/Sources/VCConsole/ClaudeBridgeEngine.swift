@@ -1,0 +1,89 @@
+// Stands in for FoundationModelsEngine, which cannot run off an Apple device.
+//
+// It conforms to the repo's own InferenceEngine protocol and is fed the repo's own
+// InferenceInstructions.text, so the contract is identical to the real engine. The difference
+// is where the tokens are generated: this posts to a bridge on the Windows host that shells
+// out to the `claude` CLI (subscription auth), instead of Apple's on-device model.
+//
+// Rows produced this way are NOT valid experiment data. The model identifier says so.
+
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+import HealthDataKit
+import InferenceKit
+
+struct ClaudeBridgeEngine: InferenceEngine {
+    let endpoint: URL
+    let modelName: String
+
+    private var client: BridgeClient { BridgeClient(endpoint: endpoint) }
+
+    // Deliberately distinctive, exactly like EchoEngine's "echo-noop-v0", so a row produced
+    // here could never be mistaken for an on-device Foundation Models row.
+    var modelIdentifier: String { "claude-cli-bridge/\(modelName)" }
+
+    func availability() async -> ModelAvailabilityState {
+        await client.post("/health", body: ["ping": "1"]) == nil
+            ? .unavailable(reason: .modelNotReady)
+            : .available
+    }
+
+    func answer(question: String, context: String, estimatedTokens: Int) async -> InferenceOutput {
+        let clock = ContinuousClock()
+        let start = clock.now
+
+        // The app's real instruction text, verbatim from the package, plus a JSON envelope
+        // standing in for Foundation Models' guided generation (@Generable).
+        let payload: [String: String] = [
+            "instructions": InferenceInstructions.text,
+            "question": question,
+            "context": context,
+            "model": modelName
+        ]
+
+        guard let reply = await client.post("/answer", body: payload) else {
+            return InferenceOutput(
+                prose: "Bridge unreachable. Is vc_bridge.py running on the Windows host?",
+                structured: StructuredAnswer(value: nil, unit: nil, direction: .notApplicable, insufficientData: true),
+                estimatedPromptTokens: estimatedTokens,
+                latency: start.duration(to: clock.now),
+                refused: false,
+                errorType: .modelUnavailable
+            )
+        }
+
+        let latency = start.duration(to: clock.now)
+
+        if let error = reply["error"] as? String {
+            return InferenceOutput(
+                prose: "Bridge error: \(error)",
+                structured: StructuredAnswer(value: nil, unit: nil, direction: .notApplicable, insufficientData: true),
+                estimatedPromptTokens: estimatedTokens,
+                latency: latency,
+                refused: false,
+                errorType: .generationFailed
+            )
+        }
+
+        let prose = reply["prose"] as? String ?? ""
+        let direction = AnswerDirection(rawValue: reply["direction"] as? String ?? "") ?? .notApplicable
+        let structured = StructuredAnswer(
+            value: reply["value"] as? Double,
+            unit: reply["unit"] as? String,
+            direction: direction,
+            insufficientData: reply["insufficientData"] as? Bool ?? false
+        )
+
+        return InferenceOutput(
+            prose: prose,
+            structured: structured,
+            estimatedPromptTokens: estimatedTokens,
+            latency: latency,
+            refused: reply["refused"] as? Bool ?? false,
+            errorType: nil
+        )
+    }
+
+}

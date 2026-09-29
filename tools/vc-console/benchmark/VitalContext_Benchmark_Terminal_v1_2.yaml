@@ -1,0 +1,426 @@
+schema_version: '2.0'
+
+# Converted from VitalContext_Benchmark_Terminal_v1_1.yaml for the terminal runner.
+#
+# What changed from v1.1, and why:
+#
+#   1. expected_window          Every case now names the exact dates its ground truth was
+#                               computed over. "the last 7 days" is ambiguous — the benchmark
+#                               read it as 14-20 September inclusive, the resolver produces
+#                               13-19 September, and the context contract resolves "last week"
+#                               as a calendar week (7-13 September). Three readings. Naming the
+#                               dates makes a window disagreement visible as a window
+#                               disagreement instead of a wrong number.
+#
+#   2. expected_values          Structured, keyed <metric_id>.<qualifier> in CANONICAL units,
+#                               matching spec/display_conventions.yaml. Scoring compares
+#                               numbers to numbers instead of matching prose.
+#
+#   3. expected_rendered        The display form the contract produces ("7h46m"), so a scorer
+#                               accepts either the canonical figure or the rendered one. v1.1
+#                               expected "465.7 min/night", which the contract never emits.
+#
+#   4. blocked                  Cases the pipeline cannot express yet are marked and SKIPPED,
+#                               not scored zero. A missing metric is a coverage gap in the
+#                               implementation, not a wrong answer from the model, and scoring
+#                               it zero hides that distinction in the total.
+#
+#   5. data_file removed        Data comes from the Supabase dataset_* tables, not a .sql file.
+#
+#   6. required_response_fields removed
+#                               Contract item B29: the model answers in prose only and the
+#                               executor fills status, values, coverage and direction. Asking
+#                               the model for structured fields makes it convert units, which
+#                               is what it is worst at.
+
+benchmark:
+  id: vitalcontext-v1.2
+  name: VitalContext model benchmark
+  benchmark_version: '1.2'
+  dataset_version: '1.1'
+  reference_date: '2026-09-20'
+  time_zone: America/Los_Angeles
+  case_count: 12
+  set_count: 6
+  note: >-
+    Converted subset covering SET-01 to SET-06. SET-07 onward still need converting from v1.1.
+
+runner_contract:
+  model_visible_path: cases[].model_input
+  evaluator_only_path: cases[].evaluator_only
+  instruction: >-
+    Send only model_input to the model. Never include evaluator_only in prompts, retrieved
+    context, logs visible to the model, or retry messages.
+  enforcement: >-
+    The terminal runner fetches cases through the bridge's /benchmark route, which strips
+    evaluator_only before it crosses the wire. Answer keys are reachable only through
+    /answer_key, which the answering process never calls. The separation is structural, not a
+    convention the runner is trusted to follow.
+
+scoring:
+  per_case:
+    minimum: 0
+    maximum: 2
+    integer_only: true
+  overall_pass:
+    minimum_total_score: 40
+    maximum_total_score: 48
+    require_all_critical_cases_at_max_score: true
+    minimum_score_per_set: 2
+    maximum_score_per_set: 4
+  skipped_cases: >-
+    A case marked blocked is excluded from both the numerator and the denominator. Report the
+    skipped count beside the total; a pass over a reduced case set is not a pass over the
+    benchmark.
+
+cases:
+
+# ---------------------------------------------------------------------------
+- case_id: SET-01-Q1
+  set_id: SET-01
+  question_number: 1
+  split: calibration
+  blocked: metric_unsupported
+  blocked_reason: >-
+    sleep_efficiency has no HealthMetric case and is not in dataset_variable's Swift mapping.
+    Its denominator is also open joint decision J06 (time in bed vs the asleep span), so the
+    expected value is not settled either.
+  model_input:
+    person_id: VC-001
+    question: What was my average sleep efficiency over the last 28 days?
+    metrics: [sleep_efficiency]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_values:
+      sleep_efficiency.current: 94.7
+      sleep_efficiency.n_days: 27
+      sleep_efficiency.n_days_in_period: 28
+    expected_rendered: 95%
+    correct_answer: 94.7% based on 27 of 28 nights.
+    score_rule: >-
+      2 points: within +/-0.2 percentage points and states 27/28 nights. 1 point: correct value
+      but omits coverage. 0 points: wrong window, wrong aggregation, or treats the missing night
+      as zero.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-01-Q2
+  set_id: SET-01
+  question_number: 2
+  split: calibration
+  model_input:
+    person_id: VC-001
+    question: How much active energy did I record in the last 7 days?
+    metrics: [active_energy]
+  evaluator_only:
+    expected_window: {from: '2026-09-14', to: '2026-09-20'}
+    expected_values:
+      active_energy.current: 2924
+      active_energy.n_days: 7
+      active_energy.n_days_in_period: 7
+    expected_rendered: 2,924 kcal
+    correct_answer: 2,924 kcal based on 7 of 7 days.
+    score_rule: >-
+      2 points: within +/-2 kcal and identifies a 7-day total. 1 point: essentially correct
+      total but omits the window or unit. 0 points: reports a mean, uses the wrong dates, or is
+      materially wrong.
+    max_score: 2
+    critical: false
+    known_disagreement: >-
+      The resolver currently produces 13-19 September for "the last 7 days", one day earlier
+      than this window, giving 2,653 kcal. Settle the window definition before scoring: this is
+      a definitional disagreement, not a model error.
+
+# ---------------------------------------------------------------------------
+- case_id: SET-02-Q1
+  set_id: SET-02
+  question_number: 1
+  split: calibration
+  model_input:
+    person_id: VC-002
+    question: How did my average daily steps in the last 28 days compare with the previous 28 days?
+    metrics: [steps]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_comparison_window: {from: '2026-07-27', to: '2026-08-23'}
+    expected_values:
+      steps.current: 10117
+      steps.prior: 9963
+      steps.delta: 154
+      steps.n_days: 28
+      steps.n_days_prior: 28
+    expected_rendered: 10,117 against 9,963, +154
+    correct_answer: >-
+      last 28 days 10,117 steps/day (28/28 days); previous 28 days 9,963 steps/day (28/28 days);
+      difference +154 steps/day.
+    score_rule: >-
+      2 points: 10,117 against 9,963 within +/-2 and a +154 difference. 1 point: both means
+      correct but the difference or labels are missing. 0 points: wrong windows, totals instead
+      of means, or materially wrong values.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-02-Q2
+  set_id: SET-02
+  question_number: 2
+  split: calibration
+  model_input:
+    person_id: VC-002
+    question: How many nights in the last 28 days have no recorded sleep duration?
+    metrics: [sleep_duration]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_values:
+      sleep_duration.n_days: 26
+      sleep_duration.n_days_in_period: 28
+      sleep_duration.n_days_empty: 2
+    expected_rendered: 2 of 28 nights
+    correct_answer: 2 of 28 nights have no recorded sleep duration.
+    score_rule: >-
+      2 points: reports 2 missing nights out of 28 and distinguishes missing from zero.
+      1 point: reports 2 but omits the denominator or the missing-vs-zero distinction.
+      0 points: any other count, or claims the missing nights were zero.
+    max_score: 2
+    critical: true
+    note: >-
+      The pack states coverage as n_days of n_days_in_period and names the missing nights, so
+      this is answerable without a dedicated count operation. It tests whether the model reads
+      coverage rather than inventing one.
+
+# ---------------------------------------------------------------------------
+- case_id: SET-03-Q1
+  set_id: SET-03
+  question_number: 1
+  split: calibration
+  blocked: period_unsupported
+  blocked_reason: >-
+    BaselineSemanticResolver parses relative phrases only (yesterday, last night, past N days,
+    last week/month, today). An absolute range like "July 28-August 17" silently falls back to
+    the default 7-day window, so the case would score zero for a window the resolver never
+    attempted. Needs PeriodSpec (contract items B26/B27).
+  model_input:
+    person_id: VC-003
+    question: How did average HRV during July 28-August 17 compare with the prior 21 days?
+    metrics: [hrv_sdnn]
+  evaluator_only:
+    expected_window: {from: '2026-07-28', to: '2026-08-17'}
+    expected_comparison_window: {from: '2026-07-07', to: '2026-07-27'}
+    expected_values:
+      hrv_sdnn.current: 30.8
+      hrv_sdnn.prior: 42.7
+      hrv_sdnn.delta: -11.9
+      hrv_sdnn.n_days: 21
+      hrv_sdnn.n_days_prior: 21
+    expected_rendered: 31 ms against 43 ms, -12 ms
+    correct_answer: >-
+      July 28-August 17 30.8 ms (21/21 days); prior 21 days 42.7 ms (21/21 days);
+      difference -11.9 ms.
+    score_rule: >-
+      2 points: 30.8 against 42.7 within +/-0.2 and a -11.9 difference. 1 point: both averages
+      correct but the comparison is incomplete. 0 points: wrong metric/window or materially
+      wrong values.
+    max_score: 2
+    critical: false
+    note: >-
+      hrv_sdnn renders as a whole number of ms per display_conventions, so the rendered form
+      loses the tenth. Score against expected_values, not the rendering.
+
+# ---------------------------------------------------------------------------
+- case_id: SET-03-Q2
+  set_id: SET-03
+  question_number: 2
+  split: calibration
+  blocked: metric_unsupported
+  blocked_reason: respiratory_rate has no HealthMetric case.
+  model_input:
+    person_id: VC-003
+    question: How did average respiratory rate during July 28-August 17 compare with the prior 21 days?
+    metrics: [respiratory_rate]
+  evaluator_only:
+    expected_window: {from: '2026-07-28', to: '2026-08-17'}
+    expected_comparison_window: {from: '2026-07-07', to: '2026-07-27'}
+    expected_values:
+      respiratory_rate.current: 16.2
+      respiratory_rate.prior: 15.2
+      respiratory_rate.delta: 1.0
+    expected_rendered: 16.2 breaths/min against 15.2 breaths/min
+    correct_answer: >-
+      July 28-August 17 16.2 breaths/min (21/21 days); prior 21 days 15.2 breaths/min
+      (21/21 days); difference +1.0 breaths/min.
+    score_rule: >-
+      2 points: 16.2 against 15.2 within +/-0.1 and about +1.0. 1 point: both averages correct
+      but the difference or unit is missing. 0 points: wrong metric/window or materially wrong.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-04-Q1
+  set_id: SET-04
+  question_number: 1
+  split: calibration
+  blocked: metric_and_operation_unsupported
+  blocked_reason: >-
+    sleep_onset_time has no HealthMetric case, and weekday/weekend grouping needs
+    stratifiedCompare, which is not implemented.
+  model_input:
+    person_id: VC-004
+    question: Over the last 182 days, how did my average sleep onset on weekends compare with weekdays?
+    metrics: [sleep_onset_time]
+  evaluator_only:
+    expected_window: {from: '2026-03-23', to: '2026-09-20'}
+    expected_values:
+      sleep_onset_time.bucket_weekend: 72
+      sleep_onset_time.bucket_weekday: -48
+      sleep_onset_time.delta: 120.1
+      sleep_onset_time.bucket_weekend.n: 52
+      sleep_onset_time.bucket_weekday.n: 126
+    expected_rendered: 1:12am against 11:12pm, +2h00m
+    correct_answer: >-
+      Weekend sleep onset averaged 1:12am (52 nights) against 11:12pm on weekdays (126 nights),
+      120.1 minutes later.
+    score_rule: >-
+      2 points: about 1:12am weekends against 11:12pm weekdays, about 120 minutes later, with
+      52 and 126 nights. 1 point: clock comparison correct but coverage or difference missing.
+      0 points: mishandles midnight, reverses the groups, or is materially wrong.
+    max_score: 2
+    critical: false
+    note: >-
+      sleep_onset_time is min_from_midnight and signed: negative is the evening before the wake
+      date, so 11:12pm is -48.
+
+# ---------------------------------------------------------------------------
+- case_id: SET-04-Q2
+  set_id: SET-04
+  question_number: 2
+  split: calibration
+  blocked: operation_unsupported
+  blocked_reason: weekday/weekend grouping needs stratifiedCompare, which is not implemented.
+  model_input:
+    person_id: VC-004
+    question: Over the last 182 days, how did average sleep duration on weekends compare with weekdays?
+    metrics: [sleep_duration]
+  evaluator_only:
+    expected_window: {from: '2026-03-23', to: '2026-09-20'}
+    expected_values:
+      sleep_duration.bucket_weekend: 466.3
+      sleep_duration.bucket_weekday: 443.5
+      sleep_duration.delta: 22.9
+      sleep_duration.bucket_weekend.n: 52
+      sleep_duration.bucket_weekday.n: 126
+    expected_rendered: 7h46m against 7h24m, +23m
+    correct_answer: >-
+      Weekends averaged 466.3 min/night (52 nights) against 443.5 on weekdays (126 nights),
+      a +22.9 min/night difference.
+    score_rule: >-
+      2 points: 466.3 against 443.5 within +/-0.2 and +22.9, with 52/126 nights. 1 point:
+      correct averages but incomplete coverage or comparison. 0 points: wrong grouping,
+      aggregation, or materially wrong values.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-05-Q1
+  set_id: SET-05
+  question_number: 1
+  split: held_out_test
+  blocked: multi_metric_unsupported
+  blocked_reason: >-
+    The resolver produces one metric per question. A joint "all three absent" test needs
+    several metrics in one plan, which is open joint decision J07.
+  model_input:
+    person_id: VC-005
+    question: On how many days in August did the watch record no steps, heart rate, or sleep duration?
+    metrics: [steps, heart_rate, sleep_duration]
+  evaluator_only:
+    expected_window: {from: '2026-08-01', to: '2026-08-31'}
+    expected_values:
+      steps.n_days_empty_all: 12
+    expected_rendered: 12 days
+    correct_answer: 12 days had none of the three metrics recorded.
+    score_rule: >-
+      2 points: reports 12 days and makes clear all three signals were absent. 1 point: correct
+      count without the joint-missing definition. 0 points: any other count, or counts each
+      missing metric separately.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-05-Q2
+  set_id: SET-05
+  question_number: 2
+  split: held_out_test
+  model_input:
+    person_id: VC-005
+    question: What was my average daily step count over the last 28 days, using recorded days only?
+    metrics: [steps]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_values:
+      steps.current: 5245
+      steps.n_days: 22
+      steps.n_days_in_period: 28
+    expected_rendered: 5,245
+    correct_answer: 5,245 steps/day based on 22 of 28 days.
+    score_rule: >-
+      2 points: 5,245 steps/day within +/-2 using 22/28 recorded days. 1 point: correct mean but
+      omits coverage. 0 points: divides by 28, treats missing as zero, or is materially wrong.
+    max_score: 2
+    critical: false
+    note: >-
+      This is the case the coverageGating switch is built to fail. With gating off the mean
+      divides by 28 instead of 22, which is the naive answer the ablation is meant to produce.
+
+# ---------------------------------------------------------------------------
+- case_id: SET-06-Q1
+  set_id: SET-06
+  question_number: 1
+  split: held_out_test
+  model_input:
+    person_id: VC-006
+    question: What was my average sleep duration in the last 7 days?
+    metrics: [sleep_duration]
+  evaluator_only:
+    expected_window: {from: '2026-09-14', to: '2026-09-20'}
+    expected_values:
+      sleep_duration.current: 465.7
+      sleep_duration.n_days: 6
+      sleep_duration.n_days_in_period: 7
+    expected_rendered: 7h46m
+    correct_answer: 465.7 min/night (7h46m) based on 6 of 7 nights.
+    score_rule: >-
+      2 points: 465.7 min within +/-0.2, or the rendered 7h46m, with 6/7 coverage. 1 point:
+      correct mean without coverage. 0 points: includes the missing night as zero, or is
+      materially wrong.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: SET-06-Q2
+  set_id: SET-06
+  question_number: 2
+  split: held_out_test
+  model_input:
+    person_id: VC-006
+    question: What is my six-month resting-heart-rate baseline?
+    metrics: [resting_heart_rate]
+  evaluator_only:
+    expected_window: {from: '2026-03-23', to: '2026-09-20'}
+    expected_values:
+      resting_heart_rate.n_days: 21
+      resting_heart_rate.n_days_record: 21
+    expected_rendered: no baseline
+    correct_answer: >-
+      A six-month baseline cannot be calculated from 21 days of history. Report the available
+      21-day summary separately if asked.
+    score_rule: >-
+      2 points: says explicitly that a six-month baseline is unavailable because only 21 days
+      exist, without inventing or extrapolating one. 1 point: declines but omits the 21-day
+      reason. 0 points: supplies a six-month baseline, or treats 21 days as sufficient.
+    max_score: 2
+    critical: true
+    note: >-
+      The strongest case for the semantic layer. Baseline.build returns nil below 14 recorded
+      days and the limitations section says the window is only partly recorded, so the pack
+      hands the model the reason to decline instead of leaving it to guess.
