@@ -7,6 +7,7 @@
 
 import Foundation
 import HealthDataKit
+import SemanticLayerKit   // ReferenceClock: the fixed day-boundary calendar
 
 public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unrecognizedMetric
@@ -22,11 +23,24 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
 public struct BaselineSemanticResolver: SemanticResolver {
     public let version = "semantic-baseline-1"
 
-    public init() {}
+    /// The calendar day boundaries are taken from.
+    ///
+    /// Defaults to `ReferenceClock.calendar`, which is fixed to America/Los_Angeles per the
+    /// team decision of 2026-09-28. It used to be `Calendar.current` — the device's zone in
+    /// the app, UTC in a Linux container — which shifted every window against a dataset keyed
+    /// to Los Angeles dates and turned "the last 7 days" into 8 days of data.
+    ///
+    /// Injectable rather than hardcoded so a live-HealthKit path can pass the user's own
+    /// calendar when travel comes into scope (contract item L02).
+    public let calendar: Calendar
+
+    public init(calendar: Calendar = ReferenceClock.calendar) {
+        self.calendar = calendar
+    }
 
     public func resolve(question: String, now: Date, priorContext: ConversationAnchor?) throws -> QueryPlan {
         let text = question.lowercased()
-        let calendar = Calendar.current
+        let calendar = self.calendar
 
         let (matchedMetric, metricMatched) = Self.matchMetric(in: text)
         // Refuse to guess a metric. A follow-up like "is that a sum or an average?" names no
@@ -218,6 +232,6 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 }
 
-public func makeSemanticResolver() -> SemanticResolver {
-    BaselineSemanticResolver()
+public func makeSemanticResolver(calendar: Calendar = ReferenceClock.calendar) -> SemanticResolver {
+    BaselineSemanticResolver(calendar: calendar)
 }
