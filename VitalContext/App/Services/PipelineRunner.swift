@@ -30,6 +30,9 @@ struct PipelineRunner: Sendable {
     var userID: String
     var sessionID: UUID?
     var turnIndex: Int?
+    // The dataset person the synthetic source serves, e.g. "VC-001". Logged on every row so
+    // benchmark rows are attributable to a person. Nil for HealthKit runs. (inspector vars)
+    var personID: String? = nil
     // The prior turn's topic, so a metric-less follow-up resolves to it. Defaults to nil, which
     // is the correct value for the first turn and for headless benchmark runs (single questions).
     var priorContext: ConversationAnchor? = nil
@@ -94,7 +97,7 @@ struct PipelineRunner: Sendable {
         let output = await engine.answer(question: question, context: context.text, estimatedTokens: context.estimatedTokens)
         let inferenceMs = Timing.ms(inferenceStart.duration(to: clock.now))
 
-        let record = QueryRunRecord(
+        var record = QueryRunRecord(
             id: UUID(),
             userId: userID,
             sessionId: sessionID,
@@ -124,7 +127,16 @@ struct PipelineRunner: Sendable {
             inferenceMs: inferenceMs,
             totalMs: resolveMs + queryMs + contextMs + inferenceMs,
             thermalState: ThermalState.current(),
-            shared: shared
+            shared: shared,
+            personID: personID
+        )
+        record.flatten(
+            plan: plan,
+            primary: primary,
+            comparison: comparison,
+            structured: output.structured,
+            promptTokens: context.estimatedTokens,
+            completionTokens: TokenEstimator.estimate(output.prose)
         )
 
         return PipelineArtifacts(plan: plan, primary: primary, comparison: comparison, context: context, output: output, record: record)
@@ -142,7 +154,7 @@ struct PipelineRunner: Sendable {
         let result = await runBaselineInference(question: question, source: source, flags: flags, now: resolveNow, priorContext: priorContext)
         let inferenceMs = Timing.ms(inferenceStart.duration(to: clock.now))
 
-        let record = QueryRunRecord(
+        var record = QueryRunRecord(
             id: UUID(),
             userId: userID,
             sessionId: sessionID,
@@ -172,7 +184,18 @@ struct PipelineRunner: Sendable {
             inferenceMs: inferenceMs,
             totalMs: inferenceMs,
             thermalState: ThermalState.current(),
-            shared: shared
+            shared: shared,
+            personID: personID
+        )
+        // No plan or precomputed result in the baseline arm; flatten still records the token
+        // split and recovers the metric from the tool-call log so both arms stay comparable.
+        record.flatten(
+            plan: nil,
+            primary: nil,
+            comparison: nil,
+            structured: result.output.structured,
+            promptTokens: result.estimatedTokens,
+            completionTokens: TokenEstimator.estimate(result.output.prose)
         )
 
         return PipelineArtifacts(plan: nil, primary: nil, comparison: nil, context: nil, output: result.output, record: record)

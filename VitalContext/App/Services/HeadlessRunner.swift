@@ -18,6 +18,7 @@ struct HeadlessRunner {
     func run() async -> Summary {
         var summary = Summary()
         let userID = AppEnvironment.shared.authViewModel.session?.userID ?? "unknown"
+        let personID = UserData.shared.dataSource == .synthetic ? UserData.shared.personID : nil
         let datasetSource = UserData.shared.dataSource == .synthetic
             ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
             : nil
@@ -32,6 +33,7 @@ struct HeadlessRunner {
                     shared: UserData.shared.shareWithTeam,
                     userID: userID,
                     sessionID: nil,
+                    personID: personID,
                     datasetSource: datasetSource
                 )
                 do {
@@ -39,7 +41,7 @@ struct HeadlessRunner {
                     await AppEnvironment.shared.experimentLogger.log(artifacts.record)
                     summary.logged += 1
                 } catch {
-                    await AppEnvironment.shared.experimentLogger.logFailure(question: question, error: error)
+                    await AppEnvironment.shared.experimentLogger.logFailure(question: question, error: error, personID: personID)
                     summary.failed += 1
                 }
             }
