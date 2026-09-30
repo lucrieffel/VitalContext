@@ -1,0 +1,187 @@
+// The baseline arm: the model drives the health tool itself.
+//
+// On device this is Foundation Models' native tool calling — the model emits a @Generable
+// Arguments{metric, days, aggregation}, the framework invokes HealthQueryTool, and the result
+// is fed back automatically (see InferenceKit/BaselineInference.swift).
+//
+// The `claude` CLI has no equivalent hook for our tool, so the loop is run manually here: the
+// model is asked to reply with EITHER a tool call or a final answer, we execute the call
+// against whichever HealthDataSource is live, append the result, and re-prompt. That
+// reproduces the arm's defining property — the model chooses the metric, window and
+// aggregation, and does its own arithmetic over raw daily values — which is the whole reason
+// the arm exists as the study's control.
+//
+// What differs from device, and matters when reading results: the on-device loop is one
+// session with accumulated state, this is N independent CLI invocations with the transcript
+// replayed each time. Latency and token counts are therefore not comparable to device runs;
+// the plan and the arithmetic are.
+
+import Foundation
+import HealthDataKit
+import InferenceKit
+import SemanticLayerKit   // ReferenceClock: the fixed day-boundary calendar
+
+extension VCConsole {
+    /// How many tool calls the model may make before we stop and ask it to answer. The device
+    /// arm is bounded by the context window; this is bounded explicitly.
+    static let maxToolCalls = 4
+
+    static func askBaseline(_ question: String, settings: Settings, chat: inout Chat) async {
+        guard !settings.useEcho else {
+            print("\n\u{001B}[1;32mvitalcontext>\u{001B}[0m ECHO (no inference). Question: \(question)")
+            print(dim("  (baseline needs a model; :engine claude to run the tool loop)"))
+            return
+        }
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        let source = settings.makeSource()
+        let flags = settings.flags
+        let now = settings.resolveNow
+
+        var transcript: [String] = []
+        var toolLog: [String] = []
+        var answer: [String: Any]?
+
+        print(dim("\n  … thinking (baseline: model drives the tool)"))
+
+        for round in 1...maxToolCalls {
+            let reply = await settings.bridge.post("/baseline", body: [
+                "model": settings.model,
+                "question": question,
+                "instructions": InferenceInstructions.baselineText,
+                "tool_spec": Self.toolSpec,
+                "transcript": transcript,
+                "force_answer": round == maxToolCalls
+            ])
+
+            guard let reply else {
+                print("\n\u{001B}[1;31merror>\u{001B}[0m bridge unreachable")
+                return
+            }
+            if let error = reply["error"] as? String {
+                print("\n\u{001B}[1;31merror>\u{001B}[0m \(error)")
+                return
+            }
+
+            if let call = reply["tool"] as? [String: Any] {
+                let rendering = await runTool(call, source: source, flags: flags, now: now)
+                print(dim("  ↳ tool: \(Self.describe(call))"))
+                toolLog.append(rendering)
+                transcript.append("Tool call: \(Self.describe(call))")
+                transcript.append("Tool result:\n\(rendering)")
+                continue
+            }
+
+            answer = reply["answer"] as? [String: Any]
+            break
+        }
+
+        let latency = ms(start.duration(to: clock.now))
+
+        guard let answer else {
+            print("\n\u{001B}[1;31merror>\u{001B}[0m the model never produced an answer after \(maxToolCalls) tool calls")
+            return
+        }
+
+        let prose = answer["prose"] as? String ?? ""
+        print("\n\u{001B}[1;32mvitalcontext>\u{001B}[0m \(prose)")
+        print(dim("  [baseline · \(toolLog.count) tool call\(toolLog.count == 1 ? "" : "s")]"))
+
+        if settings.inspect {
+            let rule = String(repeating: "─", count: 64)
+            print("\n" + dim(rule))
+            print(dim("INSPECTOR  (baseline — no plan, no fact pack)"))
+            print(dim("\n  tool calls"))
+            if toolLog.isEmpty {
+                print("      \u{001B}[2m│\u{001B}[0m (the model made no tool calls)")
+            }
+            for entry in toolLog {
+                for line in entry.split(separator: "\n", omittingEmptySubsequences: false) {
+                    print("      \u{001B}[2m│\u{001B}[0m \(line)")
+                }
+            }
+            print(dim("\n  output"))
+            field("model", "claude-cli-bridge/\(settings.model)+tool")
+            field("value", (answer["value"] as? Double).map { String(format: "%.2f", $0) } ?? "nil")
+            field("unit", answer["unit"] as? String ?? "nil")
+            field("direction", answer["direction"] as? String ?? "notApplicable")
+            field("insufficientData", "\(answer["insufficientData"] as? Bool ?? false)")
+            print(dim("\n  timings (ms)"))
+            field("inference", String(format: "%.1f", latency))
+            print(dim("  resolve/query/context are 0 by construction in this arm"))
+            print(dim(rule))
+        } else {
+            print(dim(String(format: "  %.0f ms · %d tool calls", latency, toolLog.count)))
+        }
+
+        // The baseline arm records no resolved metric, so it contributes no conversation
+        // anchor — matching the app, where only a resolved plan sets one.
+        chat.turns.append(Turn(question: question, metric: nil, windowLabel: nil))
+    }
+
+    // MARK: - The tool
+
+    /// Mirrors HealthQueryTool's @Generable Arguments, as text the CLI can follow.
+    static let toolSpec = """
+    queryHealthData(metric, days, aggregation)
+      metric:      one of stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, \
+    activeEnergy, exerciseTime, sleepDuration
+      days:        how many days back from today to include, 1-90
+      aggregation: one of sum, mean, min, max, latest, dailySeries
+    """
+
+    static func describe(_ call: [String: Any]) -> String {
+        let metric = call["metric"] as? String ?? "?"
+        let days = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 0)
+        let aggregation = call["aggregation"] as? String ?? "?"
+        return "queryHealthData(metric: \(metric), days: \(days), aggregation: \(aggregation))"
+    }
+
+    /// Executes one model-requested query against the live source and renders it the way
+    /// HealthQueryTool.render does, so the tool log reads the same as a device run.
+    static func runTool(
+        _ call: [String: Any],
+        source: any HealthDataSource,
+        flags: NormalizationFlags,
+        now: Date
+    ) async -> String {
+        guard let name = call["metric"] as? String, let metric = HealthMetric(rawValue: name) else {
+            let valid = HealthMetric.allCases.map(\.rawValue).joined(separator: ", ")
+            return "Unknown metric \"\(call["metric"] as? String ?? "")\". Valid metrics: \(valid)."
+        }
+
+        // Fall back to the metric's natural aggregation if the model names an unknown one.
+        let aggregation = Aggregation(rawValue: call["aggregation"] as? String ?? "")
+            ?? (metric.kind == .cumulative ? .sum : .mean)
+        let requested = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 7)
+        let days = max(1, min(90, requested))
+
+        let calendar = ReferenceClock.calendar
+        let start = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) ?? now
+        let query = HealthQuery(metric: metric, start: start, end: now, aggregation: aggregation)
+
+        do {
+            let result = try await source.query(query, flags: flags)
+            return render(metric: metric, days: days, aggregation: aggregation, result: result)
+        } catch {
+            return "queryHealthData failed: \(error.localizedDescription)"
+        }
+    }
+
+    static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
+        var lines = ["queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))"]
+        let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
+        lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
+        let daily = result.buckets.map { bucket -> String in
+            let value = bucket.value.map { String(format: "%.2f", $0) } ?? "no data"
+            return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: ReferenceClock.calendar)): \(value)"
+        }
+        if !daily.isEmpty {
+            lines.append("daily values:")
+            lines.append(contentsOf: daily)
+        }
+        return lines.joined(separator: "\n")
+    }
+}

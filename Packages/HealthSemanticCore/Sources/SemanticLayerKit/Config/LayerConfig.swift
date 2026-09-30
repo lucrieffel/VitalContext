@@ -1,25 +1,60 @@
 // The experimental unit. One ablation arm is one LayerConfig, so an arm is a configuration
 // rather than a code fork.
 //
-// The critical rule (brief IV.3): when a switch is OFF, the fallback must reproduce the
-// realistic naive failure, not an alternative correct path. An ablation that disables a
-// component while preserving correct behavior measures nothing.
+// The critical rule: when a switch is OFF, the fallback must reproduce the realistic naive
+// failure, not an alternative correct path. An ablation that disables a component while
+// preserving correct behavior measures nothing.
+//
+// A switched-off component is also SILENT. The pack never says which section is missing:
+// announcing it tells the model what was removed, so the arm measures the announcement
+// instead of the missing evidence.
 
 import Foundation
 import HealthDataKit
 
+/// What kind of question the pack answers. Sets the token ceiling.
+public enum PackIntent: String, Codable, Sendable, CaseIterable {
+    case measurement        // a value, comparison, trend, distribution or streak
+    case dataQuality        // which source wrote this, how complete is it
+    case relationship       // one metric grouped by another
+    case clarify
+    case refuse
+
+    /// Per-intent ceilings from the contract's routing rules. Every arm gets the same budget
+    /// for the same question, so the budget can never explain a difference between arms.
+    public var tokenBudget: Int {
+        switch self {
+        case .measurement, .dataQuality: return 300
+        case .relationship: return 350
+        case .clarify: return 120
+        case .refuse: return 80
+        }
+    }
+
+    /// The intent a plan implies, for callers that only have an operation.
+    public static func forOperation(_ operation: PlanOperation) -> PackIntent {
+        operation == .series ? .measurement : .measurement
+    }
+}
+
+/// How the pack's facts are laid out for the model. The three carry identical facts.
+public enum PackRendering: String, Codable, Sendable, CaseIterable {
+    case prose
+    case fields
+    case json
+}
+
 public struct LayerConfig: Codable, Hashable, Sendable {
-    /// How much of the layer's work reaches the model. Nested: daily ⊂ semantic ⊂ full.
     public enum Representation: String, Codable, Sendable, CaseIterable {
-        case daily      // A2 — daily values, no derived statistics
-        case semantic   // A3 — resolved facts, no provenance or baselines
+        case daily      // A2 — daily rows only
+        case semantic   // A3 — primary, comparison, stratification, coverage
         case full       // A4 — the whole pack
     }
 
     public var representation: Representation
 
-    // Individual switches. These can only ever SUBTRACT from what `representation` allows,
-    // so the arms stay nested and an arm is describable by one row.
+    // Individual switches. These only ever SUBTRACT from what `representation` allows, so the
+    // arms stay nested and an arm is describable by one row.
     public var includeBaselines: Bool
     public var includeProvenance: Bool
     public var includeCoverage: Bool
@@ -27,11 +62,28 @@ public struct LayerConfig: Codable, Hashable, Sendable {
     public var includeLimitations: Bool
 
     /// Off means: report the raw aggregate with no missing-data accounting, i.e. treat absent
-    /// days as if the window were complete. That is the naive failure I2 exists to prevent.
+    /// days as if the window were complete. That is the naive failure.
     public var coverageGating: Bool
 
-    public var tokenBudget: Int
+    /// The degraded arm: no comparison or baseline evidence, and a lower trend floor. Set
+    /// together with a `trendFloorOverride`.
+    public var degradedContext: Bool
+
+    /// Sections switched off for a single-section ablation. Listed on the pack so analysis can
+    /// group runs; never stated in the model-facing text.
+    public var ablation: [SectionName]
+
+    /// Lowers `Trend.minimumObservations` for the degraded arm.
+    public var trendFloorOverride: Int?
+
+    public var rendering: PackRendering
+    public var intent: PackIntent
     public var referenceDate: Date
+
+    /// The contract sets the ceiling from the intent; an explicit value overrides it only for
+    /// experiments that vary the budget deliberately.
+    public var tokenBudgetOverride: Int?
+    public var tokenBudget: Int { tokenBudgetOverride ?? intent.tokenBudget }
 
     public init(
         representation: Representation = .full,
@@ -41,9 +93,12 @@ public struct LayerConfig: Codable, Hashable, Sendable {
         includeComparison: Bool = true,
         includeLimitations: Bool = true,
         coverageGating: Bool = true,
-        // Not the brief's 3000: that was written without the 4,096-token on-device window in
-        // view, and would spend 73% of it before the question was added. See OnDeviceModel.
-        tokenBudget: Int = OnDeviceModel.defaultContextBudget,
+        degradedContext: Bool = false,
+        ablation: [SectionName] = [],
+        trendFloorOverride: Int? = nil,
+        rendering: PackRendering = .prose,
+        intent: PackIntent = .measurement,
+        tokenBudgetOverride: Int? = nil,
         referenceDate: Date = Date()
     ) {
         self.representation = representation
@@ -53,19 +108,40 @@ public struct LayerConfig: Codable, Hashable, Sendable {
         self.includeComparison = includeComparison
         self.includeLimitations = includeLimitations
         self.coverageGating = coverageGating
-        self.tokenBudget = tokenBudget
+        self.degradedContext = degradedContext
+        self.ablation = ablation
+        self.trendFloorOverride = trendFloorOverride
+        self.rendering = rendering
+        self.intent = intent
+        self.tokenBudgetOverride = tokenBudgetOverride
         self.referenceDate = referenceDate
     }
 
-    /// Whether a section may appear at all, combining the representation floor with the switch.
-    public func allows(_ section: SectionName) -> Bool {
+    // MARK: - Section policy
+
+    /// Sections an operation cannot answer without. They are never dropped for budget and
+    /// never ablated — they are the answer itself.
+    public static func required(for operation: PlanOperation) -> Set<SectionName> {
+        switch operation {
+        case .comparison: return [.primary, .comparison]
+        case .value, .trend, .extremum, .series: return [.primary]
+        }
+    }
+
+    /// Whether a section may appear, combining the representation floor, the switch, any
+    /// ablation, and the operation's requirements.
+    public func allows(_ section: SectionName, operation: PlanOperation = .value) -> Bool {
+        // A required section always appears, whatever the arm says.
+        if Self.required(for: operation).contains(section) { return true }
+        if ablation.contains(section) { return false }
+
         switch section {
         case .primary:
             return true
         case .comparison:
-            return representation != .daily && includeComparison
+            return representation != .daily && includeComparison && !degradedContext
         case .baseline:
-            return representation == .full && includeBaselines
+            return representation == .full && includeBaselines && !degradedContext
         case .coverage:
             return representation != .daily && includeCoverage
         case .provenance:
@@ -79,11 +155,11 @@ public struct LayerConfig: Codable, Hashable, Sendable {
 
     // MARK: - Hash
 
-    /// A stable identifier for this configuration, logged with every run (brief I6).
+    /// A stable identifier for this configuration, logged with every run.
     ///
     /// Deliberately NOT Swift's `hashValue`: that is seeded per process, so it differs between
     /// runs of the same binary and would make configurations unjoinable across a sweep. This is
-    /// FNV-1a over canonical JSON, which is stable across processes, platforms, and releases.
+    /// FNV-1a over canonical JSON, stable across processes, platforms and releases.
     public var hash: String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -98,7 +174,7 @@ public struct LayerConfig: Codable, Hashable, Sendable {
         return String(format: "%016llx", value)
     }
 
-    /// The named arms from the research design, for convenience in sweeps and the console.
+    /// The named arms from the research design.
     public static func arm(_ name: String, referenceDate: Date = Date()) -> LayerConfig? {
         switch name.uppercased() {
         case "A2":
@@ -112,6 +188,15 @@ public struct LayerConfig: Codable, Hashable, Sendable {
             )
         case "A4":
             return LayerConfig(representation: .full, referenceDate: referenceDate)
+        case "DEGRADED":
+            // Removes the comparison evidence and loosens trend eligibility; the two effects
+            // are deliberately not separable, which the contract states up front.
+            return LayerConfig(
+                representation: .full,
+                degradedContext: true,
+                trendFloorOverride: 4,
+                referenceDate: referenceDate
+            )
         default:
             return nil
         }

@@ -62,6 +62,53 @@ struct ResolverTests {
         #expect(plan.primaryLabel == "yesterday")
     }
 
+    // Team decision, 2026-09-29: a trailing window ends ON the reference day.
+    @Test
+    func trailingWindowIncludesTheReferenceDay() throws {
+        let calendar = BaselineSemanticResolver().calendar
+        let plan = try resolver.resolve(question: "steps over the past 7 days", now: referenceNow)
+
+        let today = calendar.startOfDay(for: referenceNow)
+        let lastDay = calendar.date(byAdding: .day, value: -1, to: plan.primary.end)
+        #expect(lastDay == today, "the window must end on the reference day, not the day before")
+
+        let firstDay = calendar.date(byAdding: .day, value: -6, to: today)
+        #expect(plan.primary.start == firstDay)
+    }
+
+    @Test
+    func yesterdayIsStillTheDayBefore() throws {
+        // trailing(1) now resolves to the reference day, so "yesterday" needs its own path.
+        let calendar = BaselineSemanticResolver().calendar
+        let plan = try resolver.resolve(question: "heart rate yesterday", now: referenceNow)
+        let expected = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: referenceNow))
+        #expect(plan.primary.start == expected)
+    }
+
+    // "average daily steps" is ordinary phrasing for a mean, not a request for a day-by-day
+    // list. It used to resolve to a series, whose aggregation returns no summary at all.
+    @Test
+    func dailyWithAnAggregatorIsNotASeries() throws {
+        let plan = try resolver.resolve(question: "what was my average daily step count over the last 28 days", now: referenceNow)
+        #expect(plan.operation != .series)
+        #expect(plan.primary.aggregation == .mean)
+    }
+
+    @Test
+    func bareDailyStillAsksForASeries() throws {
+        let plan = try resolver.resolve(question: "show me my daily steps", now: referenceNow)
+        #expect(plan.operation == .series)
+        #expect(plan.primary.aggregation == .dailySeries)
+    }
+
+    @Test
+    func hyphenatedMetricNamesResolve() throws {
+        for phrasing in ["resting-heart-rate", "resting_heart_rate", "resting  heart  rate"] {
+            let plan = try resolver.resolve(question: "what is my \(phrasing) baseline", now: referenceNow)
+            #expect(plan.primary.metric == .restingHeartRate, "failed on \(phrasing)")
+        }
+    }
+
     @Test
     func questionWithNoMetricThrows() {
         // A follow-up that names no metric must not silently default to a metric. (orchestration)

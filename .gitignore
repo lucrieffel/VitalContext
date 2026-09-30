@@ -12,6 +12,14 @@ build/
 DerivedData/
 
 # Swift Package Manager
-.build/
+# The glob matters: a scratch path such as .build-repo-tests/ is not matched by ".build/",
+# and SwiftPM scratch directories hold thousands of files.
+.build*/
 Packages/*/.build/
 .swiftpm/
+
+# vc-console run artefacts: benchmark output and the bridge's bytecode cache.
+# Results belong in Supabase or a shared drive, not in the repo — they are per-run and
+# per-person, and committing them would make every rerun a diff.
+tools/vc-console/*.json
+tools/vc-console/**/__pycache__/

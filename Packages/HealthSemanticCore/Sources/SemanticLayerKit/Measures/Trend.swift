@@ -26,10 +26,21 @@ public struct Trend: Codable, Sendable, Equatable {
     /// direction. Without it, every series trends somewhere.
     static let flatThresholdFraction = 0.02
 
-    /// Builds a trend from dated observations. Returns nil below `minimumObservations`.
+    /// Builds a trend from dated observations. Returns nil below the floor.
     ///
     /// Observations are sorted by date first, so the result does not depend on bucket ordering.
-    public static func build(from observations: [(date: Date, value: Double)]) -> Trend? {
+    ///
+    /// - Parameter minimumObservations: the degraded arm lowers this floor; everything else
+    ///   uses the default.
+    ///
+    /// NOTE: the contract's `slope` qualifier specifies a least-squares slope, while this uses
+    /// Theil–Sen. Which one the direction comes from is open joint decision **J04** and must be
+    /// settled before the first scored run — the direction the pack states has to match the
+    /// dataset's ground truth.
+    public static func build(
+        from observations: [(date: Date, value: Double)],
+        minimumObservations: Int = Trend.minimumObservations
+    ) -> Trend? {
         guard observations.count >= minimumObservations else { return nil }
         let sorted = observations.sorted { $0.date < $1.date }
 
