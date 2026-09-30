@@ -30,6 +30,9 @@ struct PipelineRunner: Sendable {
     var userID: String
     var sessionID: UUID?
     var turnIndex: Int?
+    // The benchmark question this run answers, logged so an off-device evaluator can join the row
+    // to its expected answer. nil for ordinary chat turns. (benchmark harness)
+    var benchmarkID: UUID? = nil
     // The prior turn's topic, so a metric-less follow-up resolves to it. Defaults to nil, which
     // is the correct value for the first turn and for headless benchmark runs (single questions).
     var priorContext: ConversationAnchor? = nil
@@ -100,7 +103,7 @@ struct PipelineRunner: Sendable {
             sessionId: sessionID,
             turnIndex: turnIndex,
             question: question,
-            benchmarkId: nil,
+            benchmarkId: benchmarkID,
             dataSource: dataSource.rawValue,
             condition: condition.rawValue,
             contextStrategy: strategy.rawValue,
@@ -148,7 +151,7 @@ struct PipelineRunner: Sendable {
             sessionId: sessionID,
             turnIndex: turnIndex,
             question: question,
-            benchmarkId: nil,
+            benchmarkId: benchmarkID,
             dataSource: dataSource.rawValue,
             condition: condition.rawValue,
             contextStrategy: "none",
