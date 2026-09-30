@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+# Scorer output and any local credentials must never be committed.
+runlog_scored.csv
+*.csv
+.env

@@ -33,6 +33,10 @@ final class SetupViewModel: ObservableObject {
     @Published var sessionLabel = ""
     @Published var datasetPersons: [DatasetPersonDisplay] = []
 
+    // Benchmark run state, surfaced in the Setup "Benchmark" section.
+    @Published var benchmarkRunning = false
+    @Published var benchmarkStatus: String?
+
     // Loaded from Supabase so the picker is dynamic; falls back to VC-001…VC-008 in the view if
     // this stays empty (offline or unconfigured). Fetched once.
     func loadDatasetPersons() async {
@@ -68,6 +72,8 @@ final class SetupViewModel: ObservableObject {
         sessionActive = false
         sessionLabel = ""
         datasetPersons = []
+        benchmarkRunning = false
+        benchmarkStatus = nil
     }
 
     #if canImport(HealthDataKit)
@@ -115,6 +121,34 @@ final class SetupViewModel: ObservableObject {
                 modelAvailability = "Unavailable"
             }
         }
+    }
+
+    // Runs the feasible synthetic benchmark subset against the Supabase dataset, across both the
+    // raw (C0) and factPack (C4) arms. Scored later, off-device, by score_runs.py.
+    func runSyntheticBenchmark() async {
+        await runBenchmark(
+            items: BenchmarkCatalog.syntheticInScope,
+            dataSource: .synthetic,
+            runTitle: "Benchmark v1.1 · synthetic · C0/C4")
+    }
+
+    // Runs a generic "me"-worded set against real HealthKit for systems/behavioral metrics only
+    // (latency, tokens, coverage, abstain behavior). No ground truth, never scored for correctness.
+    func runHealthKitBenchmark() async {
+        await runBenchmark(
+            items: BenchmarkCatalog.healthKitGeneric,
+            dataSource: .healthKit,
+            runTitle: "Benchmark v1.1 · HealthKit systems · C0/C4")
+    }
+
+    private func runBenchmark(items: [BenchmarkItem], dataSource: DataSourceOption, runTitle: String) async {
+        guard !benchmarkRunning else { return }
+        benchmarkRunning = true
+        benchmarkStatus = "Running \(items.count) questions × 2 arms…"
+        let summary = await HeadlessRunner(items: items, dataSource: dataSource, runTitle: runTitle).run()
+        benchmarkRunning = false
+        benchmarkStatus = "Done: \(summary.logged) logged, \(summary.failed) failed"
+            + (summary.skipped > 0 ? ", \(summary.skipped) skipped" : "")
     }
     #endif
 }

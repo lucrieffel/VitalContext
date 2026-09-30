@@ -7,6 +7,9 @@ struct SetupView: View {
     @ObservedObject private var authViewModel = AppEnvironment.shared.authViewModel
     @ObservedObject private var viewModel = AppEnvironment.shared.setupViewModel
 
+    @State private var confirmSyntheticBenchmark = false
+    @State private var confirmHealthKitBenchmark = false
+
     // The eight people, VC-001…VC-008. Uses the labels fetched from Supabase when available,
     // otherwise a plain id-only fallback so the picker always works offline.
     private var datasetPersonOptions: [SetupViewModel.DatasetPersonDisplay] {
@@ -71,6 +74,33 @@ struct SetupView: View {
                 Button("Refresh model availability") {
                     Task { await viewModel.refreshModelAvailability() }
                 }
+            }
+
+            Section {
+                Button("Run synthetic benchmark") { confirmSyntheticBenchmark = true }
+                    .disabled(viewModel.benchmarkRunning)
+                Button("Run HealthKit systems run") { confirmHealthKitBenchmark = true }
+                    .disabled(viewModel.benchmarkRunning)
+                if viewModel.benchmarkRunning {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text(viewModel.benchmarkStatus ?? "Running…").font(Theme.caption)
+                    }
+                } else if let status = viewModel.benchmarkStatus {
+                    Text(status).font(Theme.caption).foregroundStyle(Theme.Palette.secondaryText)
+                }
+            } header: {
+                Text("Benchmark")
+            } footer: {
+                Text("Synthetic runs the feasible dataset questions (sign-in required). HealthKit runs a generic set on your own data for latency/tokens only (needs Health access + Apple Intelligence). Each runs the raw (C0) and fact-pack (C4) arms.")
+            }
+            .confirmationDialog("Run the synthetic benchmark now?", isPresented: $confirmSyntheticBenchmark, titleVisibility: .visible) {
+                Button("Run") { Task { await viewModel.runSyntheticBenchmark() } }
+                Button("Cancel", role: .cancel) {}
+            }
+            .confirmationDialog("Run the HealthKit systems run now?", isPresented: $confirmHealthKitBenchmark, titleVisibility: .visible) {
+                Button("Run") { Task { await viewModel.runHealthKitBenchmark() } }
+                Button("Cancel", role: .cancel) {}
             }
 
             Section {
