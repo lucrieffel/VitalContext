@@ -1,0 +1,26 @@
+Question: Did I walk more than usual last week?
+
+=== prose ===
+Steps last week, 7 September to 13 September: 52,437 in total across 7 of 7 days recorded, or 7,491 per recorded day.
+Over the four weeks before, 10 August to 6 September, the total was 269,918 across 28 of 28 days recorded, or 9,640 per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -2,149 (-22.3%), lower.
+
+=== fields ===
+Answer
+measurement: steps
+period: 7 September to 13 September
+total: 52,437
+per recorded day: 7,491
+days with data: 7 of 7
+
+Comparison
+period: 10 August to 6 September
+total: 269,918
+per recorded day: 9,640
+days with data: 28 of 28
+compared: per recorded day, because the periods differ in length
+difference: -2,149
+difference in percent: -22.3%
+direction: lower
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "7 September to 13 September", "total": "52,437", "per recorded day": "7,491", "days with data": "7 of 7"}, "Comparison": {"period": "10 August to 6 September", "total": "269,918", "per recorded day": "9,640", "days with data": "28 of 28", "compared": "per recorded day, because the periods differ in length", "difference": "-2,149", "difference in percent": "-22.3%", "direction": "lower"}}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-exercise-r28",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How did my exercise minutes on Saturday compare with the four weeks before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "exercise_minutes"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-19",
+        "to": "2026-09-19"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-22",
+        "to": "2026-09-18"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-19",
+      "to": "2026-09-19",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-22",
+      "to": "2026-09-18",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-22",
+      "to": "2026-09-18",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": 0.8067438495700452,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Exercise minutes on Saturday, 19 September: 1h16m in total across 1 of 1 days recorded, or 1h16m per recorded day.",
+      "values": {
+        "exercise_minutes.current": 76.0,
+        "exercise_minutes.n_days": 1,
+        "exercise_minutes.n_days_in_period": 1,
+        "exercise_minutes.total": 76.0
+      },
+      "dates": {
+        "exercise_minutes.period_from": "2026-09-19",
+        "exercise_minutes.period_to": "2026-09-19"
+      },
+      "tokenCount": 29,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "Over the four weeks before, 22 August to 18 September, the total was 22h11m across 28 of 28 days recorded, or 48m per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of +28m (+59.9%), higher.",
+      "values": {
+        "exercise_minutes.prior": 47.535714285714285,
+        "exercise_minutes.delta": 28.464285714285715,
+        "exercise_minutes.n_days_prior": 28,
+        "exercise_minutes.n_days_in_period_prior": 28,
+        "exercise_minutes.total_prior": 1331.0,
+        "exercise_minutes.delta_pct": 59.87978963185575
+      },
+      "dates": {
+        "exercise_minutes.prior_from": "2026-08-22",
+        "exercise_minutes.prior_to": "2026-09-18"
+      },
+      "tokenCount": 61,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 90,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

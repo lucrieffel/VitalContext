@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-distribution-bedtime",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How consistent is my bedtime?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "sleep_onset_time"
+    ],
+    "period": {
+      "relativeDays": 30
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "percentile",
+    "operation": "distribution",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-22",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 10,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Bedtime over the last 30 nights, 22 August to 20 September, 29 of them with data: earliest 10:40pm on 25 August, first quartile 11:00pm, median 11:27pm, third quartile 1:04am, latest 1:40am on 29 August. There is no sleep data for the night ending 10 September.",
+      "values": {
+        "sleep_onset_time.min": -80.0,
+        "sleep_onset_time.p25": -60.0,
+        "sleep_onset_time.median": -33.0,
+        "sleep_onset_time.p75": 64.0,
+        "sleep_onset_time.max": 100.0,
+        "sleep_onset_time.n_days": 29,
+        "sleep_onset_time.n_days_in_period": 30
+      },
+      "dates": {
+        "sleep_onset_time.period_from": "2026-08-22",
+        "sleep_onset_time.period_to": "2026-09-20",
+        "sleep_onset_time.min_date": "2026-08-25",
+        "sleep_onset_time.max_date": "2026-08-29",
+        "sleep_onset_time.missing1": "2026-09-10"
+      },
+      "tokenCount": 66,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 66,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

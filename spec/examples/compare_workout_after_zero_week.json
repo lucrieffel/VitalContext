@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-workout-zero-week",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How did my workout time from 31 August to 6 September compare with the week before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "workout_duration"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-08-31",
+        "to": "2026-09-06"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-24",
+        "to": "2026-08-30"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-31",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-24",
+      "to": "2026-08-30",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-03",
+      "to": "2026-08-30",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": 1.1188970344728593,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Workout time, 31 August to 6 September, totalled 5h53m across 7 of 7 days.",
+      "values": {
+        "workout_duration.current": 352.7,
+        "workout_duration.n_days": 7,
+        "workout_duration.n_days_in_period": 7
+      },
+      "dates": {
+        "workout_duration.period_from": "2026-08-31",
+        "workout_duration.period_to": "2026-09-06"
+      },
+      "tokenCount": 19,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 24 August to 30 August it totalled 0m across 7 of 7 days. The difference is +5h53m: higher. The earlier figure is zero, so no percent change is given.",
+      "values": {
+        "workout_duration.prior": 0.0,
+        "workout_duration.delta": 352.7,
+        "workout_duration.n_days_prior": 7,
+        "workout_duration.n_days_in_period_prior": 7
+      },
+      "dates": {
+        "workout_duration.prior_from": "2026-08-24",
+        "workout_duration.prior_to": "2026-08-30"
+      },
+      "tokenCount": 39,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 58,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

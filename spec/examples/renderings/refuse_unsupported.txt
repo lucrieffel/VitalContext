@@ -1,0 +1,12 @@
+Question: Does coffee hurt my sleep?
+
+=== prose ===
+The data does not include coffee, so this cannot be answered from it. Time asleep can be reported instead.
+
+=== fields ===
+Answer
+note: The data does not include coffee, so this cannot be answered from it.
+note: Time asleep can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["The data does not include coffee, so this cannot be answered from it.", "Time asleep can be reported instead."]}}

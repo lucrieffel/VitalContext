@@ -1,0 +1,33 @@
+Question: How did my steps from 25 to 31 August compare with 1 to 7 September?
+
+=== prose ===
+Steps, 25 August to 31 August: 8,889 in total across 1 of 7 days recorded, or 8,889 per recorded day.
+From 1 September to 7 September, the total was 49,135 across 7 of 7 days recorded, or 7,019 per recorded day.
+Recorded on 14% of days in the first period and 100% in the second.
+The record starts on 31 August and holds 21 days; 6 of the requested days come before it. Less than half of the days in at least one period were recorded. At least one period has too little data to compare, so no difference or direction is given.
+
+=== fields ===
+Answer
+measurement: steps
+period: 25 August to 31 August
+total: 8,889
+per recorded day: 8,889
+days with data: 1 of 7
+
+Comparison
+period: 1 September to 7 September
+total: 49,135
+per recorded day: 7,019
+days with data: 7 of 7
+
+Coverage
+share of days with data, first period: 14%
+share of days with data, second period: 100%
+
+Limitations
+note: The record starts on 31 August and holds 21 days; 6 of the requested days come before it.
+note: Less than half of the days in at least one period were recorded.
+note: At least one period has too little data to compare, so no difference or direction is given.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "25 August to 31 August", "total": "8,889", "per recorded day": "8,889", "days with data": "1 of 7"}, "Comparison": {"period": "1 September to 7 September", "total": "49,135", "per recorded day": "7,019", "days with data": "7 of 7"}, "Coverage": {"share of days with data, first period": "14%", "share of days with data, second period": "100%"}, "Limitations": {"notes": ["The record starts on 31 August and holds 21 days; 6 of the requested days come before it.", "Less than half of the days in at least one period were recorded.", "At least one period has too little data to compare, so no difference or direction is given."]}}

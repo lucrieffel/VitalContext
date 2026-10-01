@@ -1,0 +1,38 @@
+Question: Is my heart rate higher or lower if I sleep more or less?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 25 of the 26 weeks have both heart rate and time asleep.
+Weeks were split into thirds by time asleep. Lowest third, 7h09m to 7h32m a night, 9 weeks: heart rate averaged 70.9 bpm. Middle third, 7h33m to 7h46m a night, 8 weeks: heart rate averaged 73.0 bpm. Highest third, 7h49m to 8h01m a night, 8 weeks: heart rate averaged 73.2 bpm. Highest minus lowest: +2.4 bpm, higher in the highest group. Heart rate goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.
+1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded. Heart rate was recorded for only part of the day on 3 of the days shown, so their figures rest on those hours alone.
+
+=== fields ===
+Answer
+measurement: heart rate
+grouped by: time asleep
+period: 23 March to 20 September
+weeks with both measures: 25 of 26
+
+Groups
+lowest third, time asleep: 7h09m to 7h32m
+lowest third, weeks: 9
+lowest third, heart rate: 70.9 bpm
+middle third, time asleep: 7h33m to 7h46m
+middle third, weeks: 8
+middle third, heart rate: 73.0 bpm
+highest third, time asleep: 7h49m to 8h01m
+highest third, weeks: 8
+highest third, heart rate: 73.2 bpm
+highest minus lowest: +2.4 bpm
+direction: higher in the highest group
+note: Weeks were split into thirds by time asleep.
+note: Heart rate goes up from each group to the next.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 1 week had no time asleep data and was left out (15 June to 21 June).
+note: 1 week in the window was under half recorded.
+note: Heart rate was recorded for only part of the day on 3 of the days shown, so their figures rest on those hours alone.
+
+=== json ===
+{"Answer": {"measurement": "heart rate", "grouped by": "time asleep", "period": "23 March to 20 September", "weeks with both measures": "25 of 26"}, "Groups": {"lowest third, time asleep": "7h09m to 7h32m", "lowest third, weeks": "9", "lowest third, heart rate": "70.9 bpm", "middle third, time asleep": "7h33m to 7h46m", "middle third, weeks": "8", "middle third, heart rate": "73.0 bpm", "highest third, time asleep": "7h49m to 8h01m", "highest third, weeks": "8", "highest third, heart rate": "73.2 bpm", "highest minus lowest": "+2.4 bpm", "direction": "higher in the highest group", "notes": ["Weeks were split into thirds by time asleep.", "Heart rate goes up from each group to the next.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["1 week had no time asleep data and was left out (15 June to 21 June).", "1 week in the window was under half recorded.", "Heart rate was recorded for only part of the day on 3 of the days shown, so their figures rest on those hours alone."]}}

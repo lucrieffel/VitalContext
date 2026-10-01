@@ -1,0 +1,20 @@
+Question: What was my resting heart rate from 28 July to 3 August?
+
+=== prose ===
+Resting heart rate, 28 July to 3 August, averaged 71.9 bpm across 7 of 7 days.
+This person's median over the four weeks before was 61.7 bpm, from 28 recorded days; this period sits +6.6 robust deviations from it.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+period: 28 July to 3 August
+average: 71.9 bpm
+days with data: 7 of 7
+
+Usual level
+median of the four weeks before: 61.7 bpm
+recorded days in the four weeks before: 28
+robust deviations from that median: +6.6
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "period": "28 July to 3 August", "average": "71.9 bpm", "days with data": "7 of 7"}, "Usual level": {"median of the four weeks before": "61.7 bpm", "recorded days in the four weeks before": "28", "robust deviations from that median": "+6.6"}}

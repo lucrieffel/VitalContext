@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-steps-usual-short-record",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Did I walk more than usual in the first week of September?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-01",
+        "to": "2026-09-07"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-04",
+        "to": "2026-08-31"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-01",
+      "to": "2026-09-07",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-04",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-04",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2026-08-31",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": 1,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "partial",
+    "reason": "belowMinCoverage"
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps in the first week of September, 1 September to 7 September: 49,135 in total across 7 of 7 days recorded, or 7,019 per recorded day.",
+      "values": {
+        "steps.current": 7019.285714285715,
+        "steps.n_days": 7,
+        "steps.n_days_in_period": 7,
+        "steps.total": 49135.0
+      },
+      "dates": {
+        "steps.period_from": "2026-09-01",
+        "steps.period_to": "2026-09-07"
+      },
+      "tokenCount": 35,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "Over the four weeks before, 4 August to 31 August, the total was 8,889 across 1 of 28 days recorded, or 8,889 per recorded day.",
+      "values": {
+        "steps.prior": 8889.0,
+        "steps.delta": null,
+        "steps.n_days_prior": 1,
+        "steps.n_days_in_period_prior": 28,
+        "steps.total_prior": 8889.0
+      },
+      "dates": {
+        "steps.prior_from": "2026-08-04",
+        "steps.prior_to": "2026-08-31"
+      },
+      "tokenCount": 32,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "Recorded on 100% of days in the first period and 4% in the second.",
+      "values": {
+        "steps.coverage_pct": 100.0,
+        "steps.coverage_pct_prior": 3.5714285714285716
+      },
+      "dates": {},
+      "tokenCount": 17,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "The record starts on 31 August and holds 21 days; 27 of the requested days come before it. There is not enough history before this period to say what is usual. Less than half of the days in at least one period were recorded. At least one period has too little data to compare, so no difference or direction is given.",
+      "values": {
+        "steps.n_days_record": 21,
+        "steps.n_days_before_record": 27
+      },
+      "dates": {
+        "steps.record_start": "2026-08-31"
+      },
+      "tokenCount": 79,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 163,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

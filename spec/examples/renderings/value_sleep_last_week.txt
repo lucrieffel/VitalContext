@@ -1,0 +1,15 @@
+Question: How much sleep did I average last week?
+
+=== prose ===
+Time asleep last week, 7 September to 13 September, averaged 7h54m a night across 6 of 7 nights. There is no sleep data for the night ending 10 September.
+
+=== fields ===
+Answer
+measurement: time asleep
+period: 7 September to 13 September
+average: 7h54m
+nights with data: 6 of 7
+no data for the nights ending: 10 September
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "period": "7 September to 13 September", "average": "7h54m", "nights with data": "6 of 7", "no data for the nights ending": "10 September"}}

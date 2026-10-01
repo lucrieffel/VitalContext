@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-rhr-short-record",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Is my resting heart rate higher than normal?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-14",
+        "to": "2026-09-20"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-17",
+        "to": "2026-09-13"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-14",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-17",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-17",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2026-08-31",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.1664327848059101,
+    "baselineDays": 14,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Resting heart rate, 14 September to 20 September, averaged 60.3 bpm across 7 of 7 days.",
+      "values": {
+        "resting_heart_rate.current": 60.32857142857143,
+        "resting_heart_rate.n_days": 7,
+        "resting_heart_rate.n_days_in_period": 7
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-09-14",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 22,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 17 August to 13 September it averaged 60.6 bpm across 14 of 28 days. The difference is -0.3 bpm (-0.4%).",
+      "values": {
+        "resting_heart_rate.prior": 60.6,
+        "resting_heart_rate.delta": -0.27142857142857224,
+        "resting_heart_rate.n_days_prior": 14,
+        "resting_heart_rate.n_days_in_period_prior": 28,
+        "resting_heart_rate.delta_pct": -0.44790193305044923
+      },
+      "dates": {
+        "resting_heart_rate.prior_from": "2026-08-17",
+        "resting_heart_rate.prior_to": "2026-09-13"
+      },
+      "tokenCount": 28,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "Recorded on 100% of days in the first period and 50% in the second.",
+      "values": {
+        "resting_heart_rate.coverage_pct": 100.0,
+        "resting_heart_rate.coverage_pct_prior": 50.0
+      },
+      "dates": {},
+      "tokenCount": 17,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "The record starts on 31 August and holds 21 days; 14 of the requested days come before it. There is not enough history before this period to say what is usual. The two periods are not equally well recorded, so the difference is less certain than it looks.",
+      "values": {
+        "resting_heart_rate.n_days_record": 21,
+        "resting_heart_rate.n_days_before_record": 14
+      },
+      "dates": {
+        "resting_heart_rate.record_start": "2026-08-31"
+      },
+      "tokenCount": 64,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 131,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

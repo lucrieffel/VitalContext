@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-value-rhr-baseline",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What was my resting heart rate from 28 July to 3 August?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-07-28",
+        "to": "2026-08-03"
+      }
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-07-28",
+      "to": "2026-08-03",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": {
+      "from": "2026-06-30",
+      "to": "2026-07-27",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": 6.602668046849116,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Resting heart rate, 28 July to 3 August, averaged 71.9 bpm across 7 of 7 days.",
+      "values": {
+        "resting_heart_rate.current": 71.92857142857143,
+        "resting_heart_rate.n_days": 7,
+        "resting_heart_rate.n_days_in_period": 7
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-07-28",
+        "resting_heart_rate.period_to": "2026-08-03"
+      },
+      "tokenCount": 20,
+      "ablatable": false
+    },
+    {
+      "name": "baseline",
+      "content": "This person's median over the four weeks before was 61.7 bpm, from 28 recorded days; this period sits +6.6 robust deviations from it.",
+      "values": {
+        "resting_heart_rate.baseline": 61.65,
+        "resting_heart_rate.z": 6.602668046849116,
+        "resting_heart_rate.n_days_baseline": 28
+      },
+      "dates": {},
+      "tokenCount": 34,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 54,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "included",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

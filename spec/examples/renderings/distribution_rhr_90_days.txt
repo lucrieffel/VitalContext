@@ -1,0 +1,18 @@
+Question: My resting heart rate is around 49. Is that low?
+
+=== prose ===
+Resting heart rate over the last 90 days, 23 June to 20 September, all with data: lowest 45.5 bpm on 4 July, first quartile 48.2 bpm, median 49.4 bpm, third quartile 50.0 bpm, highest 52.2 bpm on 16 August.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+period: 23 June to 20 September
+days with data: 90 of 90
+lowest, 4 July: 45.5 bpm
+first quartile: 48.2 bpm
+median: 49.4 bpm
+third quartile: 50.0 bpm
+highest, 16 August: 52.2 bpm
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "period": "23 June to 20 September", "days with data": "90 of 90", "lowest, 4 July": "45.5 bpm", "first quartile": "48.2 bpm", "median": "49.4 bpm", "third quartile": "50.0 bpm", "highest, 16 August": "52.2 bpm"}}

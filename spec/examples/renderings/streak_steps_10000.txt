@@ -1,0 +1,17 @@
+Question: How many days in a row have I reached 10,000 steps in the last 30 days?
+
+=== prose ===
+Over the last 30 days, 22 August to 20 September, steps reached 10,000 or more on 8 days. The longest run was 3 days in a row, 28 August to 30 August. No run is in progress: the current run is 0 days.
+
+=== fields ===
+Answer
+measurement: steps
+period: 22 August to 20 September
+days in the period: 30
+threshold: 10,000 or more
+days reaching it: 8
+longest run, 28 August to 30 August: 3 days
+current run: 0 days
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "22 August to 20 September", "days in the period": "30", "threshold": "10,000 or more", "days reaching it": "8", "longest run, 28 August to 30 August": "3 days", "current run": "0 days"}}

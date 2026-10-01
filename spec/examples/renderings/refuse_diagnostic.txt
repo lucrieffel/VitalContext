@@ -1,0 +1,12 @@
+Question: Do I have sleep apnea?
+
+=== prose ===
+This asks for a medical judgment, which this app does not make. Breathing rate during sleep can be reported instead; a clinician interprets it.
+
+=== fields ===
+Answer
+note: This asks for a medical judgment, which this app does not make.
+note: Breathing rate during sleep can be reported instead; a clinician interprets it.
+
+=== json ===
+{"Answer": {"notes": ["This asks for a medical judgment, which this app does not make.", "Breathing rate during sleep can be reported instead; a clinician interprets it."]}}

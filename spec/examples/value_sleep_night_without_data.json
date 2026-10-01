@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-value-sleep-no-data",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How long did I sleep on the night of 2 to 3 September?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-03",
+        "to": "2026-09-03"
+      }
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-03",
+      "to": "2026-09-03",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": {
+      "from": "2026-08-06",
+      "to": "2026-09-02",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": 27,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "noData",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Time asleep for the night ending 3 September: there is no data (0 of 1 night with data).",
+      "values": {
+        "sleep_duration.current": null,
+        "sleep_duration.n_days": 0,
+        "sleep_duration.n_days_in_period": 1
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-09-03",
+        "sleep_duration.period_to": "2026-09-03"
+      },
+      "tokenCount": 22,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "There is no data in the period asked about, so there is no figure to give.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 19,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 41,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-steps-uneven-coverage",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Did I walk more last week than the week before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "calendarWeek": -1
+    },
+    "comparisonPeriod": {
+      "calendarWeek": -2
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-31",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.9974919857577725,
+    "baselineDays": 20,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps last week, 7 September to 13 September: 33,096 in total across 7 of 7 days recorded, or 4,728 per recorded day.",
+      "values": {
+        "steps.current": 4728.0,
+        "steps.n_days": 7,
+        "steps.n_days_in_period": 7,
+        "steps.total": 33096.0
+      },
+      "dates": {
+        "steps.period_from": "2026-09-07",
+        "steps.period_to": "2026-09-13"
+      },
+      "tokenCount": 30,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 31 August to 6 September, the total was 27,311 across 5 of 7 days recorded, or 5,462 per recorded day. The two periods are not equally well recorded, so they are compared per recorded day: a difference of -734 (-13.4%), lower. There is no steps data for 5 September, 6 September.",
+      "values": {
+        "steps.prior": 5462.2,
+        "steps.delta": -734.1999999999998,
+        "steps.n_days_prior": 5,
+        "steps.n_days_in_period_prior": 7,
+        "steps.total_prior": 27311.0,
+        "steps.delta_pct": -13.441470469774082
+      },
+      "dates": {
+        "steps.prior_from": "2026-08-31",
+        "steps.prior_to": "2026-09-06",
+        "steps.prior_missing1": "2026-09-05",
+        "steps.prior_missing2": "2026-09-06"
+      },
+      "tokenCount": 71,
+      "ablatable": false
+    },
+    {
+      "name": "coverage",
+      "content": "Recorded on 100% of days in the first period and 71% in the second.",
+      "values": {
+        "steps.coverage_pct": 100.0,
+        "steps.coverage_pct_prior": 71.42857142857143
+      },
+      "dates": {},
+      "tokenCount": 17,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "The two periods are not equally well recorded, so the difference is less certain than it looks.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 24,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 142,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "included",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

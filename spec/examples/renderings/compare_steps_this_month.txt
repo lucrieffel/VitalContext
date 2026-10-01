@@ -1,0 +1,30 @@
+Question: How are my steps this month compared with last month?
+
+=== prose ===
+Steps this month, 1 September to 20 September: 168,987 in total across 20 of 20 days recorded, or 8,449 per recorded day.
+From 1 August to 31 August, the total was 300,860 across 31 of 31 days recorded, or 9,705 per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -1,256 (-12.9%), lower.
+This month is still in progress, so its figures cover only the days so far.
+
+=== fields ===
+Answer
+measurement: steps
+period: 1 September to 20 September
+total: 168,987
+per recorded day: 8,449
+days with data: 20 of 20
+
+Comparison
+period: 1 August to 31 August
+total: 300,860
+per recorded day: 9,705
+days with data: 31 of 31
+compared: per recorded day, because the periods differ in length
+difference: -1,256
+difference in percent: -12.9%
+direction: lower
+
+Limitations
+note: This month is still in progress, so its figures cover only the days so far.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "1 September to 20 September", "total": "168,987", "per recorded day": "8,449", "days with data": "20 of 20"}, "Comparison": {"period": "1 August to 31 August", "total": "300,860", "per recorded day": "9,705", "days with data": "31 of 31", "compared": "per recorded day, because the periods differ in length", "difference": "-1,256", "difference in percent": "-12.9%", "direction": "lower"}, "Limitations": {"notes": ["This month is still in progress, so its figures cover only the days so far."]}}

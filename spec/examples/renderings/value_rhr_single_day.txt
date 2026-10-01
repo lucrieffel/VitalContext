@@ -1,0 +1,14 @@
+Question: What was my resting heart rate on 10 September?
+
+=== prose ===
+Resting heart rate on 10 September was 55.3 bpm (1 of 1 day with data).
+
+=== fields ===
+Answer
+measurement: resting heart rate
+day: 10 September
+value: 55.3 bpm
+day with data: 1 of 1
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "day": "10 September", "value": "55.3 bpm", "day with data": "1 of 1"}}

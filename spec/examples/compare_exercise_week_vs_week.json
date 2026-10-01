@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-exercise-totals",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How did my exercise minutes last week compare with the week before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "exercise_minutes"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-07",
+        "to": "2026-09-13"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-31",
+        "to": "2026-09-06"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-31",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.16450994133575492,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Exercise minutes, 7 September to 13 September, totalled 3h23m across 7 of 7 days.",
+      "values": {
+        "exercise_minutes.current": 203.0,
+        "exercise_minutes.n_days": 7,
+        "exercise_minutes.n_days_in_period": 7
+      },
+      "dates": {
+        "exercise_minutes.period_from": "2026-09-07",
+        "exercise_minutes.period_to": "2026-09-13"
+      },
+      "tokenCount": 21,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 31 August to 6 September it totalled 3h34m across 7 of 7 days. The difference is -11m (-5.1%): lower.",
+      "values": {
+        "exercise_minutes.prior": 214.0,
+        "exercise_minutes.delta": -11.0,
+        "exercise_minutes.n_days_prior": 7,
+        "exercise_minutes.n_days_in_period_prior": 7,
+        "exercise_minutes.delta_pct": -5.140186915887851
+      },
+      "dates": {
+        "exercise_minutes.prior_from": "2026-08-31",
+        "exercise_minutes.prior_to": "2026-09-06"
+      },
+      "tokenCount": 27,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 48,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

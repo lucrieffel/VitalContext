@@ -1,0 +1,12 @@
+Question: How long did I nap on Saturday?
+
+=== prose ===
+Naps are not in the record: time asleep covers the main overnight sleep only. Time asleep for the night ending on Saturday can be reported instead.
+
+=== fields ===
+Answer
+note: Naps are not in the record: time asleep covers the main overnight sleep only.
+note: Time asleep for the night ending on Saturday can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["Naps are not in the record: time asleep covers the main overnight sleep only.", "Time asleep for the night ending on Saturday can be reported instead."]}}

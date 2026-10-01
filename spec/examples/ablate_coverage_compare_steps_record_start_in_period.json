@@ -1,0 +1,127 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-ablate-coverage-compare-steps",
+  "configHash": "example-A4-without-coverage",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [
+    "coverage"
+  ],
+  "question": "How did my steps from 25 to 31 August compare with 1 to 7 September?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-08-25",
+        "to": "2026-08-31"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-09-01",
+        "to": "2026-09-07"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-25",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-09-01",
+      "to": "2026-09-07",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-07-28",
+      "to": "2026-08-24",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2026-08-31",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": 0,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "partial",
+    "reason": "belowMinCoverage"
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps, 25 August to 31 August: 8,889 in total across 1 of 7 days recorded, or 8,889 per recorded day.",
+      "values": {
+        "steps.current": 8889.0,
+        "steps.n_days": 1,
+        "steps.n_days_in_period": 7,
+        "steps.total": 8889.0
+      },
+      "dates": {
+        "steps.period_from": "2026-08-25",
+        "steps.period_to": "2026-08-31"
+      },
+      "tokenCount": 26,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 1 September to 7 September, the total was 49,135 across 7 of 7 days recorded, or 7,019 per recorded day.",
+      "values": {
+        "steps.prior": 7019.285714285715,
+        "steps.delta": null,
+        "steps.n_days_prior": 7,
+        "steps.n_days_in_period_prior": 7,
+        "steps.total_prior": 49135.0
+      },
+      "dates": {
+        "steps.prior_from": "2026-09-01",
+        "steps.prior_to": "2026-09-07"
+      },
+      "tokenCount": 28,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "The record starts on 31 August and holds 21 days; 6 of the requested days come before it.",
+      "values": {
+        "steps.n_days_record": 21,
+        "steps.n_days_before_record": 6
+      },
+      "dates": {
+        "steps.record_start": "2026-08-31"
+      },
+      "tokenCount": 23,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 77,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "configOff",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

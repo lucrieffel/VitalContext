@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-heart-rate-sleep",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Is my heart rate higher or lower if I sleep more or less?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "heart_rate"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "week",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "sleep_duration",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "week",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 25 of the 26 weeks have both heart rate and time asleep.",
+      "values": {
+        "heart_rate.n_periods": 25,
+        "heart_rate.n_periods_in_range": 26
+      },
+      "dates": {
+        "heart_rate.period_from": "2026-03-23",
+        "heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 27,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Weeks were split into thirds by time asleep. Lowest third, 7h09m to 7h32m a night, 9 weeks: heart rate averaged 70.9 bpm. Middle third, 7h33m to 7h46m a night, 8 weeks: heart rate averaged 73.0 bpm. Highest third, 7h49m to 8h01m a night, 8 weeks: heart rate averaged 73.2 bpm. Highest minus lowest: +2.4 bpm, higher in the highest group. Heart rate goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "heart_rate.bucket1": 70.85730158730159,
+        "heart_rate.bucket1.n": 9,
+        "sleep_duration.bucket1.min": 428.85714285714283,
+        "sleep_duration.bucket1.max": 452.3285714285715,
+        "heart_rate.bucket2": 72.98267857142858,
+        "heart_rate.bucket2.n": 8,
+        "sleep_duration.bucket2.min": 452.95714285714286,
+        "sleep_duration.bucket2.max": 465.88571428571424,
+        "heart_rate.bucket3": 73.24625,
+        "heart_rate.bucket3.n": 8,
+        "sleep_duration.bucket3.min": 468.74285714285713,
+        "sleep_duration.bucket3.max": 481.12857142857143,
+        "heart_rate.delta": 2.3889484126984115
+      },
+      "dates": {},
+      "tokenCount": 119,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded. Heart rate was recorded for only part of the day on 3 of the days shown, so their figures rest on those hours alone.",
+      "values": {
+        "heart_rate.n_periods_excluded": 1,
+        "heart_rate.n_periods_thin": 1,
+        "heart_rate.n_days_partial": 3
+      },
+      "dates": {
+        "heart_rate.excluded1_from": "2026-06-15",
+        "heart_rate.excluded1_to": "2026-06-21"
+      },
+      "tokenCount": 58,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 204,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}
