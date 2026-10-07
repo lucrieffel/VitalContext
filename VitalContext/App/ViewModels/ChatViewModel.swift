@@ -49,6 +49,8 @@ final class ChatViewModel: ObservableObject {
         let turnIndex = session.turns.count
         // The synthetic (Supabase) source needs injecting because it requires the authenticated
         // client; HealthKit is built by the provider inside the runner.
+        // Only meaningful for the synthetic dataset; HealthKit runs log a nil person.
+        let personID = UserData.shared.dataSource == .synthetic ? UserData.shared.personID : nil
         let datasetSource = UserData.shared.dataSource == .synthetic
             ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
             : nil
@@ -61,6 +63,7 @@ final class ChatViewModel: ObservableObject {
             userID: userID,
             sessionID: session.id,
             turnIndex: turnIndex,
+            personID: personID,
             priorContext: conversationAnchor,
             datasetSource: datasetSource
         )
@@ -82,6 +85,7 @@ final class ChatViewModel: ObservableObject {
                 condition: UserData.shared.condition.rawValue,
                 contextStrategy: UserData.shared.contextStrategy.toContextStrategy().rawValue,
                 shared: session.shared,
+                personID: personID,
                 message: resolverError.errorDescription ?? "I couldn't identify a health metric in that question."
             )
         } catch {
@@ -96,6 +100,7 @@ final class ChatViewModel: ObservableObject {
                 condition: UserData.shared.condition.rawValue,
                 contextStrategy: UserData.shared.contextStrategy.toContextStrategy().rawValue,
                 shared: session.shared,
+                personID: personID,
                 error: error
             )
         }
@@ -140,6 +145,7 @@ final class ChatViewModel: ObservableObject {
             userId: userID,
             title: session.displayTitle,
             dataSource: UserData.shared.dataSource.rawValue,
+            personID: UserData.shared.dataSource == .synthetic ? UserData.shared.personID : nil,
             condition: UserData.shared.condition.rawValue,
             semanticLayerVersion: session.turns.last?.semanticLayerVersion,
             querySchemaVersion: QuerySchema.version,
