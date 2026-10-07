@@ -36,7 +36,7 @@ final class ExperimentLogger {
     }
 
     // A pipeline failure still produces a logged, non-crashing row. (brief section 7)
-    func logFailure(question: String, error: Error, sessionID: UUID? = nil, turnIndex: Int? = nil) async {
+    func logFailure(question: String, error: Error, sessionID: UUID? = nil, turnIndex: Int? = nil, personID: String? = nil) async {
         let record = QueryRunRecord.failure(
             question: question,
             userID: AppEnvironment.shared.authViewModel.session?.userID ?? "unknown",
@@ -47,6 +47,7 @@ final class ExperimentLogger {
             condition: UserData.shared.condition.rawValue,
             contextStrategy: UserData.shared.contextStrategy.toContextStrategy().rawValue,
             shared: UserData.shared.shareWithTeam,
+            personID: personID,
             error: error
         )
         await log(record)
