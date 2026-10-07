@@ -57,6 +57,49 @@ final class AppEnvironment: ObservableObject {
         return nil
         #endif
     }
+
+    // The reference instant a run's relative windows resolve against. HealthKit always uses the
+    // wall clock (returns nil, so the runner falls back to Date()); the synthetic source either
+    // uses the wall clock or anchors on the dataset's most recent local_date per the Setup mode.
+    func resolveReferenceDate(dataSource: DataSourceOption, mode: ReferenceDateMode, personID: String) async -> Date? {
+        guard dataSource == .synthetic else { return nil }
+        switch mode {
+        case .currentDate:
+            return Date()
+        case .syntheticDatasetLatest:
+            #if canImport(Supabase)
+            return await datasetLatestDate(personID: personID) ?? DatasetReference.today
+            #else
+            return Date()
+            #endif
+        }
+    }
+
+    #if canImport(Supabase)
+    // The most recent local_date in the dataset for this person, as a noon-LA instant. nil if the
+    // client is unconfigured or the query fails, so the caller falls back to DatasetReference.today.
+    private func datasetLatestDate(personID: String) async -> Date? {
+        guard let datasetClient else { return nil }
+        struct LatestDateRow: Decodable {
+            let localDate: String
+            enum CodingKeys: String, CodingKey { case localDate = "local_date" }
+        }
+        do {
+            let rows: [LatestDateRow] = try await datasetClient
+                .from("dataset_metric_day")
+                .select("local_date")
+                .eq("person_id", value: personID)
+                .order("local_date", ascending: false)
+                .limit(1)
+                .execute()
+                .value
+            guard let latest = rows.first?.localDate else { return nil }
+            return DatasetReference.date(fromLocalDate: latest)
+        } catch {
+            return nil
+        }
+    }
+    #endif
     #endif
 
     // Called from AuthViewModel.signOut(). Every ViewModel resets so no health data or

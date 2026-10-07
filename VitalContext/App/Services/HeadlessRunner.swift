@@ -21,6 +21,11 @@ struct HeadlessRunner {
         let datasetSource = UserData.shared.dataSource == .synthetic
             ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
             : nil
+        let referenceDate = await AppEnvironment.shared.resolveReferenceDate(
+            dataSource: UserData.shared.dataSource,
+            mode: UserData.shared.referenceDateMode,
+            personID: UserData.shared.personID
+        )
 
         for question in questions {
             for strategy in strategies {
@@ -32,7 +37,8 @@ struct HeadlessRunner {
                     shared: UserData.shared.shareWithTeam,
                     userID: userID,
                     sessionID: nil,
-                    datasetSource: datasetSource
+                    datasetSource: datasetSource,
+                    referenceDate: referenceDate
                 )
                 do {
                     let artifacts = try await runner.run(question: question)

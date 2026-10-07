@@ -37,10 +37,15 @@ struct PipelineRunner: Sendable {
     // the app's authenticated client). nil otherwise; the provider then supplies the offline
     // fallback for that option.
     var datasetSource: (any HealthDataSource)? = nil
+    // The reference instant for relative windows, computed by the caller from the Setup mode
+    // (wall clock, or the dataset's most recent local_date). nil falls back to the behavior
+    // below, keeping headless runs and tests correct without threading the mode through.
+    var referenceDate: Date? = nil
 
     // The synthetic dataset lives in a fixed past window ending 2026-09-20, so relative windows
     // must resolve against that date, not the wall clock. HealthKit uses the real clock.
     private var resolveNow: Date {
+        if let referenceDate { return referenceDate }
         #if canImport(Supabase)
         return dataSource == .synthetic ? DatasetReference.today : Date()
         #else

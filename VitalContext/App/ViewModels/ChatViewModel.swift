@@ -52,6 +52,11 @@ final class ChatViewModel: ObservableObject {
         let datasetSource = UserData.shared.dataSource == .synthetic
             ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
             : nil
+        let referenceDate = await AppEnvironment.shared.resolveReferenceDate(
+            dataSource: UserData.shared.dataSource,
+            mode: UserData.shared.referenceDateMode,
+            personID: UserData.shared.personID
+        )
         let runner = PipelineRunner(
             dataSource: UserData.shared.dataSource,
             contextStrategy: UserData.shared.contextStrategy,
@@ -62,7 +67,8 @@ final class ChatViewModel: ObservableObject {
             sessionID: session.id,
             turnIndex: turnIndex,
             priorContext: conversationAnchor,
-            datasetSource: datasetSource
+            datasetSource: datasetSource,
+            referenceDate: referenceDate
         )
 
         let record: QueryRunRecord
