@@ -34,6 +34,24 @@ enum ContextStrategyOption: String, CaseIterable, Codable, Sendable {
     case factPack
 }
 
+// The reference instant relative windows ("last 7 days") resolve against for the synthetic
+// source. The dataset ends ~2026-09-20, so resolving against the wall clock pushes every window
+// past the data. syntheticDatasetLatest anchors on the dataset's most recent local_date (the
+// default, so the app stays functional); currentDate uses the wall clock. Ignored for HealthKit,
+// which always uses the wall clock.
+enum ReferenceDateMode: String, CaseIterable, Codable, Sendable {
+    case syntheticDatasetLatest
+    case currentDate
+
+    // Human-readable label for the Setup picker.
+    var displayName: String {
+        switch self {
+        case .syntheticDatasetLatest: return "Synthetic dataset latest"
+        case .currentDate: return "Current date (default)"
+        }
+    }
+}
+
 // Only the two rules that change the computed number are experimental knobs. The five
 // data-hygiene rules (unit canonicalization, source dedup, sleep interval merge, time-zone
 // attribution, gap detection) are always on, not shown, and not logged — they are fixed
@@ -56,6 +74,7 @@ final class UserData: ObservableObject {
         static let personID = "runConfig.personID"
         static let condition = "runConfig.condition"
         static let contextStrategy = "runConfig.contextStrategy"
+        static let referenceDateMode = "runConfig.referenceDateMode"
         static let normalization = "runConfig.normalization"
         static let shareWithTeam = "runConfig.shareWithTeam"
     }
@@ -82,6 +101,11 @@ final class UserData: ObservableObject {
         didSet { defaults.set(contextStrategy.rawValue, forKey: Keys.contextStrategy) }
     }
 
+    // Only meaningful when dataSource == .synthetic. Persisted so a sweep survives a relaunch.
+    @Published var referenceDateMode: ReferenceDateMode {
+        didSet { defaults.set(referenceDateMode.rawValue, forKey: Keys.referenceDateMode) }
+    }
+
     @Published var normalization: NormalizationConfig {
         didSet {
             if let data = try? JSONEncoder().encode(normalization) {
@@ -100,6 +124,7 @@ final class UserData: ObservableObject {
         personID = defaults.string(forKey: Keys.personID) ?? "VC-001"
         condition = RunCondition(rawValue: defaults.string(forKey: Keys.condition) ?? "") ?? .baseline
         contextStrategy = ContextStrategyOption(rawValue: defaults.string(forKey: Keys.contextStrategy) ?? "") ?? .factPack
+        referenceDateMode = ReferenceDateMode(rawValue: defaults.string(forKey: Keys.referenceDateMode) ?? "") ?? .syntheticDatasetLatest
         if let data = defaults.data(forKey: Keys.normalization),
            let decoded = try? JSONDecoder().decode(NormalizationConfig.self, from: data) {
             normalization = decoded
