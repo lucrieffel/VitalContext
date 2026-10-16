@@ -53,12 +53,21 @@ final class SetupViewModel: ObservableObject {
         #endif
     }
 
-    func startSession() {
+    // Starts an experiment session and writes its row to Supabase, so every question asked until
+    // the session ends is logged under one session_id. (start-session gate)
+    func startSession() async {
         sessionActive = true
+        #if canImport(HealthDataKit)
+        await AppEnvironment.shared.chatViewModel.beginSession(label: sessionLabel)
+        #endif
     }
 
-    func endSession() {
+    func endSession() async {
         sessionActive = false
+        #if canImport(HealthDataKit)
+        await AppEnvironment.shared.chatViewModel.endSession()
+        #endif
+        sessionLabel = ""
     }
 
     func reset() {

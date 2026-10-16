@@ -23,7 +23,12 @@ final class ExperimentLogger {
     }
 
     func log(_ record: QueryRunRecord) async {
-        guard let data = try? Self.encoder.encode(record.truncatingContext()) else { return }
+        // HealthKit runs are redacted to experiment variables only; real user data never leaves
+        // the device. The synthetic (dataset) source is public, so it logs in full.
+        let safe = record.dataSource == DataSourceOption.healthKit.rawValue
+            ? record.redactedForHealthKit()
+            : record
+        guard let data = try? Self.encoder.encode(safe.truncatingContext()) else { return }
         if let upserter {
             do {
                 try await upserter.upsert(table: Self.table, id: record.id, json: data)

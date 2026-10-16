@@ -67,10 +67,10 @@ struct SetupView: View {
 
             Section("Session") {
                 if viewModel.sessionActive {
-                    Button("End session") { viewModel.endSession() }
+                    Button("End session") { Task { await viewModel.endSession() } }
                 } else {
                     TextField("Session label", text: $viewModel.sessionLabel)
-                    Button("Start session") { viewModel.startSession() }
+                    Button("Start session") { Task { await viewModel.startSession() } }
                 }
             }
 
