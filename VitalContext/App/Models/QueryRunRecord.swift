@@ -291,6 +291,34 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
         return found
     }
 
+    // Real HealthKit runs must never ship the user's conversation or health values to Supabase.
+    // This strips every PII-bearing field — the question/answer text, the rendered context, the
+    // health artifacts, and the flattened result/source scalars — while keeping the experiment
+    // variables, timings, coverage counts, and fired rules that the benchmark needs. Applied in
+    // ExperimentLogger before any row whose data_source is HealthKit is written.
+    func redactedForHealthKit() -> QueryRunRecord {
+        var copy = self
+        copy.question = "[redacted]"
+        copy.answerText = ""
+        copy.structuredAnswer = StructuredAnswer(
+            value: nil,
+            unit: nil,
+            direction: .notApplicable,
+            insufficientData: structuredAnswer.insufficientData
+        )
+        copy.queryPlan = nil
+        copy.healthResult = nil
+        copy.comparisonResult = nil
+        copy.contextRendering = ""
+        copy.resultSummary = nil
+        copy.resultUnit = nil
+        copy.sourceNames = nil
+        copy.comparisonSummary = nil
+        copy.answerValue = nil
+        copy.answerDirection = nil
+        return copy
+    }
+
     // The context rendering is the only column that grows fast and the free tier gives
     // 500 MB, so it is truncated before insert. (brief section 10)
     func truncatingContext(maxChars: Int = 8_000) -> QueryRunRecord {
