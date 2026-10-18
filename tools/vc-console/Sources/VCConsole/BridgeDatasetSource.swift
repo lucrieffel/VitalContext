@@ -43,8 +43,8 @@ struct BridgeDatasetSource: HealthDataSource {
 
     private var calendar: Calendar { ReferenceClock.calendar }
 
-    /// The seven measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
-    /// The other nine dataset measures have no enum case yet. Mirrors the app's map exactly.
+    /// The measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
+    /// The remaining dataset measures have no enum case yet. Mirrors the app's map exactly.
     static func variableID(for metric: HealthMetric) -> String? {
         switch metric {
         case .stepCount: return "steps"
@@ -54,6 +54,9 @@ struct BridgeDatasetSource: HealthDataSource {
         case .restingHeartRate: return "resting_heart_rate"
         case .heartRateVariabilitySDNN: return "hrv_sdnn"
         case .sleepDuration: return "sleep_duration"
+        case .respiratoryRate: return "respiratory_rate"
+        case .sleepOnsetTime: return "sleep_onset_time"
+        case .sleepEfficiency: return "sleep_efficiency"
         }
     }
 

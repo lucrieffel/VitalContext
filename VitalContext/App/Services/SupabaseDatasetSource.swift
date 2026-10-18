@@ -98,8 +98,8 @@ struct SupabaseDatasetSource: HealthDataSource {
         self.personID = personID
     }
 
-    // The seven measures that map to a HealthMetric case (variable.swift_health_metric). The
-    // other nine dataset measures have no enum case yet and are not served this pass.
+    // The measures that map to a HealthMetric case (variable.swift_health_metric). The remaining
+    // dataset measures have no enum case yet and are not served this pass.
     static func variableID(for metric: HealthMetric) -> String? {
         switch metric {
         case .stepCount: return "steps"
@@ -109,6 +109,9 @@ struct SupabaseDatasetSource: HealthDataSource {
         case .restingHeartRate: return "resting_heart_rate"
         case .heartRateVariabilitySDNN: return "hrv_sdnn"
         case .sleepDuration: return "sleep_duration"
+        case .respiratoryRate: return "respiratory_rate"
+        case .sleepOnsetTime: return "sleep_onset_time"
+        case .sleepEfficiency: return "sleep_efficiency"
         }
     }
 

@@ -237,7 +237,11 @@ final class HealthKitService: HealthDataSource {
         case .heartRateVariabilitySDNN:
             // HRV SDNN is a discrete quantity measured in milliseconds. (HKQuantityTypeIdentifier.heartRateVariabilitySDNN)
             return QuantityMapping(type: HKQuantityType(.heartRateVariabilitySDNN), unit: .secondUnit(with: .milli), isCumulative: false)
-        case .sleepDuration:
+        case .respiratoryRate:
+            return QuantityMapping(type: HKQuantityType(.respiratoryRate), unit: .count().unitDivided(by: .minute()), isCumulative: false)
+        case .sleepDuration, .sleepOnsetTime, .sleepEfficiency:
+            // Sleep-derived: assembled from category samples (or unavailable on device),
+            // not read as a simple quantity. Served from the dataset, not live HealthKit.
             return nil
         }
     }

@@ -76,6 +76,13 @@ public enum ValueFormatter {
             return "\(decimal(value, places: 1)) bpm"
         case .heartRateVariabilitySDNN:
             return "\(whole(value)) ms"
+        case .respiratoryRate:
+            return "\(decimal(value, places: 1)) breaths/min"
+        case .sleepOnsetTime:
+            return clockFromMidnight(value)
+        case .sleepEfficiency:
+            // Whole percent at or above 10, one decimal below. (display_conventions §4)
+            return abs(value) >= 10 ? "\(whole(value))%" : "\(decimal(value, places: 1))%"
         }
     }
 
@@ -88,6 +95,19 @@ public enum ValueFormatter {
         let magnitude = abs(total)
         if magnitude < 60 { return "\(sign)\(magnitude)m" }
         return String(format: "%@%dh%02dm", sign, magnitude / 60, magnitude % 60)
+    }
+
+    /// `min_from_midnight` convention: round to the whole minute, wrap into a single day, and
+    /// render a 12-hour clock with a lower-case meridiem. -90 -> 10:30pm, 465 -> 7:45am,
+    /// 0 -> 12:00am. (display_conventions §4)
+    public static func clockFromMidnight(_ minutes: Double) -> String {
+        let m = ((whole(minutes) % 1440) + 1440) % 1440
+        let hour24 = m / 60
+        let minute = m % 60
+        let meridiem = hour24 < 12 ? "am" : "pm"
+        var hour12 = hour24 % 12
+        if hour12 == 0 { hour12 = 12 }
+        return String(format: "%d:%02d%@", hour12, minute, meridiem)
     }
 
     // MARK: - Derived quantities (§5)
@@ -108,9 +128,10 @@ public enum ValueFormatter {
     /// True when the magnitude rounds away at the metric's rendering precision.
     static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
         switch metric {
-        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN:
+        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN,
+             .sleepOnsetTime:
             return whole(abs(value)) == 0
-        case .restingHeartRate, .heartRate:
+        case .restingHeartRate, .heartRate, .respiratoryRate, .sleepEfficiency:
             return round(abs(value), places: 1) == Decimal(0)
         }
     }
@@ -122,6 +143,9 @@ public enum ValueFormatter {
         case .activeEnergy: return "one kilocalorie"
         case .restingHeartRate, .heartRate: return "a tenth of a beat per minute"
         case .heartRateVariabilitySDNN: return "one millisecond"
+        case .respiratoryRate: return "a tenth of a breath per minute"
+        case .sleepOnsetTime: return "a minute"
+        case .sleepEfficiency: return "a tenth of a percentage point"
         }
     }
 
