@@ -18,7 +18,10 @@ public struct NormalizationFlags: Codable, Sendable, Equatable {
         timeZoneAttribution: Bool = true,
         gapDetection: Bool = true,
         outlierFlagging: Bool = false,
-        dailyWeightedMean: Bool = false
+        // Equal-weight (one value per day) is the default: "average daily X" means the mean of
+        // the daily values, not a mean weighted by how many samples each day happened to carry.
+        // Turning this off reverts to the sample-weighted mean over the whole interval.
+        dailyWeightedMean: Bool = true
     ) {
         self.unitCanonicalization = unitCanonicalization
         self.sourceDeduplication = sourceDeduplication

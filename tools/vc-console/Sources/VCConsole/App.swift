@@ -552,7 +552,8 @@ struct Settings {
     var useEcho = false
     var inspect = true
     var outlierFlagging = false
-    var dailyWeightedMean = false
+    // On by default: the plain mean of the daily values, matching NormalizationFlags and the app.
+    var dailyWeightedMean = true
     var model = "claude-haiku-4-5-20251001"
     var bridgeURL = URL(string: "http://host.docker.internal:8765")!
 

@@ -58,7 +58,9 @@ enum ReferenceDateMode: String, CaseIterable, Codable, Sendable {
 // plumbing, not variables.
 struct NormalizationConfig: Codable, Sendable, Equatable {
     var outlierFlagging = false
-    var dailyWeightedMean = false
+    // On by default: "average daily X" is the mean of the daily values, not a sample-weighted
+    // mean that lets fully-worn days outvote partly-worn ones. (matches NormalizationFlags)
+    var dailyWeightedMean = true
 }
 
 // Persisted so a sweep survives a relaunch. (brief section 4)
