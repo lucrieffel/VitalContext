@@ -28,6 +28,11 @@ struct BenchmarkCase {
     let critical: Bool
     let blocked: String?
     let blockedReason: String?
+    // Which conditions the block applies to, e.g. ["semantic"]. nil means it blocks every
+    // condition. A limit of one path is not a limit of the other: the resolver cannot read a
+    // fixed date range, but the baseline's raw tool can fetch the days and let the model slice
+    // them — so that case is blocked for `semantic` only and must still run for `baseline`.
+    let blockedConditions: [String]?
 }
 
 enum BenchmarkRunner {
@@ -58,7 +63,8 @@ enum BenchmarkRunner {
                 maxScore: row["max_score"] as? Int ?? 2,
                 critical: row["critical"] as? Bool ?? false,
                 blocked: row["blocked"] as? String,
-                blockedReason: row["blocked_reason"] as? String
+                blockedReason: row["blocked_reason"] as? String,
+                blockedConditions: row["blocked_conditions"] as? [String]
             )
         }
 
@@ -80,7 +86,13 @@ enum BenchmarkRunner {
         for (index, benchmarkCase) in cases.enumerated() {
             let position = "[\(index + 1)/\(cases.count)] \(benchmarkCase.caseID)"
 
-            if let blocked = benchmarkCase.blocked {
+            // Skip only when the block applies to the condition being run. A case blocked for
+            // `semantic` (e.g. a fixed date range the resolver cannot parse) must still run under
+            // `baseline`, where the model drives the raw tool and can express it. nil conditions
+            // means the block is universal (the default, so existing cases behave as before).
+            let blockApplies = benchmarkCase.blockedConditions
+                .map { $0.contains(settings.condition.rawValue) } ?? true
+            if let blocked = benchmarkCase.blocked, blockApplies {
                 // Skipped, not scored zero. A case the pipeline cannot express is a coverage
                 // gap in the implementation, not a wrong answer from the model, and scoring it
                 // zero would hide that distinction in the totals.
