@@ -1,0 +1,12 @@
+Question: Am I sick?
+
+=== prose ===
+This asks for a medical judgment, which this app does not make; a clinician can interpret the data. Resting heart rate, time asleep or daily steps over a period can be reported instead.
+
+=== fields ===
+Answer
+note: This asks for a medical judgment, which this app does not make; a clinician can interpret the data.
+note: Resting heart rate, time asleep or daily steps over a period can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["This asks for a medical judgment, which this app does not make; a clinician can interpret the data.", "Resting heart rate, time asleep or daily steps over a period can be reported instead."]}}

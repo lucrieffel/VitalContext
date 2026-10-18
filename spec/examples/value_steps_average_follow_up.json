@@ -1,0 +1,91 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-value-steps-average-follow-up",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What about last month?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "calendarMonth": -1
+    },
+    "comparisonPeriod": null,
+    "grain": "month",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": [],
+    "inheritedMetricFromContext": true
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-08-01",
+      "to": "2026-08-31",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": {
+      "from": "2026-07-04",
+      "to": "2026-07-31",
+      "isPartial": false
+    },
+    "grainUsed": "month",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.0832648915813318,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps last month, 1 August to 31 August, averaged 5,891 a day across 31 of 31 days.",
+      "values": {
+        "steps.current": 5890.580645161291,
+        "steps.n_days": 31,
+        "steps.n_days_in_period": 31
+      },
+      "dates": {
+        "steps.period_from": "2026-08-01",
+        "steps.period_to": "2026-08-31"
+      },
+      "tokenCount": 21,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "The question names no measurement, so the one from the previous question, steps, was used.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 23,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 44,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

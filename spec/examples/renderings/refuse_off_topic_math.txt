@@ -1,0 +1,12 @@
+Question: Can you solve 3x + 7 = 22?
+
+=== prose ===
+This app answers questions about your own health data only, so it does not answer this. It can answer questions such as how much you slept last week or how your steps changed this month.
+
+=== fields ===
+Answer
+note: This app answers questions about your own health data only, so it does not answer this.
+note: It can answer questions such as how much you slept last week or how your steps changed this month.
+
+=== json ===
+{"Answer": {"notes": ["This app answers questions about your own health data only, so it does not answer this.", "It can answer questions such as how much you slept last week or how your steps changed this month."]}}

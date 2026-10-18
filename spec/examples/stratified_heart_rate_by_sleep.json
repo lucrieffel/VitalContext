@@ -86,11 +86,11 @@
     },
     {
       "name": "limitations",
-      "content": "1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded. Heart rate was recorded for only part of the day on 3 of the days shown, so their figures rest on those hours alone.",
+      "content": "1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded. Heart rate was recorded for only part of the day on 2 of the days shown, so their figures rest on those hours alone.",
       "values": {
         "heart_rate.n_periods_excluded": 1,
         "heart_rate.n_periods_thin": 1,
-        "heart_rate.n_days_partial": 3
+        "heart_rate.n_days_partial": 2
       },
       "dates": {
         "heart_rate.excluded1_from": "2026-06-15",

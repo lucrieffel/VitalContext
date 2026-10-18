@@ -1,0 +1,36 @@
+Question: Is my resting heart rate lower on days I exercise more?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 170 of the 182 days have both resting heart rate and exercise minutes.
+Days were split into thirds by exercise minutes. Lowest third, 0m to 17m, 57 days: resting heart rate averaged 62.9 bpm. Middle third, 17m to 38m, 57 days: resting heart rate averaged 63.1 bpm. Highest third, 38m to 1h41m, 56 days: resting heart rate averaged 61.8 bpm. Highest minus lowest: -1.1 bpm, lower in the highest group. Resting heart rate does not go up or down steadily across the groups: it is highest in the middle group. This shows an association only. It does not show that one measurement caused the other.
+12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September).
+
+=== fields ===
+Answer
+measurement: resting heart rate
+grouped by: exercise minutes
+period: 23 March to 20 September
+days with both measures: 170 of 182
+
+Groups
+lowest third, exercise minutes: 0m to 17m
+lowest third, days: 57
+lowest third, resting heart rate: 62.9 bpm
+middle third, exercise minutes: 17m to 38m
+middle third, days: 57
+middle third, resting heart rate: 63.1 bpm
+highest third, exercise minutes: 38m to 1h41m
+highest third, days: 56
+highest third, resting heart rate: 61.8 bpm
+highest minus lowest: -1.1 bpm
+direction: lower in the highest group
+note: Days were split into thirds by exercise minutes.
+note: Resting heart rate does not go up or down steadily across the groups: it is highest in the middle group.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September).
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "grouped by": "exercise minutes", "period": "23 March to 20 September", "days with both measures": "170 of 182"}, "Groups": {"lowest third, exercise minutes": "0m to 17m", "lowest third, days": "57", "lowest third, resting heart rate": "62.9 bpm", "middle third, exercise minutes": "17m to 38m", "middle third, days": "57", "middle third, resting heart rate": "63.1 bpm", "highest third, exercise minutes": "38m to 1h41m", "highest third, days": "56", "highest third, resting heart rate": "61.8 bpm", "highest minus lowest": "-1.1 bpm", "direction": "lower in the highest group", "notes": ["Days were split into thirds by exercise minutes.", "Resting heart rate does not go up or down steadily across the groups: it is highest in the middle group.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September)."]}}

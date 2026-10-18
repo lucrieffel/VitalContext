@@ -1,0 +1,37 @@
+Question: Is my heart rate better on days I exercise more?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 170 of the 182 days have both heart rate and exercise minutes.
+Days were split into thirds by exercise minutes. Lowest third, 0m to 17m, 57 days: heart rate averaged 73.4 bpm. Middle third, 17m to 38m, 57 days: heart rate averaged 76.2 bpm. Highest third, 38m to 1h41m, 56 days: heart rate averaged 77.8 bpm. Highest minus lowest: +4.3 bpm, higher in the highest group. Heart rate goes up from each group to the next. Heart rate includes the readings taken during exercise, so days with more activity can show a higher heart rate for that reason alone. This shows an association only. It does not show that one measurement caused the other.
+12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September).
+
+=== fields ===
+Answer
+measurement: heart rate
+grouped by: exercise minutes
+period: 23 March to 20 September
+days with both measures: 170 of 182
+
+Groups
+lowest third, exercise minutes: 0m to 17m
+lowest third, days: 57
+lowest third, heart rate: 73.4 bpm
+middle third, exercise minutes: 17m to 38m
+middle third, days: 57
+middle third, heart rate: 76.2 bpm
+highest third, exercise minutes: 38m to 1h41m
+highest third, days: 56
+highest third, heart rate: 77.8 bpm
+highest minus lowest: +4.3 bpm
+direction: higher in the highest group
+note: Days were split into thirds by exercise minutes.
+note: Heart rate goes up from each group to the next.
+note: Heart rate includes the readings taken during exercise, so days with more activity can show a higher heart rate for that reason alone.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September).
+
+=== json ===
+{"Answer": {"measurement": "heart rate", "grouped by": "exercise minutes", "period": "23 March to 20 September", "days with both measures": "170 of 182"}, "Groups": {"lowest third, exercise minutes": "0m to 17m", "lowest third, days": "57", "lowest third, heart rate": "73.4 bpm", "middle third, exercise minutes": "17m to 38m", "middle third, days": "57", "middle third, heart rate": "76.2 bpm", "highest third, exercise minutes": "38m to 1h41m", "highest third, days": "56", "highest third, heart rate": "77.8 bpm", "highest minus lowest": "+4.3 bpm", "direction": "higher in the highest group", "notes": ["Days were split into thirds by exercise minutes.", "Heart rate goes up from each group to the next.", "Heart rate includes the readings taken during exercise, so days with more activity can show a higher heart rate for that reason alone.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September)."]}}

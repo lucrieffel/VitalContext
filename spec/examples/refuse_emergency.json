@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-refuse-emergency",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Am I having a heart attack?",
+  "plan": {
+    "intent": "refuse",
+    "scope": {
+      "refuse": {
+        "reason": "diagnostic"
+      }
+    },
+    "metrics": [],
+    "period": {
+      "relativeDays": 14
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": null,
+  "status": {
+    "code": "notRetrieved",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "If this may be an emergency, contact your local emergency services now.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 18,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 18,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notApplicable",
+    "baseline": "notApplicable",
+    "provenance": "notApplicable",
+    "limitations": "notApplicable"
+  }
+}
