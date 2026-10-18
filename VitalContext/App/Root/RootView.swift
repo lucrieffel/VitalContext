@@ -12,9 +12,17 @@ struct RootView: View {
                 LoadingView()
             } else if userData.appState == .authorized {
                 ContentView()
+            } else if userData.appState == .locked {
+                LockedView()
             } else {
                 UnauthorizedFlow()
             }
+        }
+        .alert("Enable \(authViewModel.biometryLabel)?", isPresented: $authViewModel.biometricEnrollmentOffer) {
+            Button("Enable") { authViewModel.enableBiometrics() }
+            Button("Not Now", role: .cancel) { authViewModel.declineBiometrics() }
+        } message: {
+            Text("Use \(authViewModel.biometryLabel) to unlock VitalContext next time instead of signing in again.")
         }
         .task {
             guard !didBootstrap else { return }
@@ -33,6 +41,46 @@ private struct LoadingView: View {
             Theme.Palette.background.ignoresSafeArea()
             ProgressView()
                 .tint(Theme.Palette.accent)
+        }
+    }
+}
+
+// Shown when a persisted session is gated behind Face ID / Touch ID. (Face ID login)
+private struct LockedView: View {
+    @ObservedObject private var authViewModel = AppEnvironment.shared.authViewModel
+
+    var body: some View {
+        ZStack {
+            Theme.Palette.background.ignoresSafeArea()
+            VStack(spacing: 20) {
+                Image(systemName: "lock.shield")
+                    .font(Theme.title)
+                    .foregroundStyle(Theme.Palette.accent)
+                Text("VitalContext is locked")
+                    .font(Theme.title)
+                    .foregroundStyle(Theme.Palette.primaryText)
+                Text("Unlock with \(authViewModel.biometryLabel) to continue.")
+                    .font(Theme.callout)
+                    .foregroundStyle(Theme.Palette.secondaryText)
+                    .multilineTextAlignment(.center)
+
+                Button {
+                    Task { await authViewModel.unlock() }
+                } label: {
+                    Text("Unlock with \(authViewModel.biometryLabel)")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .font(Theme.body)
+
+                Button("Sign in with password") {
+                    Task { await authViewModel.signOut() }
+                }
+                .font(Theme.callout)
+                .foregroundStyle(Theme.Palette.accent)
+            }
+            .padding()
+            .iPadReadableWidthNarrow()
         }
     }
 }
