@@ -129,7 +129,9 @@ extension VCConsole {
     static let toolSpec = """
     queryHealthData(metric, days, aggregation)
       metric:      one of stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, \
-    activeEnergy, exerciseTime, sleepDuration
+    activeEnergy, exerciseTime, sleepDuration, sleepEfficiency, respiratoryRate, sleepOnsetTime
+                   sleepEfficiency is a percentage; respiratoryRate is breaths per minute; \
+    sleepOnsetTime is SIGNED minutes from midnight, so -48 means 11:12 p.m. and +72 means 1:12 a.m.
       days:        how many days to include, counting back from today and INCLUDING today, 1-90
       aggregation: one of sum, mean, min, max, latest, dailySeries
     """

@@ -22,6 +22,9 @@ public enum MetricID {
         case .restingHeartRate: return "resting_heart_rate"
         case .heartRateVariabilitySDNN: return "hrv_sdnn"
         case .sleepDuration: return "sleep_duration"
+        case .sleepEfficiency: return "sleep_efficiency"
+        case .respiratoryRate: return "respiratory_rate"
+        case .sleepOnsetTime: return "sleep_onset_time"
         }
     }
 
@@ -35,8 +38,20 @@ public enum MetricID {
 
     /// The noun a count takes for this metric: sleep is counted in nights, everything else in
     /// days (display_conventions §5, `counts.nouns`).
+    ///
+    /// Sleep efficiency, respiratory rate and sleep onset are all recorded once per night and
+    /// are blank when no sleep was recorded (DATA_DICTIONARY), so they count in nights too.
+    /// Saying "27 of 28 days" about a figure that only exists on nights slept would misstate
+    /// the denominator.
     public static func countNoun(for metric: HealthMetric, plural: Bool = true) -> String {
-        let isSleep = metric == .sleepDuration
+        let isSleep: Bool
+        switch metric {
+        case .sleepDuration, .sleepEfficiency, .respiratoryRate, .sleepOnsetTime:
+            isSleep = true
+        case .stepCount, .activeEnergy, .exerciseTime, .heartRate, .restingHeartRate,
+             .heartRateVariabilitySDNN:
+            isSleep = false
+        }
         if plural { return isSleep ? "nights" : "days" }
         return isSleep ? "night" : "day"
     }

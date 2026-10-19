@@ -43,8 +43,11 @@ struct BridgeDatasetSource: HealthDataSource {
 
     private var calendar: Calendar { ReferenceClock.calendar }
 
-    /// The seven measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
-    /// The other nine dataset measures have no enum case yet. Mirrors the app's map exactly.
+    /// The ten measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
+    /// The other six dataset measures have no enum case yet.
+    ///
+    /// The app's SupabaseDatasetSource.variableID is the same map and still has the original
+    /// seven; adding the three below there is Luc's half of the missing-metrics fix.
     static func variableID(for metric: HealthMetric) -> String? {
         switch metric {
         case .stepCount: return "steps"
@@ -54,6 +57,9 @@ struct BridgeDatasetSource: HealthDataSource {
         case .restingHeartRate: return "resting_heart_rate"
         case .heartRateVariabilitySDNN: return "hrv_sdnn"
         case .sleepDuration: return "sleep_duration"
+        case .sleepEfficiency: return "sleep_efficiency"
+        case .respiratoryRate: return "respiratory_rate"
+        case .sleepOnsetTime: return "sleep_onset_time"
         }
     }
 

@@ -95,6 +95,15 @@ public struct SyntheticSource: HealthDataSource {
             value = r * 90
         case .sleepDuration:
             value = 5 + r * 4
+        case .sleepEfficiency:
+            // The dataset's efficiency ignores time to fall asleep, so it runs high:
+            // 87-98% (DATA_DICTIONARY).
+            value = 87 + r * 11
+        case .respiratoryRate:
+            value = 12 + r * 6
+        case .sleepOnsetTime:
+            // Signed minutes from midnight: roughly 10:30 p.m. to 1:30 a.m.
+            value = -90 + r * 180
         }
         return (value * 100).rounded() / 100
     }

@@ -349,17 +349,34 @@ public struct FactPackBuilder: Sendable {
 
     /// The single number this window reduces to, in the pipeline's unit.
     ///
-    /// With `coverageGating` ON this is the source's own summary, which divides by the days
-    /// actually observed. With it OFF, a mean is recomputed dividing by the days EXPECTED —
-    /// treating a charging day as a zero. That is the wrong answer a naive implementation
-    /// produces, and reproducing it faithfully is the point of the switch.
+    /// A mean is always the EQUAL-WEIGHT mean of the daily values: each recorded day's total
+    /// added up and divided by the number of recorded days. The two switches move only the
+    /// denominator.
+    ///
+    /// With `coverageGating` ON that denominator is the days actually observed. With it OFF a
+    /// mean divides by the days EXPECTED — treating a charging day as a zero. That is the
+    /// wrong answer a naive implementation produces, and reproducing it faithfully is the
+    /// point of the switch.
+    ///
+    /// The pack does NOT defer to `result.summary` for a mean. That figure carries whatever
+    /// weighting the source applied, and the source weights each day by how many readings the
+    /// watch took, so fully worn days count more than partly worn ones (NormalizationFlags
+    /// .dailyWeightedMean, off by default). It is a real difference, not a rounding one:
+    /// VC-005's 28-day steps came out 5,746 sample-weighted against 5,245 equal-weight, and
+    /// the benchmark key is the latter. Computing the headline here keeps the pack right
+    /// whichever way that flag is set. (scorecard: "the wrong kind of average")
     private func headlineValue(plan: QueryPlan, result: HealthResult) -> Double? {
-        guard !config.coverageGating else { return result.summary }
         guard plan.primary.aggregation == .mean else { return result.summary }
-        let expected = result.coverage.expectedBuckets
-        guard expected > 0 else { return result.summary }
-        let total = result.buckets.compactMap(\.value).reduce(0, +)
-        return total / Double(expected)
+        let values = result.buckets.compactMap(\.value)
+        guard !values.isEmpty else { return result.summary }
+        let total = values.reduce(0, +)
+
+        guard config.coverageGating else {
+            let expected = result.coverage.expectedBuckets
+            guard expected > 0 else { return result.summary }
+            return total / Double(expected)
+        }
+        return total / Double(values.count)
     }
 
     private func trend(from result: HealthResult) -> Trend? {

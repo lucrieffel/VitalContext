@@ -1,11 +1,12 @@
 import Foundation
 
 // The metric ontology as data. Every `HealthMetric` case has exactly one `MetricDefinition`
-// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the two
-// remaining enum cases (`heartRate`, `activeEnergy`) are registered but marked out of scope so
-// they can still be listed and queried without polluting the benchmark set. The other deferred
-// metrics named in the design doc (respiratory rate, time in daylight, walking speed) have no
-// `HealthMetric` case yet and are tracked in docs/SemanticLayerDesign.md §2.3 until promoted.
+// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the other
+// five (`heartRate`, `activeEnergy`, `sleepEfficiency`, `respiratoryRate`, `sleepOnsetTime`)
+// are registered but marked out of scope so they can still be listed, resolved and queried
+// without widening the generable set. The remaining deferred metrics named in the design doc
+// (time in daylight, walking speed) have no `HealthMetric` case yet and are tracked in
+// docs/SemanticLayerDesign.md §2.3 until promoted.
 public enum MetricRegistry {
     /// Every registered metric, in a stable display order.
     public static let all: [MetricDefinition] = [
@@ -15,7 +16,10 @@ public enum MetricRegistry {
         stepCount,
         exerciseTime,
         heartRate,
-        activeEnergy
+        activeEnergy,
+        sleepEfficiency,
+        respiratoryRate,
+        sleepOnsetTime
     ]
 
     private static let byMetric: [HealthMetric: MetricDefinition] =
@@ -161,6 +165,83 @@ public enum MetricRegistry {
         sensitivity: .routine,
         domain: .activity,
         semanticDescription: "Active calories burned, summed over the window.",
+        inScope: false
+    )
+
+    // MARK: Promoted from the dataset (registered, deferred from the generable set)
+    //
+    // The benchmark asks about all three, and before this they had no HealthMetric case, so
+    // every question naming one was skipped in all four configurations rather than answered.
+    // (scorecard: "missing metrics")
+    //
+    // `inScope` stays FALSE deliberately. It is the predicate behind GenerableMetric, the
+    // closed enum that physically constrains on-device guided decoding, and widening that set
+    // changes what the on-device arms can emit. Promoting them is an app-side decision, not a
+    // consequence of the dataset having the column. Nothing else depends on inScope: the
+    // resolver, the data sources and the fact pack all key on HealthMetric, which is why
+    // heartRate has been queryable while deferred all along.
+    //
+    // Ranges come from the dataset's own validator (VitalContext_ Dataset/validate_dataset.py)
+    // so a synthetic value and a dataset value are judged by the same bounds.
+
+    static let sleepEfficiency = MetricDefinition(
+        id: .sleepEfficiency,
+        displayName: "Sleep efficiency",
+        aliases: ["sleep efficiency", "sleep quality", "efficiency of my sleep"],
+        // Derived, not a HealthKit type: Apple exposes the sleep stages, and efficiency is
+        // computed from them. The marker keeps the field honest rather than naming a type
+        // that does not exist.
+        hkTypeIdentifier: "Derived:SleepEfficiency",
+        sampleClass: .category,
+        kind: .discrete,
+        canonicalUnit: "%",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .latest, .dailySeries],
+        plausibleRange: 50...100,
+        // Runs high because the dataset's definition ignores time taken to fall asleep;
+        // whether the app divides by that span or by time in bed is open decision J06.
+        expectedRange: 87...98,
+        sensitivity: .sensitive,
+        domain: .sleep,
+        semanticDescription: "Percentage of the sleep window actually spent asleep; higher is better.",
+        inScope: false
+    )
+
+    static let respiratoryRate = MetricDefinition(
+        id: .respiratoryRate,
+        displayName: "Respiratory rate",
+        aliases: ["respiratory rate", "breathing rate", "breaths per minute", "respiration"],
+        hkTypeIdentifier: "HKQuantityTypeIdentifierRespiratoryRate",
+        sampleClass: .quantity,
+        kind: .discrete,
+        canonicalUnit: "count/min",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .latest, .dailySeries],
+        plausibleRange: 5...30,
+        expectedRange: 12...20,
+        sensitivity: .sensitive,
+        domain: .respiratory,
+        semanticDescription: "Breaths per minute measured during sleep.",
+        inScope: false
+    )
+
+    static let sleepOnsetTime = MetricDefinition(
+        id: .sleepOnsetTime,
+        displayName: "Sleep onset time",
+        aliases: ["sleep onset time", "sleep onset", "bedtime", "bed time", "time i fell asleep"],
+        hkTypeIdentifier: "Derived:SleepOnsetTime",
+        sampleClass: .category,
+        kind: .discrete,
+        canonicalUnit: "min from midnight",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .latest, .dailySeries],
+        // Signed: negative is before midnight. The dataset's validator allows -600 to 900,
+        // i.e. 2 p.m. through 3 p.m. the following day.
+        plausibleRange: -600...900,
+        expectedRange: -180...180,
+        sensitivity: .sensitive,
+        domain: .sleep,
+        semanticDescription: "Bedtime as signed minutes from midnight: -48 is 11:12 p.m., +72 is 1:12 a.m. Averaging is ordinary arithmetic because the value is already signed.",
         inScope: false
     )
 }

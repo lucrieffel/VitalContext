@@ -488,7 +488,7 @@ struct VCConsole {
         \(dim("  :engine echo|claude                 swap the inference engine"))
         \(dim("  :model <id>                         pick the claude model"))
         \(dim("  :seed <n>                           reseed the synthetic data"))
-        \(dim("  :outlier / :weighted                toggle the 2 experimental rules"))
+        \(dim("  :outlier / :weighted                toggle outlierFlagging / dailyWeightedMean"))
         \(dim("  :inspect                            toggle the inspector"))
         \(dim("  :new                                new chat (clears the anchor)"))
         \(dim("  :turns                              list this chat's turns"))
@@ -557,7 +557,19 @@ struct Settings {
     var useEcho = false
     var inspect = true
     var outlierFlagging = false
-    var dailyWeightedMean = false
+    /// ON in the console, unlike the package default.
+    ///
+    /// "Average daily steps" means each recorded day's total added up and divided by the
+    /// number of those days. Sample weighting instead counts a fully worn day more than a
+    /// partly worn one, which is not what the question asks and not what the benchmark keys
+    /// hold: VC-005's 28-day steps are 5,746 sample-weighted against 5,245 equal-weight.
+    ///
+    /// The fact pack computes its own headline mean and so is already correct either way,
+    /// but the BASELINE arm has no pack — it renders `result.summary` straight into the tool
+    /// output the model reasons over. Without this the model is handed the wrong mean and
+    /// its arithmetic is then faithful to it. Flipping the package default is Luc's half of
+    /// this fix (NormalizationFlags.dailyWeightedMean); this makes the console right now.
+    var dailyWeightedMean = true
     var model = "claude-haiku-4-5-20251001"
     var bridgeURL = URL(string: "http://host.docker.internal:8765")!
 

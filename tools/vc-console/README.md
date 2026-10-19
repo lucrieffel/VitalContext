@@ -58,7 +58,7 @@ same 2×2, so they must not drift.
 :budget <tokens>                    set the fact-pack token budget
 :engine echo|claude                 swap the inference engine
 :model <id>                         pick the claude model
-:weighted / :outlier                the two experimental normalization rules
+:weighted / :outlier                toggle dailyWeightedMean / outlierFlagging
 :inspect                            toggle the inspector
 :new                                new chat (clears the conversation anchor)
 :turns                              list this chat's turns
@@ -71,6 +71,12 @@ same 2×2, so they must not drift.
 `:clock dataset` (the default) resolves relative windows against that date. On `:clock now`
 every window lands past the end of the data and comes back empty, which reads as an empty
 database rather than a misconfiguration. The banner always shows which is in force.
+
+**The console averages differently from the package default.** `dailyWeightedMean` is ON
+here: "average daily steps" is each recorded day's total divided by the number of those days.
+The package still defaults to sample weighting, which counts a fully worn day more than a
+partly worn one — a real difference, not a rounding one (VC-005's 28-day steps are 5,746 one
+way and 5,245 the other, and the benchmark key is the latter). `:weighted` toggles it.
 
 **The bridge reads credentials once, at startup.** A bridge started before you set
 `VC_SUPABASE_*` answers on the port but cannot read the dataset. `run.ps1` and `bench.ps1`

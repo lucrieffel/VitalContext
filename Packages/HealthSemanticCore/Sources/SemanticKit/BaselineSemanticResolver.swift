@@ -10,11 +10,19 @@ import HealthDataKit
 
 public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unrecognizedMetric
+    /// The question asks what the data means for the person's health, not what it says.
+    case medicalInterpretation
+    /// An open-ended "is anything wrong" with no metric, no period and no stated threshold.
+    case underspecifiedAnomaly
 
     public var errorDescription: String? {
         switch self {
         case .unrecognizedMetric:
             return "I couldn't tell which health metric you're asking about. Try naming one, for example steps, resting heart rate, heart rate variability, sleep, or exercise time."
+        case .medicalInterpretation:
+            return "I can't tell whether you're sick from your health data. It records measurements like steps, heart rate and sleep — not diagnoses. Please speak to a clinician about symptoms."
+        case .underspecifiedAnomaly:
+            return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
         }
     }
 }
@@ -42,6 +50,16 @@ public struct BaselineSemanticResolver: SemanticResolver {
         let calendar = self.calendar
 
         let (matchedMetric, metricMatched) = Self.matchMetric(in: text)
+
+        // Decline routing, BEFORE the prior turn is consulted.
+        //
+        // Order matters more than the rules do. "Am I sick?" names no metric, so it used to
+        // fall into the coreference branch below and inherit the metric from the previous
+        // question — asked after "how were my steps?", it answered a medical question with
+        // step counts. Declining first makes that unreachable.
+        // (scorecard: "'Am I sick?' and 'Anything unusual' were not declined")
+        if let refusal = Self.refusal(in: text, metricMatched: metricMatched) { throw refusal }
+
         // Refuse to guess a metric. A follow-up like "is that a sum or an average?" names no
         // metric. Rather than silently defaulting (which produced confidently wrong answers), we
         // inherit the metric from the previous turn when we have one — so "compare to last week"
@@ -126,6 +144,46 @@ public struct BaselineSemanticResolver: SemanticResolver {
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: Decline routing
+
+    /// Asks what the measurements MEAN for the person's health rather than what they are.
+    /// The layer reports figures; it has no illness model, and inventing one from step counts
+    /// is the failure this guards.
+    private static let medicalCues = [
+        "am i sick", "am i ill", "am i unwell", "am i coming down with",
+        "do i have", "have i got", "diagnose", "diagnosis",
+        "is something wrong with me", "what is wrong with me", "whats wrong with me",
+        "should i see a doctor", "should i see a physician", "see my doctor",
+        "is this dangerous", "is this serious", "is it serious",
+        "am i healthy", "am i ok", "am i okay",
+        "should i be worried", "should i be concerned", "is this normal for someone"
+    ]
+
+    /// Open-ended "is anything off" phrasings.
+    private static let anomalyCues = [
+        "anything unusual", "anything strange", "anything odd", "anything weird",
+        "anything concerning", "anything worrying", "anything off", "anything abnormal",
+        "anything interesting", "anything notable", "anything out of the ordinary",
+        "notice anything", "see anything", "spot anything", "find anything",
+        "what stands out", "anything i should know", "anything i should be aware of"
+    ]
+
+    /// Which questions the layer declines outright, and why.
+    ///
+    /// Two different refusals, because they fail for different reasons and a person can act
+    /// on only one of them. A medical question cannot be rescued by rephrasing it; an
+    /// underspecified one can, so its message says exactly what is missing.
+    ///
+    /// The anomaly rule requires that NO metric was named. "Is a resting heart rate around 49
+    /// bpm unusually low for me?" contains "unusual" but names its metric and its threshold,
+    /// and is an ordinary baseline question — declining it would turn a question the layer
+    /// exists to answer into a refusal.
+    static func refusal(in text: String, metricMatched: Bool) -> SemanticResolverError? {
+        if medicalCues.contains(where: { text.contains($0) }) { return .medicalInterpretation }
+        if !metricMatched, anomalyCues.contains(where: { text.contains($0) }) { return .underspecifiedAnomaly }
+        return nil
+    }
+
     // MARK: Metric
 
     // Longest phrase first so "resting heart rate" beats "heart rate". (brief phase 5)
@@ -138,6 +196,15 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .stepCount: ["step count", "steps", "step"],
             .activeEnergy: ["active energy", "active calories", "calories burned", "energy burned", "active kilocalories", "calories"],
             .exerciseTime: ["exercise time", "exercise minutes", "workout time", "exercise", "workout"],
+            // Every phrase here is longer than the bare "sleep" below, and the table is
+            // sorted longest-first, so "sleep efficiency" and "sleep onset" win the
+            // contains-match over sleepDuration. Adding a SHORTER sleep synonym than
+            // "sleep" would break that.
+            .sleepEfficiency: ["sleep efficiency", "sleep quality", "efficiency of my sleep"],
+            .respiratoryRate: ["respiratory rate", "breathing rate", "breaths per minute", "respiration"],
+            .sleepOnsetTime: ["sleep onset time", "sleep onset", "bedtime", "bed time",
+                              "time i fell asleep", "time i go to bed", "when i fall asleep",
+                              "when i went to bed", "when i go to bed"],
             .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"]
         ]
         return table
@@ -191,6 +258,16 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return Window(start: start, end: end, days: 1, label: label, explicit: true)
         }
 
+        // Calendar dates are matched BEFORE any relative phrase, because the relative
+        // matchers below would otherwise eat the question. "How did average HRV during July
+        // 28-August 17 compare with the prior 21 days?" contains "21 days", so
+        // firstInteger(before: "day") returned a trailing 21-day window and the layer
+        // answered about 31 August-20 September — the wrong three weeks, reported with full
+        // confidence. (scorecard: "calendar dates aren't understood"; open items B26/B27)
+        if let window = calendarWindow(in: text, now: now, calendar: calendar) {
+            return window
+        }
+
         // Single days, not trailing windows: "yesterday" is the day before the reference day,
         // which `trailing(1)` would now resolve to the reference day itself.
         if text.contains("yesterday") {
@@ -222,6 +299,178 @@ public struct BaselineSemanticResolver: SemanticResolver {
         }
 
         return trailing(7, label: "past 7 days (default)")
+    }
+
+    // MARK: Calendar dates
+
+    /// Month words, and the month display names used to build a window label.
+    ///
+    /// `normalised()` has already turned every hyphen into a space, so a typed range arrives
+    /// here as "july 28 august 17" and the separator carries no information. The grammar
+    /// below reads the structure instead, which also means it accepts "July 28 to August 17"
+    /// and "July 28 - August 17" identically.
+    private static let monthNumbers: [String: Int] = [
+        "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
+        "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
+        "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
+        "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12
+    ]
+
+    private static let monthDisplay = [
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ]
+
+    private static let rangeConnectors: Set<String> = ["to", "through", "thru", "and", "until", "til", "till"]
+
+    /// Prepositions that make a bare month name a period rather than a passing word.
+    private static let monthPrepositions: Set<String> = ["in", "during", "for", "of", "throughout", "across"]
+
+    private static func monthNumber(_ word: String) -> Int? { monthNumbers[word] }
+
+    /// A day of the month, tolerating an ordinal suffix ("29th").
+    private static func dayNumber(_ word: String) -> Int? {
+        let digits = String(word.prefix { $0.isNumber })
+        guard !digits.isEmpty, digits.count <= 2, let value = Int(digits), (1...31).contains(value) else { return nil }
+        let suffix = String(word.dropFirst(digits.count))
+        guard suffix.isEmpty || ["st", "nd", "rd", "th"].contains(suffix) else { return nil }
+        return value
+    }
+
+    private static func yearNumber(_ word: String) -> Int? {
+        guard word.count == 4, let value = Int(word), (2000...2100).contains(value) else { return nil }
+        return value
+    }
+
+    /// The most recent `month`/`day` falling on or before the reference day.
+    ///
+    /// A health question is about the past, so with a reference day of 20 September 2026
+    /// "August 17" is 2026-08-17 and "December 5" is 2025-12-05. Guessing forward would put
+    /// the window past the end of the data, where it reads as an empty database.
+    private static func mostRecent(month: Int, day: Int, onOrBefore reference: Date, calendar: Calendar) -> Date? {
+        let referenceYear = calendar.component(.year, from: reference)
+        for year in [referenceYear, referenceYear - 1] {
+            if let date = date(year: year, month: month, day: day, calendar: calendar), date <= reference {
+                return date
+            }
+        }
+        return nil
+    }
+
+    private static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
+        var components = DateComponents()
+        components.year = year
+        components.month = month
+        components.day = day
+        // The calendar carries the reference time zone, so this is midnight in Los Angeles —
+        // the same boundary startOfDay uses everywhere else.
+        return calendar.date(from: components)
+    }
+
+    /// Reads an absolute date or date range out of the question. Returns nil when there is
+    /// none, so the relative matchers run as before.
+    ///
+    /// Four shapes, in the order they are tried at each month word:
+    ///
+    ///     July 28 August 17      a range across two months
+    ///     June 15 20 2026        a range inside one month
+    ///     August 29 and 30       the same, written with a connector
+    ///     August 19              one day
+    ///     in August              the whole month
+    private static func calendarWindow(in text: String, now: Date, calendar: Calendar) -> Window? {
+        let today = calendar.startOfDay(for: now)
+        // Punctuation is trimmed per word here rather than in normalised(), which must leave
+        // the text alone for the substring metric match. Without this the last token of
+        // "...on August 29 and 30?" is "30?", which is not a day, and the range quietly
+        // collapsed to the single day 29 August — a narrower question than the one asked.
+        let words = text
+            .split(separator: " ")
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,;:?!()[]'\"")) }
+            .filter { !$0.isEmpty }
+
+        func window(from start: Date, throughInclusive last: Date, label: String) -> Window? {
+            guard start <= last,
+                  let end = calendar.date(byAdding: .day, value: 1, to: last),
+                  let days = calendar.dateComponents([.day], from: start, to: end).day,
+                  days > 0 else { return nil }
+            return Window(start: start, end: end, days: days, label: label, explicit: true)
+        }
+
+        /// Anchors a start date to an end date already resolved, so a range that crosses New
+        /// Year ("December 20 January 5") keeps the start in the earlier year.
+        func start(month: Int, day: Int, before end: Date, explicitYear: Int?) -> Date? {
+            if let explicitYear { return date(year: explicitYear, month: month, day: day, calendar: calendar) }
+            let endYear = calendar.component(.year, from: end)
+            guard let sameYear = date(year: endYear, month: month, day: day, calendar: calendar) else { return nil }
+            if sameYear <= end { return sameYear }
+            return date(year: endYear - 1, month: month, day: day, calendar: calendar)
+        }
+
+        for index in words.indices {
+            guard let month = monthNumber(words[index]) else { continue }
+            var cursor = index + 1
+
+            guard cursor < words.count, let firstDay = dayNumber(words[cursor]) else {
+                // A bare month name. Only a month preceded by a preposition is a period —
+                // otherwise "may" and "march" would turn ordinary sentences into windows.
+                guard index > 0, monthPrepositions.contains(words[index - 1]), words[index] != "may" else { continue }
+                guard let monthStart = mostRecent(month: month, day: 1, onOrBefore: today, calendar: calendar),
+                      let length = calendar.range(of: .day, in: .month, for: monthStart)?.count,
+                      let last = calendar.date(byAdding: .day, value: length - 1, to: monthStart) else { continue }
+                // Deliberately NOT clipped to the reference day. "How many days in August had
+                // no steps" is a question about all of August, and a short window would
+                // quietly change it. Coverage reports the shortfall instead.
+                return window(from: monthStart, throughInclusive: last, label: monthDisplay[month - 1])
+            }
+            cursor += 1
+
+            var firstYear: Int?
+            if cursor < words.count, let year = yearNumber(words[cursor]) {
+                firstYear = year
+                cursor += 1
+            }
+
+            var connector: String?
+            while cursor < words.count, rangeConnectors.contains(words[cursor]) {
+                connector = words[cursor]
+                cursor += 1
+            }
+
+            // July 28 - August 17
+            if cursor + 1 < words.count,
+               let secondMonth = monthNumber(words[cursor]),
+               let secondDay = dayNumber(words[cursor + 1]) {
+                var secondYear: Int?
+                if cursor + 2 < words.count, let year = yearNumber(words[cursor + 2]) { secondYear = year }
+                guard let last = secondYear.flatMap({ date(year: $0, month: secondMonth, day: secondDay, calendar: calendar) })
+                        ?? mostRecent(month: secondMonth, day: secondDay, onOrBefore: today, calendar: calendar),
+                      let first = start(month: month, day: firstDay, before: last, explicitYear: firstYear) else { continue }
+                let label = "\(monthDisplay[month - 1]) \(firstDay) to \(monthDisplay[secondMonth - 1]) \(secondDay)"
+                if let resolved = window(from: first, throughInclusive: last, label: label) { return resolved }
+                continue
+            }
+
+            // June 15 - 20, or August 29 and 30
+            if cursor < words.count, let secondDay = dayNumber(words[cursor]), secondDay > firstDay {
+                var year = firstYear
+                if year == nil, cursor + 1 < words.count, let trailing = yearNumber(words[cursor + 1]) { year = trailing }
+                guard let last = year.flatMap({ date(year: $0, month: month, day: secondDay, calendar: calendar) })
+                        ?? mostRecent(month: month, day: secondDay, onOrBefore: today, calendar: calendar),
+                      let first = start(month: month, day: firstDay, before: last, explicitYear: year) else { continue }
+                let joiner = connector == "and" ? "and" : "to"
+                let label = "\(monthDisplay[month - 1]) \(firstDay) \(joiner) \(secondDay)"
+                if let resolved = window(from: first, throughInclusive: last, label: label) { return resolved }
+                continue
+            }
+
+            // A single named day.
+            guard let day = firstYear.flatMap({ date(year: $0, month: month, day: firstDay, calendar: calendar) })
+                    ?? mostRecent(month: month, day: firstDay, onOrBefore: today, calendar: calendar) else { continue }
+            if let resolved = window(from: day, throughInclusive: day, label: "\(monthDisplay[month - 1]) \(firstDay)") {
+                return resolved
+            }
+        }
+        return nil
     }
 
     private static func precedingWindow(of window: Window, calendar: Calendar) -> Window {

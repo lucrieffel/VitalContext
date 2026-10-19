@@ -76,7 +76,27 @@ public enum ValueFormatter {
             return "\(decimal(value, places: 1)) bpm"
         case .heartRateVariabilitySDNN:
             return "\(whole(value)) ms"
+        case .sleepEfficiency:
+            return "\(decimal(value, places: 1))%"
+        case .respiratoryRate:
+            return "\(decimal(value, places: 1)) breaths/min"
+        case .sleepOnsetTime:
+            return clockTime(minutesFromMidnight: value)
         }
+    }
+
+    /// A bedtime, from SIGNED minutes either side of midnight: -48 is 11:12 p.m. and +72 is
+    /// 1:12 a.m. Values are wrapped into the day first, so an average that lands outside
+    /// -720...720 still renders as a real time rather than a negative hour.
+    public static func clockTime(minutesFromMidnight value: Double) -> String {
+        let minutesInDay = 1_440
+        let wrapped = ((whole(value) % minutesInDay) + minutesInDay) % minutesInDay
+        let hour24 = wrapped / 60
+        let minute = wrapped % 60
+        let suffix = hour24 < 12 ? "a.m." : "p.m."
+        var hour12 = hour24 % 12
+        if hour12 == 0 { hour12 = 12 }
+        return String(format: "%d:%02d %@", hour12, minute, suffix)
     }
 
     /// `min` convention: whole minutes; below 60 minutes only, at or above 60 hours and
@@ -98,6 +118,13 @@ public enum ValueFormatter {
     /// rendered: "+0m" beside the word "higher" hands the model a contradiction.
     public static func delta(_ value: Double, metric: HealthMetric) -> String {
         if value == 0 { return "no change" }
+        // A difference between two bedtimes is an amount of time, not another bedtime.
+        // render() would turn "two hours later" into "2:00 a.m.", which reads as a time of
+        // day and is wrong by any reading. The key for SET-04-Q1 says "120.1 minutes later".
+        if metric == .sleepOnsetTime {
+            if isSubPrecision(value, metric: metric) { return "less than \(precisionPhrase(for: metric))" }
+            return (value > 0 ? "+" : "-") + duration(minutes: abs(value))
+        }
         let rendered = render(abs(value), metric: metric)
         if isSubPrecision(value, metric: metric) {
             return "less than \(precisionPhrase(for: metric))"
@@ -108,9 +135,10 @@ public enum ValueFormatter {
     /// True when the magnitude rounds away at the metric's rendering precision.
     static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
         switch metric {
-        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN:
+        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN,
+             .sleepOnsetTime:
             return whole(abs(value)) == 0
-        case .restingHeartRate, .heartRate:
+        case .restingHeartRate, .heartRate, .sleepEfficiency, .respiratoryRate:
             return round(abs(value), places: 1) == Decimal(0)
         }
     }
@@ -122,6 +150,9 @@ public enum ValueFormatter {
         case .activeEnergy: return "one kilocalorie"
         case .restingHeartRate, .heartRate: return "a tenth of a beat per minute"
         case .heartRateVariabilitySDNN: return "one millisecond"
+        case .sleepEfficiency: return "a tenth of a percent"
+        case .respiratoryRate: return "a tenth of a breath per minute"
+        case .sleepOnsetTime: return "a minute"
         }
     }
 
