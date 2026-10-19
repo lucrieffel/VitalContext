@@ -82,6 +82,11 @@ def run_cli(prompt, model):
         completed = subprocess.run(
             command, capture_output=True, text=True, timeout=150,
             env=subprocess_env(), cwd=WORKDIR,
+            # text=True alone decodes with the LOCALE encoding, which is cp1252 on Windows
+            # while the CLI emits UTF-8. Every en-dash, em-dash and accented character in an
+            # answer came back double-encoded ("Aug 24 â€“ Sep 20") and was written to the
+            # results file and pushed to Supabase that way.
+            encoding="utf-8", errors="replace",
         )
     except subprocess.TimeoutExpired:
         return {"error": "claude CLI timed out after 150s"}
@@ -396,7 +401,7 @@ def push_runs(records, case_ids=None):
         row["shared"] = True
         # Columns that exist only in the result file, not in the table.
         for key in ("case_id", "set_id", "split", "critical", "max_score",
-                    "blocked", "blocked_reason", "status", "tool_calls"):
+                    "blocked", "blocked_reason", "status", "tool_calls", "warnings"):
             row.pop(key, None)
         rows.append(row)
 
@@ -438,12 +443,16 @@ def fetch_persons():
 # decide whether to call the tool again or answer.
 # ---------------------------------------------------------------------------
 
+ANSWER_SHAPE = (
+    '{"answer": {"prose": "<one or two sentences>", "value": <number or null>, '
+    '"unit": "<string or null>", "direction": "increased|decreased|unchanged|notApplicable", '
+    '"insufficientData": <true|false>}}'
+)
+
 BASELINE_SHAPE = (
     'Reply with EXACTLY ONE of these JSON objects and nothing else:\n'
     '  {"tool": {"metric": "<name>", "days": <1-90>, "aggregation": "<name>"}}\n'
-    '  {"answer": {"prose": "<one or two sentences>", "value": <number or null>, '
-    '"unit": "<string or null>", "direction": "increased|decreased|unchanged|notApplicable", '
-    '"insufficientData": <true|false>}}'
+    '  ' + ANSWER_SHAPE
 )
 
 
@@ -455,7 +464,13 @@ def call_claude_baseline(request):
     parts += ["", f"Question: {request.get('question', '')}", ""]
     if request.get("force_answer"):
         parts.append("You have used your tool-call budget. Answer now from what the tool returned.")
-        parts.append('Reply with ONLY the {"answer": {...}} object.')
+        # The shape has to be restated here. It is otherwise stated ONLY in the else branch,
+        # so on the forced round the model was asked for an answer object without ever being
+        # told what goes in it: SET-05-Q1 came back with a correct value/unit/direction and no
+        # prose at all, and the empty string was stored as the model's answer.
+        parts.append("Reply with ONLY this JSON object and nothing else:")
+        parts.append("  " + ANSWER_SHAPE)
+        parts.append('The "prose" field is required and must not be empty.')
     else:
         parts.append(BASELINE_SHAPE)
 
@@ -475,13 +490,22 @@ def call_claude_baseline(request):
     if isinstance(parsed.get("answer"), dict):
         answer = parsed["answer"]
         value = answer.get("value")
-        return {"usage": usage, "answer": {
-            "prose": str(answer.get("prose", "")),
+        raw_prose = answer.get("prose")
+        # Not str(): a null prose would become the literal string "None".
+        prose = raw_prose.strip() if isinstance(raw_prose, str) else ""
+        reply = {"usage": usage, "answer": {
+            "prose": prose,
             "value": float(value) if isinstance(value, (int, float)) else None,
             "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
             "direction": answer.get("direction", "notApplicable"),
             "insufficientData": bool(answer.get("insufficientData", False)),
         }}
+        # An answer with no prose is a defective run, not an empty answer. It is reported
+        # rather than patched: writing a sentence here would put words in the model's mouth
+        # and the benchmark would score text the model never produced.
+        if not prose:
+            reply["warning"] = "model returned an answer object with no prose"
+        return reply
     # Neither shape: treat whatever came back as prose rather than failing the turn.
     return {"answer": {"prose": raw["text"][:400], "value": None, "unit": None,
                        "direction": "notApplicable", "insufficientData": False}}

@@ -63,6 +63,9 @@ extension VCConsole {
                 print("\n\u{001B}[1;31merror>\u{001B}[0m \(error)")
                 return
             }
+            if let warning = reply["warning"] as? String {
+                print(dim("  ⚠ \(warning)"))
+            }
 
             if let call = reply["tool"] as? [String: Any] {
                 let rendering = await runTool(call, source: source, flags: flags, now: now)

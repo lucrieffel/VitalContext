@@ -173,7 +173,18 @@ enum BenchmarkRunner {
                 summary = "abstained"
             } else {
                 let grounded = artifacts.grounding.map { " · \($0.groundedCount)/\($0.statedCount) grounded" } ?? ""
-                summary = "\(artifacts.pack?.totalTokens ?? artifacts.context?.estimatedTokens ?? 0) tok\(grounded)"
+                let flagged = artifacts.warnings.isEmpty ? "" : " · ⚠ \(artifacts.warnings.joined(separator: "; "))"
+                // The baseline arm builds neither a pack nor a context, so a token count is
+                // not just unknown for it — it does not exist. Printing "0 tok" for every
+                // case read as a measurement rather than an absence. What that arm actually
+                // spends is tool calls and generated tokens.
+                if let size = artifacts.pack?.totalTokens ?? artifacts.context?.estimatedTokens {
+                    summary = "\(size) tok\(grounded)\(flagged)"
+                } else {
+                    let calls = artifacts.toolCalls.count
+                    let out = artifacts.modelUsage?.outputTokens.map { ", \($0) out" } ?? ""
+                    summary = "\(calls) tool call\(calls == 1 ? "" : "s")\(out)\(grounded)\(flagged)"
+                }
             }
             print("\(position)  \(benchmarkCase.personID)  \(summary)")
 
@@ -300,6 +311,7 @@ enum BenchmarkRunner {
 
         if let error = artifacts.error { row["error_type"] = error }
         if artifacts.abstained { row["answer_text"] = artifacts.abstainMessage ?? "" }
+        if !artifacts.warnings.isEmpty { row["warnings"] = artifacts.warnings }
 
         if let plan = artifacts.plan {
             row["query_plan"] = [

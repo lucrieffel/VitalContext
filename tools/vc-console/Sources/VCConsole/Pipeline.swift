@@ -39,6 +39,10 @@ struct TurnArtifacts: Sendable {
     var abstained = false
     var abstainMessage: String?
     var error: String?
+    /// Things that did not stop the turn but make its result untrustworthy — a model answer
+    /// with no prose, say. Recorded rather than repaired, so a defective run is visible in
+    /// the results instead of scoring as a blank answer.
+    var warnings: [String] = []
 
     var modelIdentifier: String = ""
 }
@@ -179,6 +183,9 @@ enum ConsolePipeline {
             if let error = reply["error"] as? String {
                 artifacts.error = error
                 return artifacts
+            }
+            if let warning = reply["warning"] as? String {
+                artifacts.warnings.append(warning)
             }
 
             // Every round's usage is accumulated: one baseline question costs several CLI
