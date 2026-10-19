@@ -47,11 +47,17 @@ if ($Source -eq "dataset" -and -not $health.dataset) {
 #   no 'cases' key     -> a bridge older than the runner, which answers unknown routes with
 #                         the model and returns well-formed prose with no error field
 #   an 'error' key     -> the route works; the cases file could not be read or parsed
+# "db" is a sentinel, not a path: it reads the team's 24 official questions out of
+# benchmark_questions in Supabase. The probe has to use the same route the runner will.
+$fromDb = $Cases -eq 'db'
+$probeUri  = if ($fromDb) { "http://127.0.0.1:$port/benchmark_cases" } else { "http://127.0.0.1:$port/benchmark" }
+$probeBody = if ($fromDb) { '{}' } else { (@{ path = $Cases } | ConvertTo-Json) }
+
 $probe = $null
 $reachable = $false
 try {
-    $probe = Invoke-RestMethod -Uri "http://127.0.0.1:$port/benchmark" -Method Post `
-        -Body (@{ path = $Cases } | ConvertTo-Json) -ContentType 'application/json' -TimeoutSec 30
+    $probe = Invoke-RestMethod -Uri $probeUri -Method Post `
+        -Body $probeBody -ContentType 'application/json' -TimeoutSec 30
     $reachable = $true
 } catch {
     # A refused connection is different from an HTTP error reply.
@@ -67,13 +73,19 @@ if (-not $reachable) {
     return
 }
 if ($probe.error) {
-    Write-Host "The bridge could not load the cases file:" -ForegroundColor Red
-    Write-Host "  $($probe.error)" -ForegroundColor Red
-    Write-Host "Paths are relative to $PSScriptRoot" -ForegroundColor DarkGray
-    Write-Host "Available case files:" -ForegroundColor DarkGray
-    Get-ChildItem $PSScriptRoot -Recurse -Filter "*.yaml" -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notmatch '\\\.build' } |
-        ForEach-Object { Write-Host ("  " + $_.FullName.Substring($PSScriptRoot.Length + 1)) -ForegroundColor DarkGray }
+    if ($fromDb) {
+        Write-Host "The bridge could not read benchmark_questions from Supabase:" -ForegroundColor Red
+        Write-Host "  $($probe.error)" -ForegroundColor Red
+        Write-Host "Check the bridge window says 'dataset: signed in OK'." -ForegroundColor DarkGray
+    } else {
+        Write-Host "The bridge could not load the cases file:" -ForegroundColor Red
+        Write-Host "  $($probe.error)" -ForegroundColor Red
+        Write-Host "Paths are relative to $PSScriptRoot. Use -Cases db for the official 24." -ForegroundColor DarkGray
+        Write-Host "Available case files:" -ForegroundColor DarkGray
+        Get-ChildItem $PSScriptRoot -Recurse -Filter "*.yaml" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\\.build' -and $_.Name -ne 'blocked.yaml' } |
+            ForEach-Object { Write-Host ("  " + $_.FullName.Substring($PSScriptRoot.Length + 1)) -ForegroundColor DarkGray }
+    }
     return
 }
 if ($null -eq $probe.PSObject.Properties['cases']) {

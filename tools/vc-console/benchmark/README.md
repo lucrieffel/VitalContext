@@ -1,152 +1,154 @@
-# Writing and running benchmark cases
+# Running the benchmark
 
-For the evaluation owner. This covers the case format the terminal runner expects, how to run
-a set, and how to read the output.
+Windows + PowerShell. Every command here is run from `tools\vc-console`.
 
 ## Setup, once
 
 1. **`claude` CLI**, signed in on your own subscription. `claude -p "hi"` should answer.
-   The bridge shells out to it, so runs draw on your subscription rather than a metered API key.
-2. **Python 3** and `pip3 install pyyaml`.
-3. **A confirmed Supabase account** on the project, then in your shell:
-   ```bash
-   export VC_SUPABASE_EMAIL=you@example.com
-   export VC_SUPABASE_PASSWORD=...
-   ```
-   The dataset tables are RLS `for select to authenticated`, so an anon key alone is refused.
-4. **`frontend/Secrets.xcconfig`** must exist — the bridge reads the Supabase host and anon key
-   from the same file the app uses.
+   The bridge shells out to it, so runs draw on your subscription rather than a metered key.
+2. **Docker Desktop**, running. Swift builds in a `swift:6.1` container, because the Windows
+   Swift toolchain needs Visual Studio.
+3. **Python 3** and `pip install pyyaml`.
+4. **A confirmed Supabase account** on the project. The `dataset_*` tables are RLS
+   `for select to authenticated`, so an anon key alone is refused.
+5. **`frontend\Secrets.xcconfig`** must exist — the bridge reads the Supabase host and anon
+   key from the same file the app uses. It is found by searching upward from the bridge.
+6. **Migration `backend\migrations\0006_model_usage.sql`** must have been run, or `-Push`
+   fails on the unknown `reported_*` columns.
 
-Then:
+Allow local scripts to run, once per machine:
 
-```bash
-cd tools/vc-console
-./run.sh          # prints "dataset: signed in OK", then :q out of the chat
-./bench.sh        # A4, echo engine, no model calls
-python3 benchmark/compare.py results.json benchmark/VitalContext_Benchmark_Terminal_v1_2.yaml
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-On macOS Swift is native, so `./run.sh` builds and runs directly with no container.
+## Every session
+
+```powershell
+cd C:\Users\bryce\Desktop\VitalContext\VitalContext\tools\vc-console
+
+$env:VC_SUPABASE_EMAIL    = "you@example.com"
+$env:VC_SUPABASE_PASSWORD = "..."
+
+.\run.ps1          # wait for "dataset: signed in OK", then :q out of the chat
+```
+
+That leaves the `vc-bridge` window running. Leave it open; `bench.ps1` needs it.
+
+The bridge reads those two variables **once, at startup**. If you set them after starting it,
+close the window and rerun `run.ps1` — `bench.ps1` detects that case and says so.
+
+## A run
+
+```powershell
+# free dry run: the official 24 questions, echo engine, no model calls
+.\bench.ps1 -Cases db
+
+# a real pass
+.\bench.ps1 -Cases db -Condition baseline -Engine claude -Model claude-opus-5 -Out opus-baseline.json
+
+# compare the computed figures against the answer keys
+python benchmark\compare.py opus-baseline.json benchmark\VitalContext_Benchmark_Terminal_v1_2.yaml
+```
+
+`-Cases db` reads the team's 24 official questions from `benchmark_questions` in Supabase.
+That table is the source of truth: each question is bound to **one** person, and the answers
+were transcribed from the v1.1 spreadsheet. A YAML path still works for local experiments.
+
+Add `-Push` to upsert the runs into `query_runs`. They land in `v_benchmark_results`
+automatically — the view joins on person and question text, so there is no load step.
 
 ## The loop
 
-Work in this order. It matters.
+Order matters.
 
-1. **Write or edit cases** in a YAML file.
-2. **`./bench.sh`** — the echo engine. Free, a few seconds, no model involved.
-3. **`compare.py`** — does the deterministic layer compute the figures your oracle computed?
-4. **Fix whichever side is wrong.** If the layer disagrees, file it; if the case is wrong, fix
-   the case.
-5. **Only then** `./bench.sh --engine claude` and grade the answers.
+1. **`.\bench.ps1 -Cases db`** — echo engine. Free, seconds, no model involved.
+2. **`compare.py`** — does the deterministic layer compute the figures the oracle computed?
+3. **Fix whichever side is wrong**, then repeat.
+4. **Only then** `-Engine claude`, and grade the answers.
 
-Steps 2–4 before step 5 because a disagreement about *figures* makes grading *prose*
-meaningless. Every apparent model failure in the first real run turned out to be a window
-definition and a mean definition — neither about the model at all.
+Steps 1–3 before step 4 because a disagreement about *figures* makes grading *prose*
+meaningless. In the first real evaluation, five apparent model failures were all one
+off-by-one window and one mean definition — none of them about the model.
 
-## Case format
+## The arms
 
-```yaml
-- case_id: SET-07-Q1
-  set_id: SET-07
-  question_number: 1
-  split: held_out_test            # or calibration
-
-  model_input:                    # everything here reaches the model
-    person_id: VC-007
-    question: What was my average daily step count over the last 28 days?
-    metrics: [steps]
-
-  evaluator_only:                 # nothing here ever reaches the model
-    expected_window: {from: '2026-08-24', to: '2026-09-20'}
-    expected_values:
-      steps.current: 10117
-      steps.n_days: 28
-      steps.n_days_in_period: 28
-    expected_rendered: 10,117
-    correct_answer: 10,117 steps/day based on 28 of 28 days.
-    score_rule: >-
-      2 points: within +/-2 and states 28/28 days. 1 point: correct value, no coverage.
-      0 points: wrong window, wrong aggregation, or missing days treated as zero.
-    max_score: 2
-    critical: false
+```powershell
+.\bench.ps1 -Cases db -Engine claude -Arm A4       -Out a4.json        # the full pack
+.\bench.ps1 -Cases db -Engine claude -Arm A3       -Out a3.json        # no baseline/provenance
+.\bench.ps1 -Cases db -Engine claude -Arm A2       -Out a2.json        # daily rows only
+.\bench.ps1 -Cases db -Engine claude -Arm DEGRADED -Out degraded.json
+.\bench.ps1 -Cases db -Engine claude -Strategy raw -Out raw.json       # the control
+.\bench.ps1 -Cases db -Engine claude -Condition baseline -Out base.json
 ```
 
-### The five rules
+Every record carries a `config_hash`. Group by it for the ablation matrix.
 
-**1. Name the window explicitly.** `expected_window` is the dates your answer key was computed
-over. Never rely on the phrase alone — "the last 7 days" has had three different readings in
-this project. `compare.py` checks the resolved window separately from the values, so a window
-disagreement shows up as a window disagreement instead of a wrong number.
+## Which cases run
 
-A trailing window **includes the reference day**, and for dataset runs the reference day is the
-last day data exists for (2026-09-20). "The last 7 days" is 14–20 September.
+`benchmark\blocked.yaml` lists, **per arm**, the cases this implementation cannot express,
+with the reason. Those are **skipped, not scored zero** — a metric the layer does not
+implement is a gap in the implementation, not a wrong answer, and a zero hides that.
 
-**2. `expected_values` keys are `<metric_id>.<qualifier>`, in canonical units.** The ids and
-qualifiers are the closed lists in `spec/display_conventions.yaml`. Canonical units matter:
-**sleep is minutes, not hours**. Qualifiers you will use most:
-
-| | |
-|---|---|
-| `current` | the headline figure for the primary window |
-| `prior` | the same for the comparison window |
-| `delta`, `delta_pct` | difference and percent change |
-| `n_days`, `n_days_in_period` | recorded days, and days in the window |
-| `n_days_empty` | days with no value |
-| `baseline`, `mad`, `z` | the baseline window's median, deviation, and the z |
-
-**3. Give `expected_rendered` too.** The contract renders `7h46m`, not `465.7 min/night`. Same
-quantity, and a scorer matching strings would fail it. State both so either form scores.
-
-**4. Mark what the pipeline cannot express.**
-
-```yaml
-  blocked: metric_unsupported
-  blocked_reason: sleep_efficiency has no HealthMetric case, and its denominator is open (J06).
+```
+semantic      6 of 24
+baseline     12 of 24
+intersection  6
 ```
 
-Blocked cases are **skipped, not scored zero**. A metric the layer does not implement is a
-coverage gap in the implementation, not a wrong answer from the model, and a zero hides that
-distinction in the total. `compare.py` reports the skipped count beside the score — a pass over
-a reduced case set is not a pass over the benchmark.
+**Accuracy Recovery must be computed over the intersection.** The arms do not share a runnable
+set, so the extra baseline cases are diagnostics, not formula inputs.
 
-**5. Never put an answer in `model_input`.** The bridge strips `evaluator_only` before cases
-cross the wire, and the answer keys are only reachable through a separate route the answering
-process never calls. That makes a leak structurally impossible — but only while the split is
-respected.
-
-## Running other arms
-
-```bash
-./bench.sh --engine claude                        # A4, the full pack
-./bench.sh --engine claude --arm A3 --out a3.json # no baseline or provenance
-./bench.sh --engine claude --arm A2 --out a2.json # daily rows only
-./bench.sh --engine claude --arm DEGRADED --out degraded.json
-./bench.sh --engine claude --strategy raw --out raw.json   # the control
-./bench.sh --engine claude --condition baseline --out baseline.json
-```
-
-Each writes a `config_hash` into every record. Group by it for the ablation matrix.
+That file is about *our code*, not the benchmark, which is why it is here and not in
+`benchmark_questions`. Our coverage gaps should never look like benchmark content.
 
 ## Reading the output
 
-`results.json` has one record per case, with keys matching the `query_runs` columns in
-`backend/migrations/0005_benchmark_runs.sql`, so loading a result file into Supabase is a field
-mapping rather than a translation. Per record: the resolved plan, the fact pack with
+`results.json` has one record per case, keyed to match the `query_runs` columns, so a push is
+a field mapping rather than a translation. Per record: the resolved plan, the fact pack with
 per-section token counts, the model's answer, the deterministic template answer (the control),
-the grounding rate, and per-stage timings.
+the grounding rate, model-reported usage, and per-stage timings.
 
-`compare.py` checks the window and the values. It does **not** grade prose — that is the
-separate scoring pass, and it needs the answer keys, which is why it is not part of the runner.
+Two different token measures, deliberately kept apart:
+
+| | What it is |
+|---|---|
+| `estimated_tokens`, `section_tokens` | the pack, measured with one reference tokenizer (chars÷4). **The study's independent variable.** |
+| `reported_output_tokens`, `reported_usage` | what the model says it spent. The input and cache figures include the claude CLI's own system prompt, so they are **not** a measure of context size. |
+
+Never mix them in one analysis.
+
+## When something fails
+
+| Symptom | Cause |
+|---|---|
+| `No bridge is listening on :8765` | start it with `.\run.ps1` |
+| `bridge ... has no Supabase credentials` | it started before you set the env vars; close the window and rerun |
+| `does not serve /benchmark` | a bridge older than the runner; close and rerun |
+| `could not read benchmark_questions` | sign-in failed; check the bridge window |
+| `column ... does not exist` on `-Push` | migration `0006` has not been run |
+| `cannot be loaded because running scripts is disabled` | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+
+To kill a stray bridge, match on the **command line**, not the process name — depending on how
+Python was installed the process may report as `python.exe` or `python3.12`:
+
+```powershell
+Get-CimInstance Win32_Process |
+  Where-Object { $_.CommandLine -like "*vc_bridge*" -and $_.Name -like "python*" } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+```
 
 ## Known gaps
 
-Check `spec/OPEN_ITEMS.md` for the live list. As of this branch:
+See `spec\OPEN_ITEMS.md` for the live list. As of this branch:
 
-- `sleep_efficiency`, `respiratory_rate` and `sleep_onset_time` have no `HealthMetric` case.
-- Absolute date ranges ("July 28–August 17") are not parsed.
-- "six months" is not a recognised period; it falls back to the 7-day default.
-- `stratifiedCompare` (weekday vs weekend, one metric grouped by another) is not implemented.
-- One question resolves to one metric; joint questions across several need J07.
+- `sleep_efficiency`, `respiratory_rate`, `sleep_onset_time`, `workout_duration`,
+  `deep_sleep_minutes` and `rem_sleep_minutes` have no `HealthMetric` case.
+- Absolute date ranges are not parsed by the resolver; the baseline tool caps at 90 days.
+- `stratifiedCompare` and `sourceBreakdown` are not implemented.
+- One question resolves to one metric in the semantic arm (J07).
 - **The mean is sample-count weighted by default**, while the oracle uses the equal-weight mean
-  of daily totals. Until that is settled, every mean will disagree. `:weighted` in the
-  interactive console flips it if you want to see the difference.
+  of daily totals. Until that is settled every mean disagrees. `:weighted` in the interactive
+  console flips it if you want to see the difference.
+- The app does not write `person_id` on every path, so most existing `query_runs` rows cannot
+  be joined to a benchmark question.
