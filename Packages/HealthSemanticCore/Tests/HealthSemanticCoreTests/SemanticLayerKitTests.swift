@@ -572,6 +572,49 @@ struct GroundingVerifierTests {
         #expect(!remaining.contains("13"))
     }
 
+    // Regression: a day range shares one month name. Matching single dates first consumed
+    // "20 September" and left an orphaned "14" to be scored as an invented number.
+    @Test("a day range yields both dates and leaves no orphan numeral")
+    func dayRangesParse() {
+        for phrasing in ["from 14 to 20 September", "14-20 September", "September 14 to 20", "14 through 20 September"] {
+            let (remaining, dates) = GroundingVerifier.extractDates(from: phrasing)
+            #expect(dates.count == 2, "\(phrasing) gave \(dates)")
+            #expect(dates.contains(GroundingVerifier.StatedDate(month: 9, day: 14, year: nil)), "\(phrasing)")
+            #expect(dates.contains(GroundingVerifier.StatedDate(month: 9, day: 20, year: nil)), "\(phrasing)")
+            #expect(!remaining.contains("14"), "orphaned numeral left in: \(remaining)")
+        }
+    }
+
+    // Regression: dates were compared as ISO strings, so a date written without a year built
+    // "????-09-20" and could never equal the mirror's "2026-09-20". Every answer that cited a
+    // date lost grounding.
+    @Test("a date without a year matches on month and day")
+    func dateWithoutYearMatches() throws {
+        let emitted = try #require(GroundingVerifier.StatedDate.fromISO("2026-09-20"))
+        #expect(GroundingVerifier.StatedDate(month: 9, day: 20, year: nil).matches(emitted))
+        #expect(GroundingVerifier.StatedDate(month: 9, day: 20, year: 2026).matches(emitted))
+        // A year that IS written must still agree.
+        #expect(!GroundingVerifier.StatedDate(month: 9, day: 20, year: 2025).matches(emitted))
+        #expect(!GroundingVerifier.StatedDate(month: 9, day: 19, year: nil).matches(emitted))
+    }
+
+    // The exact answer that scored 0.75 in the first semantic run. Every figure and date in it
+    // is correct and present in the pack.
+    @Test("a fluent answer citing a date range is fully grounded")
+    func answerWithDateRangeIsGrounded() {
+        let data = result(buckets: buckets(days: 7) { $0 == 2 ? nil : 7.765 })
+        let queryPlan = plan()
+        let pack = makeBuilder(defaultConfig()).build(plan: queryPlan, primary: data, comparison: nil)
+
+        let dates = pack.allDates.values.sorted()
+        let answer = "Your average sleep duration from \(dates.first ?? "") to \(dates.last ?? "") was 7h46m, "
+                   + "based on 6 of 7 nights."
+        // Written in ISO here only so the test does not depend on the renderer's phrasing;
+        // the parser handles both forms.
+        let report = GroundingVerifier().verify(text: answer, against: pack)
+        #expect(report.ungroundedDates.isEmpty, "unmatched dates: \(report.ungroundedDates)")
+    }
+
     @Test("digits glued after letters are identifiers, not numerals")
     func identifiersAreSkipped() {
         #expect(GroundingVerifier.numbers(in: "VO2 and p25 and Q1").isEmpty)

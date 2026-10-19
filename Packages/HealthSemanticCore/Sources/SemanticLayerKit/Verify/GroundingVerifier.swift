@@ -54,11 +54,13 @@ public struct GroundingVerifier: Sendable {
 
     public func verify(text: String, against pack: FactPack) -> GroundingReport {
         let emitted = Array(pack.allValues.values)
-        let emittedDates = Set(pack.allDates.values)
+        let emittedDates = pack.allDates.values.compactMap(StatedDate.fromISO)
 
         // Dates come out first so their numerals never reach the number scan.
         let (remaining, dates) = Self.extractDates(from: text)
-        let ungroundedDates = dates.filter { !emittedDates.contains($0) }
+        let ungroundedDates = dates
+            .filter { stated in !emittedDates.contains(where: { stated.matches($0) }) }
+            .map(\.description)
 
         let stated = Self.numbers(in: remaining)
         var grounded = 0
@@ -114,26 +116,88 @@ public struct GroundingVerifier: Sendable {
 
     static let monthPattern = "(January|February|March|April|May|June|July|August|September|October|November|December)"
 
-    /// Removes every date surface form and returns the ISO dates they denote, so a date never
-    /// reaches the number scan. Year defaults are not inferred — a date written without a year
-    /// matches any emitted date with the same month and day.
-    static func extractDates(from text: String) -> (remaining: String, dates: [String]) {
-        var remaining = text
-        var found: [String] = []
+    /// A date as the model wrote it. The year is optional because most prose omits it.
+    struct StatedDate: Equatable, CustomStringConvertible {
+        let month: Int
+        let day: Int
+        /// Only set when the model actually wrote a year.
+        let year: Int?
 
-        // "7 September 2025" / "7 September", optionally with a weekday in front.
-        let dayFirst = "([0-9]{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?\(monthPattern)(?:\\s+([0-9]{4}))?"
-        // "September 7 2025" / "September 7".
-        let monthFirst = "\(monthPattern)\\s+([0-9]{1,2})(?:st|nd|rd|th)?(?!\\s*,\\s*[0-9]{3})(?:\\s*,?\\s*([0-9]{4}))?"
+        /// Matched by month and day, and by year only when one was written.
+        ///
+        /// Comparing ISO strings instead meant a date written without a year — which is most
+        /// of them, since the formatter omits the year inside the reference year — could never
+        /// match an emitted "2026-09-20", and every answer that cited a date lost grounding.
+        func matches(_ emitted: StatedDate) -> Bool {
+            guard month == emitted.month, day == emitted.day else { return false }
+            guard let year else { return true }
+            return year == emitted.year
+        }
+
+        var description: String {
+            year.map { String(format: "%04d-%02d-%02d", $0, month, day) }
+                ?? String(format: "??-%02d-%02d", month, day)
+        }
+
+        static func fromISO(_ text: String) -> StatedDate? {
+            let parts = text.split(separator: "-")
+            guard parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]) else {
+                return nil
+            }
+            return StatedDate(month: m, day: d, year: y)
+        }
+    }
+
+    /// Removes every date surface form and returns the dates it denotes, so a date never
+    /// reaches the number scan.
+    ///
+    /// Ranges are taken before single dates. "14 to 20 September" shares one month name, so
+    /// matching single dates first would consume "20 September" and leave an orphaned "14"
+    /// to be scored as an invented number.
+    static func extractDates(from text: String) -> (remaining: String, dates: [StatedDate]) {
+        var remaining = text
+        var found: [StatedDate] = []
+        let ordinal = "(?:st|nd|rd|th)?"
+        let sep = "\\s*(?:to|-|–|—|through|until)\\s*"
+
+        // --- ranges, both orders -------------------------------------------------------
+        // "14 to 20 September 2026", "14-20 September"
+        let dayRange = "([0-9]{1,2})\(ordinal)\(sep)([0-9]{1,2})\(ordinal)\\s+\(monthPattern)(?:\\s+([0-9]{4}))?"
+        // "September 14 to 20", "September 14-20 2026"
+        let monthRange = "\(monthPattern)\\s+([0-9]{1,2})\(ordinal)\(sep)([0-9]{1,2})\(ordinal)(?:\\s*,?\\s*([0-9]{4}))?"
+
+        for (pattern, firstDay, secondDay, monthIndex, yearIndex) in
+            [(dayRange, 1, 2, 3, 4), (monthRange, 2, 3, 1, 4)] {
+            guard let regex = try? Regex(pattern) else { continue }
+            while let match = remaining.firstMatch(of: regex) {
+                let month = match.output[monthIndex].range.flatMap { monthNumber(String(remaining[$0])) }
+                let year = match.output[yearIndex].range.flatMap { Int(remaining[$0]) }
+                if let month {
+                    for index in [firstDay, secondDay] {
+                        if let day = match.output[index].range.flatMap({ Int(remaining[$0]) }) {
+                            found.append(StatedDate(month: month, day: day, year: year))
+                        }
+                    }
+                }
+                remaining.replaceSubrange(match.range, with: " ")
+            }
+        }
+
+        // --- single dates ---------------------------------------------------------------
+        // "7 September 2025" / "7th of September", optionally with a weekday in front.
+        let dayFirst = "([0-9]{1,2})\(ordinal)\\s+(?:of\\s+)?\(monthPattern)(?:\\s+([0-9]{4}))?"
+        // "September 7, 2025". The lookahead keeps "September 7,412 steps" out: that is a
+        // comma-grouped number, not a date.
+        let monthFirst = "\(monthPattern)\\s+([0-9]{1,2})\(ordinal)(?!\\s*,\\s*[0-9]{3})(?:\\s*,?\\s*([0-9]{4}))?"
 
         for (pattern, dayIndex, monthIndex, yearIndex) in [(dayFirst, 1, 2, 3), (monthFirst, 2, 1, 3)] {
             guard let regex = try? Regex(pattern) else { continue }
             while let match = remaining.firstMatch(of: regex) {
-                let day = match.output[dayIndex].range.map { String(remaining[$0]) }
-                let month = match.output[monthIndex].range.map { String(remaining[$0]) }
-                let year = match.output[yearIndex].range.map { String(remaining[$0]) }
-                if let day, let month, let index = monthNumber(month) {
-                    found.append(String(format: "%@-%02d-%02d", year ?? "????", index, Int(day) ?? 0))
+                let day = match.output[dayIndex].range.flatMap { Int(remaining[$0]) }
+                let month = match.output[monthIndex].range.flatMap { monthNumber(String(remaining[$0])) }
+                let year = match.output[yearIndex].range.flatMap { Int(remaining[$0]) }
+                if let day, let month {
+                    found.append(StatedDate(month: month, day: day, year: year))
                 }
                 remaining.replaceSubrange(match.range, with: " ")
             }
