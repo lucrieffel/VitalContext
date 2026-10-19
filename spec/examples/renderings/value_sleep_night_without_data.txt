@@ -1,0 +1,18 @@
+Question: How long did I sleep on the night of 2 to 3 September?
+
+=== prose ===
+Time asleep for the night ending 3 September: there is no data (0 of 1 night with data).
+There is no data in the period asked about, so there is no figure to give.
+
+=== fields ===
+Answer
+measurement: time asleep
+night ending: 3 September
+value: no data
+night with data: 0 of 1
+
+Limitations
+note: There is no data in the period asked about, so there is no figure to give.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "night ending": "3 September", "value": "no data", "night with data": "0 of 1"}, "Limitations": {"notes": ["There is no data in the period asked about, so there is no figure to give."]}}

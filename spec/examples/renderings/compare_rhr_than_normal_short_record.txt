@@ -1,0 +1,33 @@
+Question: Is my resting heart rate higher than normal?
+
+=== prose ===
+Resting heart rate, 14 September to 20 September, averaged 60.3 bpm across 7 of 7 days.
+From 17 August to 13 September it averaged 60.6 bpm across 14 of 28 days. The difference is -0.3 bpm (-0.4%).
+Recorded on 100% of days in the first period and 50% in the second.
+The record starts on 31 August and holds 21 days; 14 of the requested days come before it. There is not enough history before this period to say what is usual. The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+period: 14 September to 20 September
+average: 60.3 bpm
+days with data: 7 of 7
+
+Comparison
+period: 17 August to 13 September
+average: 60.6 bpm
+days with data: 14 of 28
+difference: -0.3 bpm
+difference in percent: -0.4%
+
+Coverage
+share of days with data, first period: 100%
+share of days with data, second period: 50%
+
+Limitations
+note: The record starts on 31 August and holds 21 days; 14 of the requested days come before it.
+note: There is not enough history before this period to say what is usual.
+note: The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "period": "14 September to 20 September", "average": "60.3 bpm", "days with data": "7 of 7"}, "Comparison": {"period": "17 August to 13 September", "average": "60.6 bpm", "days with data": "14 of 28", "difference": "-0.3 bpm", "difference in percent": "-0.4%"}, "Coverage": {"share of days with data, first period": "100%", "share of days with data, second period": "50%"}, "Limitations": {"notes": ["The record starts on 31 August and holds 21 days; 14 of the requested days come before it.", "There is not enough history before this period to say what is usual.", "The two periods are not equally well recorded, so the difference is less certain than it looks."]}}

@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-value-heart-rate-partial",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What was my average heart rate from 8 to 14 June?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-06-08",
+        "to": "2026-06-14"
+      }
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-06-08",
+      "to": "2026-06-14",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": {
+      "from": "2026-05-11",
+      "to": "2026-06-07",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -2.99537983984353,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Heart rate, 8 June to 14 June, averaged 64.7 bpm across 7 of 7 days.",
+      "values": {
+        "heart_rate.current": 64.66857142857143,
+        "heart_rate.n_days": 7,
+        "heart_rate.n_days_in_period": 7
+      },
+      "dates": {
+        "heart_rate.period_from": "2026-06-08",
+        "heart_rate.period_to": "2026-06-14"
+      },
+      "tokenCount": 17,
+      "ablatable": false
+    },
+    {
+      "name": "baseline",
+      "content": "This person's median over the four weeks before was 74.2 bpm, from 28 recorded days; this period sits -3.0 robust deviations from it.",
+      "values": {
+        "heart_rate.baseline": 74.15,
+        "heart_rate.z": -2.99537983984353,
+        "heart_rate.n_days_baseline": 28
+      },
+      "dates": {},
+      "tokenCount": 34,
+      "ablatable": true
+    },
+    {
+      "name": "limitations",
+      "content": "Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone.",
+      "values": {
+        "heart_rate.n_days_partial": 5
+      },
+      "dates": {
+        "heart_rate.partial1": "2026-06-08",
+        "heart_rate.partial2": "2026-06-09",
+        "heart_rate.partial3": "2026-06-10",
+        "heart_rate.partial4": "2026-06-11",
+        "heart_rate.partial5": "2026-06-12"
+      },
+      "tokenCount": 40,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 91,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "included",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

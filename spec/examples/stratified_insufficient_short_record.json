@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-insufficient",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Do I sleep longer in weeks when I exercise more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "week",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "exercise_minutes",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "week",
+    "grainEscalated": false,
+    "recordStart": "2026-08-31",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "insufficientData",
+    "reason": "shortRecord"
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 3 of the 26 weeks have both time asleep and exercise minutes.",
+      "values": {
+        "sleep_duration.n_periods": 3,
+        "sleep_duration.n_periods_in_range": 26
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-03-23",
+        "sleep_duration.period_to": "2026-09-20"
+      },
+      "tokenCount": 29,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "The weeks were not split into thirds, because too few weeks have both measures.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 20,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "The record starts on 31 August and holds 21 days; 161 of the requested days come before it. There were too few weeks with data for this, so it was not computed.",
+      "values": {
+        "sleep_duration.n_days_record": 21,
+        "sleep_duration.n_days_before_record": 161
+      },
+      "dates": {
+        "sleep_duration.record_start": "2026-08-31"
+      },
+      "tokenCount": 40,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 89,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

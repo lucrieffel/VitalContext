@@ -18,9 +18,15 @@ struct HeadlessRunner {
     func run() async -> Summary {
         var summary = Summary()
         let userID = AppEnvironment.shared.authViewModel.session?.userID ?? "unknown"
+        let personID = UserData.shared.dataSource == .synthetic ? UserData.shared.personID : nil
         let datasetSource = UserData.shared.dataSource == .synthetic
             ? AppEnvironment.shared.makeDatasetSource(personID: UserData.shared.personID)
             : nil
+        let referenceDate = await AppEnvironment.shared.resolveReferenceDate(
+            dataSource: UserData.shared.dataSource,
+            mode: UserData.shared.referenceDateMode,
+            personID: UserData.shared.personID
+        )
 
         for question in questions {
             for strategy in strategies {
@@ -32,14 +38,16 @@ struct HeadlessRunner {
                     shared: UserData.shared.shareWithTeam,
                     userID: userID,
                     sessionID: nil,
-                    datasetSource: datasetSource
+                    personID: personID,
+                    datasetSource: datasetSource,
+                    referenceDate: referenceDate
                 )
                 do {
                     let artifacts = try await runner.run(question: question)
                     await AppEnvironment.shared.experimentLogger.log(artifacts.record)
                     summary.logged += 1
                 } catch {
-                    await AppEnvironment.shared.experimentLogger.logFailure(question: question, error: error)
+                    await AppEnvironment.shared.experimentLogger.logFailure(question: question, error: error, personID: personID)
                     summary.failed += 1
                 }
             }

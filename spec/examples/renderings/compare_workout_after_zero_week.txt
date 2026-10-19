@@ -1,0 +1,23 @@
+Question: How did my workout time from 31 August to 6 September compare with the week before?
+
+=== prose ===
+Workout time, 31 August to 6 September, totalled 5h53m across 7 of 7 days.
+From 24 August to 30 August it totalled 0m across 7 of 7 days. The difference is +5h53m: higher. The earlier figure is zero, so no percent change is given.
+
+=== fields ===
+Answer
+measurement: workout time
+period: 31 August to 6 September
+total: 5h53m
+days with data: 7 of 7
+
+Comparison
+period: 24 August to 30 August
+total: 0m
+days with data: 7 of 7
+difference: +5h53m
+direction: higher
+note: The earlier figure is zero, so no percent change is given.
+
+=== json ===
+{"Answer": {"measurement": "workout time", "period": "31 August to 6 September", "total": "5h53m", "days with data": "7 of 7"}, "Comparison": {"period": "24 August to 30 August", "total": "0m", "days with data": "7 of 7", "difference": "+5h53m", "direction": "higher", "notes": ["The earlier figure is zero, so no percent change is given."]}}

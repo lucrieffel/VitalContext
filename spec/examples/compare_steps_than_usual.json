@@ -1,0 +1,113 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-steps-usual",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Did I walk more than usual last week?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-07",
+        "to": "2026-09-13"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-10",
+        "to": "2026-09-06"
+      }
+    },
+    "grain": "day",
+    "aggregator": "sum",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-10",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.6101696289190622,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps last week, 7 September to 13 September: 52,437 in total across 7 of 7 days recorded, or 7,491 per recorded day.",
+      "values": {
+        "steps.current": 7491.0,
+        "steps.n_days": 7,
+        "steps.n_days_in_period": 7,
+        "steps.total": 52437.0
+      },
+      "dates": {
+        "steps.period_from": "2026-09-07",
+        "steps.period_to": "2026-09-13"
+      },
+      "tokenCount": 30,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "Over the four weeks before, 10 August to 6 September, the total was 269,918 across 28 of 28 days recorded, or 9,640 per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -2,149 (-22.3%), lower.",
+      "values": {
+        "steps.prior": 9639.92857142857,
+        "steps.delta": -2148.9285714285706,
+        "steps.n_days_prior": 28,
+        "steps.n_days_in_period_prior": 28,
+        "steps.total_prior": 269918.0,
+        "steps.delta_pct": -22.29195533458309
+      },
+      "dates": {
+        "steps.prior_from": "2026-08-10",
+        "steps.prior_to": "2026-09-06"
+      },
+      "tokenCount": 62,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 92,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-sleep-workout-middle-peak",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Do I sleep longer in weeks when I work out more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "week",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "workout_duration",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "week",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and workout time.",
+      "values": {
+        "sleep_duration.n_periods": 26,
+        "sleep_duration.n_periods_in_range": 26
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-03-23",
+        "sleep_duration.period_to": "2026-09-20"
+      },
+      "tokenCount": 28,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Weeks were split into thirds by workout time per recorded day. Lowest third, 0m to 7m a day, 9 weeks: time asleep averaged 7h11m a night. Middle third, 7m to 11m a day, 9 weeks: time asleep averaged 7h19m a night. Highest third, 13m to 26m a day, 8 weeks: time asleep averaged 7h11m a night. Highest minus lowest: less than a minute, lower in the highest group. Time asleep does not go up or down steadily across the groups: it is highest in the middle group. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "sleep_duration.bucket1": 431.1085185185185,
+        "sleep_duration.bucket1.n": 9,
+        "workout_duration.bucket1.min": 0.0,
+        "workout_duration.bucket1.max": 6.583333333333333,
+        "sleep_duration.bucket2": 439.26925925925923,
+        "sleep_duration.bucket2.n": 9,
+        "workout_duration.bucket2.min": 6.82,
+        "workout_duration.bucket2.max": 11.285714285714286,
+        "sleep_duration.bucket3": 430.87166666666667,
+        "sleep_duration.bucket3.n": 8,
+        "workout_duration.bucket3.min": 12.68,
+        "workout_duration.bucket3.max": 25.6,
+        "sleep_duration.delta": -0.23685185185183855
+      },
+      "dates": {},
+      "tokenCount": 137,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "11 weeks in the window were under half recorded.",
+      "values": {
+        "sleep_duration.n_periods_thin": 11
+      },
+      "dates": {},
+      "tokenCount": 12,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 177,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

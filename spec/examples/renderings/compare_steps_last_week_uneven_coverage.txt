@@ -1,0 +1,36 @@
+Question: Did I walk more last week than the week before?
+
+=== prose ===
+Steps last week, 7 September to 13 September: 33,096 in total across 7 of 7 days recorded, or 4,728 per recorded day.
+From 31 August to 6 September, the total was 27,311 across 5 of 7 days recorded, or 5,462 per recorded day. The two periods are not equally well recorded, so they are compared per recorded day: a difference of -734 (-13.4%), lower. There is no steps data for 5 September, 6 September.
+Recorded on 100% of days in the first period and 71% in the second.
+The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== fields ===
+Answer
+measurement: steps
+period: 7 September to 13 September
+total: 33,096
+per recorded day: 4,728
+days with data: 7 of 7
+
+Comparison
+period: 31 August to 6 September
+total: 27,311
+per recorded day: 5,462
+days with data: 5 of 7
+no data on: 5 September, 6 September
+compared: per recorded day, because the periods are not equally well recorded
+difference: -734
+difference in percent: -13.4%
+direction: lower
+
+Coverage
+share of days with data, first period: 100%
+share of days with data, second period: 71%
+
+Limitations
+note: The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "7 September to 13 September", "total": "33,096", "per recorded day": "4,728", "days with data": "7 of 7"}, "Comparison": {"period": "31 August to 6 September", "total": "27,311", "per recorded day": "5,462", "days with data": "5 of 7", "no data on": "5 September, 6 September", "compared": "per recorded day, because the periods are not equally well recorded", "difference": "-734", "difference in percent": "-13.4%", "direction": "lower"}, "Coverage": {"share of days with data, first period": "100%", "share of days with data, second period": "71%"}, "Limitations": {"notes": ["The two periods are not equally well recorded, so the difference is less certain than it looks."]}}

@@ -9,6 +9,9 @@ struct ExperimentSessionRecord: Codable, Sendable, Identifiable {
     var userId: String
     var title: String?
     var dataSource: String?
+    // The dataset person this session's runs served, e.g. "VC-001". Mirrors data_source/condition
+    // living on both the session and its runs. Nil for HealthKit sessions. (inspector vars)
+    var personID: String?
     var condition: String?
     var semanticLayerVersion: String?
     var querySchemaVersion: String?
@@ -29,6 +32,7 @@ struct ExperimentSessionRecord: Codable, Sendable, Identifiable {
         case userId = "user_id"
         case title
         case dataSource = "data_source"
+        case personID = "person_id"
         case condition
         case semanticLayerVersion = "semantic_layer_version"
         case querySchemaVersion = "query_schema_version"

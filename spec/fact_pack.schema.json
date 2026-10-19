@@ -1,0 +1,867 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vitalcontext.local/schema/fact_pack/v2",
+  "title": "VitalContext FactPack",
+  "description": "The record of what the semantic layer built for one question under plan-then-execute. The model receives only the approved instructions, the answer format, the sections' content and the question (context_routing_rules.json global.model_input, FP-08); every other field is for the harness, verifiers and scorers and never reaches the model. Mirrors FactPack and FactSection in the Semantic Layer Implementation Specification v2.0 section 5.4, with pack-level fields added (FP-05, FP-07). Key naming and units follow spec/display_conventions.yaml; section rules follow spec/context_routing_rules.json. Cross-field rules that JSON Schema cannot express are checked by Context Engineering.",
+  "x-status": "Owned by Context Engineering & Evaluation. FP-01 and FP-02 DECIDED (section names; per-section tokenCount and ablatable). PROPOSED: FP-03 payload, FP-04 values keys, FP-05 pack-level fields, FP-06 the dates mirror, FP-07 degradedContext, FP-10 ablation, CTX-30 resolved.referenceDate and timeZone. QueryPlan mirrors Semantic Architecture's type (spec 5.2). Freeze before the first scored run.",
+  "x-qualifiers": [
+    "current",
+    "prior",
+    "total",
+    "per_day",
+    "total_prior",
+    "baseline",
+    "first",
+    "last",
+    "min",
+    "max",
+    "median",
+    "p25",
+    "p75",
+    "threshold",
+    "bucket1",
+    "bucket2",
+    "bucket3",
+    "bucket1.min",
+    "bucket1.max",
+    "bucket2.min",
+    "bucket2.max",
+    "bucket3.min",
+    "bucket3.max",
+    "src_watch",
+    "src_phone",
+    "src_third_party_app",
+    "src_user_entered",
+    "delta",
+    "source_gap",
+    "slope",
+    "mad",
+    "delta_pct",
+    "coverage_pct",
+    "coverage_pct_prior",
+    "z",
+    "n_days",
+    "n_days_prior",
+    "n_days_in_period",
+    "n_days_in_period_prior",
+    "n_days_baseline",
+    "n_days_qualifying",
+    "n_days_empty",
+    "n_days_empty_all",
+    "n_days_empty_metric_only",
+    "n_days_single_gaps",
+    "n_days_before_record",
+    "n_days_partial",
+    "n_days_record",
+    "n_periods",
+    "n_periods_in_range",
+    "n_periods_excluded",
+    "n_periods_thin",
+    "n_gap_runs",
+    "n_devices",
+    "longest_run",
+    "current_run",
+    "bucket1.n",
+    "bucket2.n",
+    "bucket3.n",
+    "src_watch.n_days",
+    "src_phone.n_days",
+    "src_third_party_app.n_days",
+    "src_user_entered.n_days",
+    "gap<N>.n_days",
+    "day<N>"
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runID",
+    "configHash",
+    "representation",
+    "degradedContext",
+    "ablation",
+    "question",
+    "plan",
+    "resolved",
+    "status",
+    "sections",
+    "totalTokens",
+    "tokenizer",
+    "truncated",
+    "droppedSections",
+    "rowTruncation",
+    "sectionStatus"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "2"
+    },
+    "runID": {
+      "type": "string",
+      "minLength": 1
+    },
+    "configHash": {
+      "type": "string",
+      "minLength": 1,
+      "description": "LayerConfig.hash (invariant I6)."
+    },
+    "representation": {
+      "type": "string",
+      "enum": [
+        "daily",
+        "semantic",
+        "full"
+      ],
+      "description": "LayerConfig.representation: daily is arm A2, semantic A3, full A4 (and A5, A6). Lets a pack identify its arm without decoding configHash."
+    },
+    "degradedContext": {
+      "type": "boolean",
+      "description": "FP-07: true in the degraded-context arm (CTX-20) and false in every other arm. When true, representation is full and comparison and baseline are configOff wherever they apply (context_routing_rules.json degraded_context_arm.marker)."
+    },
+    "ablation": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "baseline",
+          "coverage",
+          "provenance",
+          "limitations"
+        ]
+      },
+      "description": "FP-10: the sections switched off in a single-section ablation (section_policy.config_switches.ablations); empty in every other pack."
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1
+    },
+    "plan": {
+      "$ref": "#/$defs/QueryPlan"
+    },
+    "resolved": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Resolved"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the executor actually used. Null for clarify and refuse packs, which retrieve nothing."
+    },
+    "status": {
+      "$ref": "#/$defs/Status"
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/FactSection"
+      },
+      "description": "Ordered by section_policy.render_order in context_routing_rules.json: primary, then comparison or stratification, then coverage, baseline, provenance, limitations."
+    },
+    "totalTokens": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sum of every included section's tokenCount."
+    },
+    "tokenizer": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The counter that produced every tokenCount in this pack, e.g. chars-over-4-v1 or afm-tokenCount-v1. Counts from different tokenizers are never mixed in one analysis (spec 6.7)."
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "True when a section was dropped for budget, or when the protected set alone exceeded the budget."
+    },
+    "droppedSections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "tokenCount"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/SectionName"
+          },
+          "tokenCount": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "description": "Sections dropped for budget, in drop order, each with the tokens it would have cost."
+    },
+    "rowTruncation": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rowsAvailable",
+            "rowsEmitted"
+          ],
+          "properties": {
+            "rowsAvailable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rowsEmitted": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      ],
+      "description": "A2 packs only: daily rows in the window, and rows that fit the intent's token ceiling, newest first (the A1s truncation rule). truncated is true when rowsEmitted < rowsAvailable. null for every other representation."
+    },
+    "sectionStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "primary",
+        "comparison",
+        "stratification",
+        "coverage",
+        "baseline",
+        "provenance",
+        "limitations"
+      ],
+      "properties": {
+        "primary": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "comparison": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "stratification": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "coverage": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "baseline": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "provenance": {
+          "$ref": "#/$defs/SectionState"
+        },
+        "limitations": {
+          "$ref": "#/$defs/SectionState"
+        }
+      },
+      "description": "Why each section is or is not in the pack. Gives per-section fire rates (context engineering spec section 5) and separates a sparse pack from a degraded one."
+    }
+  },
+  "$defs": {
+    "MetricID": {
+      "type": "string",
+      "enum": [
+        "sleep_duration",
+        "sleep_efficiency",
+        "deep_sleep_minutes",
+        "rem_sleep_minutes",
+        "sleep_onset_time",
+        "sleep_consistency",
+        "steps",
+        "exercise_minutes",
+        "workout_duration",
+        "active_energy",
+        "walking_distance",
+        "heart_rate",
+        "resting_heart_rate",
+        "hrv_sdnn",
+        "respiratory_rate",
+        "vo2_max"
+      ],
+      "description": "The 16 catalog metric ids from spec/registry-v1.json. Never a HealthKit type identifier."
+    },
+    "SectionName": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "comparison",
+        "stratification",
+        "coverage",
+        "baseline",
+        "provenance",
+        "limitations"
+      ]
+    },
+    "SectionState": {
+      "type": "string",
+      "enum": [
+        "included",
+        "notTriggered",
+        "configOff",
+        "droppedForBudget",
+        "notApplicable",
+        "notInRepresentation"
+      ],
+      "description": "included: in sections. notTriggered: a conditional section whose trigger did not fire. configOff: excluded by a LayerConfig include switch (for a required section, the degraded-context arm). droppedForBudget: listed in droppedSections. notApplicable: the operation has no such section. notInRepresentation: the pack's representation does not carry this section (A2 carries primary only)."
+    },
+    "Operation": {
+      "type": "string",
+      "enum": [
+        "value",
+        "compare",
+        "trend",
+        "distribution",
+        "stratifiedCompare",
+        "sourceBreakdown",
+        "streak"
+      ]
+    },
+    "Intent": {
+      "type": "string",
+      "enum": [
+        "longitudinal_trend",
+        "cross_metric_relation",
+        "data_quality",
+        "clarify",
+        "refuse"
+      ],
+      "description": "clarify and refuse are first-class plan outcomes, not error states."
+    },
+    "Grain": {
+      "type": "string",
+      "enum": [
+        "day",
+        "week",
+        "month"
+      ]
+    },
+    "Aggregator": {
+      "type": "string",
+      "enum": [
+        "sum",
+        "mean",
+        "min",
+        "max",
+        "last",
+        "percentile"
+      ]
+    },
+    "RefusalReason": {
+      "type": "string",
+      "enum": [
+        "diagnostic",
+        "outOfScope",
+        "noData",
+        "unanswerable"
+      ]
+    },
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "reason"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "noData",
+            "insufficientData",
+            "partial",
+            "notRetrieved"
+          ],
+          "description": "ok: the operation ran. noData: no value in the window (rule R18). insufficientData: below the operation floor, so it did not run (rule R12). partial: ran, but a requested part could not be computed. notRetrieved: clarify or refuse."
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "enum": [
+                "belowFloor",
+                "shortRecord",
+                "beforeRecordStart",
+                "sleepNotStaged",
+                "perSourceUnavailable",
+                "belowMinCoverage"
+              ]
+            }
+          ],
+          "description": "shortRecord and beforeRecordStart: rule R29. sleepNotStaged: rule R21. belowFloor: rule R12 without a short record. belowMinCoverage: a compare window below min_coverage_pct (operations.compare.sparse_window)."
+        }
+      }
+    },
+    "DateRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "isPartial"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date"
+        },
+        "to": {
+          "type": "string",
+          "format": "date"
+        },
+        "isPartial": {
+          "type": "boolean",
+          "description": "today, thisWeek and thisMonth run to the reference date and are partial (rule R02)."
+        }
+      }
+    },
+    "Resolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "period",
+        "comparisonPeriod",
+        "baselinePeriod",
+        "grainUsed",
+        "grainEscalated",
+        "recordStart",
+        "recordEnd",
+        "floorApplied",
+        "baselineZ",
+        "baselineDays",
+        "referenceDate",
+        "timeZone"
+      ],
+      "properties": {
+        "period": {
+          "$ref": "#/$defs/DateRange"
+        },
+        "comparisonPeriod": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DateRange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baselinePeriod": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/DateRange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The window the baseline section was computed over, when it was computed."
+        },
+        "grainUsed": {
+          "$ref": "#/$defs/Grain"
+        },
+        "grainEscalated": {
+          "type": "boolean",
+          "description": "True when grain_selection step 3 moved to a finer grain than plan.grain."
+        },
+        "recordStart": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The person's first day of data (rule R29)."
+        },
+        "recordEnd": {
+          "oneOf": [
+            {
+              "type": "string",
+              "format": "date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The person's last day of data. With recordStart it gives the record's length, n_days_record (R29)."
+        },
+        "floorApplied": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The operation floor actually applied (trend 8, distribution 10, stratifiedCompare 15, streak 14), or null for operations without one. Below the routing rules' value only in the degraded-context arm (trendFloorOverride)."
+        },
+        "baselineZ": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The robust z the executor computed for the baseline trigger (CTX-11), on the daily basis of CTX-18, whether or not the section fired; null when fewer than 14 days were recorded or the baseline has no spread (MAD 0). Metadata for audit: never rendered to the model."
+        },
+        "baselineDays": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Recorded days in the baseline window (CTX-18), whether or not the section fired; null when the operation has no baseline."
+        },
+        "referenceDate": {
+          "type": "string",
+          "format": "date",
+          "description": "CTX-30: the reference clock's 'today', which every relative period resolves against."
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1,
+          "description": "CTX-30: the reference clock's IANA time zone, such as America/Los_Angeles."
+        }
+      }
+    },
+    "ScopeDecision": {
+      "description": "Exactly one of answer, clarify, or refuse.",
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "answer"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "clarify"
+          ],
+          "properties": {
+            "clarify": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason",
+                "candidates"
+              ],
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "candidates": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "refuse"
+          ],
+          "properties": {
+            "refuse": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "reason"
+              ],
+              "properties": {
+                "reason": {
+                  "$ref": "#/$defs/RefusalReason"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "PeriodSpec": {
+      "description": "Exactly one case. The planner emits the case; the registry's temporal_resolution table and calendar block resolve it to dates. context_routing_rules.json period_tokens maps every registry token to a case.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lastNight"
+          ],
+          "properties": {
+            "lastNight": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "relativeDays"
+          ],
+          "properties": {
+            "relativeDays": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "calendarWeek"
+          ],
+          "properties": {
+            "calendarWeek": {
+              "type": "integer",
+              "minimum": -52,
+              "maximum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "calendarMonth"
+          ],
+          "properties": {
+            "calendarMonth": {
+              "type": "integer",
+              "minimum": -12,
+              "maximum": 0
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "absoluteRange"
+          ],
+          "properties": {
+            "absoluteRange": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "to": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entityOffset"
+          ],
+          "properties": {
+            "entityOffset": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "offset"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "day",
+                    "sleep_session",
+                    "workout"
+                  ]
+                },
+                "offset": {
+                  "type": "integer",
+                  "maximum": 0,
+                  "description": "The oracle (rule R23) reads -1 as the current entity; see open conflict OC-07, owned by Semantic Architecture."
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "StratificationSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric"
+      ],
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/MetricID",
+          "description": "The grouping metric. Differs from the target and is named in the question; the executor never chooses it."
+        },
+        "buckets": {
+          "type": "integer",
+          "const": 3,
+          "description": "Terciles, lowest first (rule R14)."
+        }
+      }
+    },
+    "QueryPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent",
+        "scope",
+        "metrics",
+        "period",
+        "grain",
+        "aggregator",
+        "operation",
+        "filters"
+      ],
+      "properties": {
+        "intent": {
+          "$ref": "#/$defs/Intent"
+        },
+        "scope": {
+          "$ref": "#/$defs/ScopeDecision"
+        },
+        "metrics": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "$ref": "#/$defs/MetricID"
+          },
+          "description": "The target metric. Empty for clarify, and for refuse with no related metric. maxItems 1 is open conflict OC-06."
+        },
+        "period": {
+          "$ref": "#/$defs/PeriodSpec"
+        },
+        "comparisonPeriod": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PeriodSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "grain": {
+          "$ref": "#/$defs/Grain"
+        },
+        "aggregator": {
+          "$ref": "#/$defs/Aggregator"
+        },
+        "operation": {
+          "$ref": "#/$defs/Operation"
+        },
+        "stratifyBy": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StratificationSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Filter shape is Semantic Architecture's; the streak condition encoding is open (OC-12)."
+        }
+      }
+    },
+    "FactSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "content",
+        "values",
+        "dates",
+        "tokenCount",
+        "ablatable"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/SectionName"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Rendered, model-facing, per display_conventions.yaml. Carries 6h12m, never 372 (invariant I4)."
+        },
+        "values": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
+          },
+          "additionalProperties": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "description": "Machine-readable mirror in CANONICAL units, keyed <metric_id>.<qualifier>. null means no data. Keys are unique across the whole pack."
+        },
+        "dates": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "format": "date"
+          },
+          "description": "Every calendar date rendered in content, as YYYY-MM-DD."
+        },
+        "tokenCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Invariant I5."
+        },
+        "ablatable": {
+          "type": "boolean",
+          "description": "Invariant I5. False for primary and for the operation's other required sections (CTX-13)."
+        }
+      }
+    }
+  }
+}

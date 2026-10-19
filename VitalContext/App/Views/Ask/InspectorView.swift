@@ -14,6 +14,7 @@ struct InspectorView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    runConfigSection
                     contextWindowSection
                     if let plan = record.queryPlan { planSection(plan) }
                     timingSection
@@ -37,6 +38,14 @@ struct InspectorView: View {
         }
     }
 
+    private var runConfigSection: some View {
+        card("Run configuration") {
+            row("person", record.personID ?? "—")
+            row("condition", record.condition)
+            row("data source", record.dataSource)
+        }
+    }
+
     private var contextWindowSection: some View {
         let used = record.estimatedTokens
         let limit = ModelLimits.contextWindowTokens
@@ -47,6 +56,10 @@ struct InspectorView: View {
                 .foregroundStyle(Theme.Palette.primaryText)
             ProgressView(value: fraction)
                 .tint(fraction > 0.9 ? Theme.Palette.negative : Theme.Palette.accent)
+            // Per-stage token estimates (chars÷4; Foundation Models exposes no true count).
+            row("prompt", "~\(record.promptTokens ?? used) tok")
+            row("completion", "~\(record.completionTokens ?? 0) tok")
+            row("total", "~\(record.totalTokens ?? used) tok")
         }
     }
 

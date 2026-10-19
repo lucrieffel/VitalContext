@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-compare-rhr",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What did my resting heart rate do from 28 July to 3 August, compared with the four weeks before?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-07-28",
+        "to": "2026-08-03"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-06-30",
+        "to": "2026-07-27"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-07-28",
+      "to": "2026-08-03",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-06-30",
+      "to": "2026-07-27",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-06-30",
+      "to": "2026-07-27",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": 6.602668046849116,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Resting heart rate, 28 July to 3 August, averaged 71.9 bpm across 7 of 7 days.",
+      "values": {
+        "resting_heart_rate.current": 71.92857142857143,
+        "resting_heart_rate.n_days": 7,
+        "resting_heart_rate.n_days_in_period": 7
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-07-28",
+        "resting_heart_rate.period_to": "2026-08-03"
+      },
+      "tokenCount": 20,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 30 June to 27 July it averaged 61.6 bpm across 28 of 28 days. The difference is +10.4 bpm (+16.8%): higher.",
+      "values": {
+        "resting_heart_rate.prior": 61.56785714285714,
+        "resting_heart_rate.delta": 10.360714285714288,
+        "resting_heart_rate.n_days_prior": 28,
+        "resting_heart_rate.n_days_in_period_prior": 28,
+        "resting_heart_rate.delta_pct": 16.828122280874762
+      },
+      "dates": {
+        "resting_heart_rate.prior_from": "2026-06-30",
+        "resting_heart_rate.prior_to": "2026-07-27"
+      },
+      "tokenCount": 28,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 48,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

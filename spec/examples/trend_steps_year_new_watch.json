@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-trend-steps-new-watch",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Have my steps changed over the past year?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "relativeDays": 365
+    },
+    "comparisonPeriod": null,
+    "grain": "month",
+    "aggregator": "sum",
+    "operation": "trend",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2025-09-21",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "month",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 8,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Steps over the past year by calendar month, per recorded day, 21 September 2025 to 20 September: 5,776 a day in October 2025 and 5,956 a day in August 2026, a change of +180, a least-squares slope of +52 per month. 11 of the 11 months in the window have data. The direction is upward.",
+      "values": {
+        "steps.first": 5776.04,
+        "steps.last": 5955.578947368421,
+        "steps.delta": 179.53894736842085,
+        "steps.slope": 52.03392292805313,
+        "steps.n_periods": 11,
+        "steps.n_periods_in_range": 11
+      },
+      "dates": {
+        "steps.period_from": "2025-09-21",
+        "steps.period_to": "2026-09-20",
+        "steps.first_from": "2025-10-01",
+        "steps.last_from": "2026-08-01"
+      },
+      "tokenCount": 71,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "The part-months at each end of the window, September 2025 and September 2026, were left out. 2 watches recorded over the days shown; figures from 15 March on come from a different watch than those before.",
+      "values": {
+        "steps.n_devices": 2
+      },
+      "dates": {
+        "steps.edge1": "2025-09-21",
+        "steps.edge2": "2026-09-01",
+        "steps.device_change": "2026-03-15"
+      },
+      "tokenCount": 51,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 122,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

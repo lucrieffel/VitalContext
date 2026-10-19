@@ -1,0 +1,542 @@
+# Display conventions and values-mirror contract
+#
+# version: 3
+# owner:   Context Engineering & Evaluation
+# status:  PROPOSED (FP-03, FP-04, DC-01..DC-13). Freeze before the first scored run.
+#
+# Fixes three things every fact pack depends on:
+#   1. how each number is rendered for the model (invariant I4),
+#   2. how the machine-readable `values` and `dates` mirrors are keyed, and
+#   3. how a rendered form parses back to the canonical value, so grounding
+#      compares numbers to numbers and never parses prose for meaning.
+#
+# Consumers that must agree, byte for byte: the Swift ValueFormatter,
+# FactPackBuilder, TemplateRenderer and GroundingVerifier, and Context
+# Engineering's reference implementation and checks, which carry a test vector
+# for every rule below.
+
+# ---------------------------------------------------------------------------
+# 1. The values mirror
+# ---------------------------------------------------------------------------
+
+version: 3
+
+values_mirror_contract:
+  key_format: "<metric_id>.<qualifier>"
+  bare_metric_id_allowed: false
+  units: canonical only, never the display unit
+  null_means: no data. A null is never rendered as 0.
+  uniqueness: >
+    A key appears in at most one section of a pack. Consumers flatten every
+    section's values into one dict, so a key repeated with a different value in
+    a second section silently overwrites the first. Use the _prior
+    qualifier for the comparison window instead of repeating a key.
+  metrics_allowed: >
+    Only the plan's target metric and its stratifyBy metric. Any other metric
+    id in a key is an off-plan value and a builder defect.
+
+  # Closed qualifier list. spec/fact_pack.schema.json carries the same list as
+  # a regular expression; the two must not drift. Group determines how the
+  # value renders (section 4).
+  qualifiers:
+    level:            # canonical unit of the metric
+      current:        "headline value for the primary window, the plan's aggregator over the window; per recorded day only where R25 or R28 applies (see context_routing_rules.json operations)"
+      prior:          the same figure for the comparison window
+      total:          the window total beside a per-recorded-day current, under rule R28 (compare with windows of different lengths)
+      per_day:        "baseline section only, when the plan's aggregator is sum: the primary window's mean per recorded day, the basis its z is computed on (CTX-18)"
+      total_prior:    the same for the comparison window
+      baseline:       rolling median of the baseline window
+      first:          first bucket value of a trend
+      last:           last bucket value of a trend
+      min:            smallest daily value in the window
+      max:            largest daily value in the window
+      median:         median of daily values
+      p25:            first quartile, inclusive linear method (rule R11)
+      p75:            third quartile, inclusive linear method (rule R11)
+      threshold:      the streak condition value
+      bucket1:        target-metric mean in the LOWEST tercile of the grouping metric (rule R14)
+      bucket2:        middle tercile
+      bucket3:        HIGHEST tercile
+      bucket1.min:    lower edge of the tercile, keyed on the GROUPING metric
+      bucket1.max:    upper edge of the tercile, keyed on the grouping metric
+      bucket2.min:    as above
+      bucket2.max:    as above
+      bucket3.min:    as above
+      bucket3.max:    as above
+      src_watch:            daily mean written by the watch, days it wrote
+      src_phone:            daily mean written by the phone
+      src_third_party_app:  daily mean written by a third-party app
+      src_user_entered:     daily mean entered by hand
+    difference:       # canonical unit, signed
+      delta: >
+        compare: current minus prior.  trend: last minus first.
+        stratifiedCompare: bucket3 minus bucket1 (highest minus lowest).
+      source_gap:     priority source minus the next source, over days both wrote
+      slope:          "trend only, least-squares slope across bucket values, per bucket (rule R10); rendered with its grain, as +308 per month"
+    spread:           # canonical unit, unsigned
+      mad:            median absolute deviation of the baseline window, unscaled
+    ratio:
+      delta_pct:          signed percent change of current over prior; omitted when prior is 0 or null
+      coverage_pct:       days with a value as a percent of days in the primary window
+      coverage_pct_prior: the same for the comparison window
+      z:                  "robust z, (x - baseline) / (1.4826 * mad), where x is per_day when the plan's aggregator is sum and current otherwise (CTX-18); unitless"
+    count:            # unitless whole numbers
+      n_days:                   days (nights, for sleep) with a value in the primary window
+      n_days_prior:             the same for the comparison window
+      n_days_in_period:         calendar days (nights) in the primary window
+      n_days_in_period_prior:   the same for the comparison window
+      n_days_baseline:          days with a value in the baseline window
+      n_days_qualifying:        "streak: days meeting the condition"
+      n_days_empty:             days with no value for this metric
+      n_days_empty_all:         of those, days with no value for any of the directly recorded metrics steps, walking_distance, heart_rate, active_energy, sleep_duration (oracle DIRECT_METRICS, rule R26); sleep_consistency and workout_duration do not count
+      n_days_empty_metric_only: of those, days where at least one of those directly recorded metrics has a value (rule R26)
+      n_days_single_gaps:       empty days that are not part of a run of two or more
+      n_days_before_record:     requested days that precede the person's record start (rule R29)
+      n_days_partial:           "heart rate: days with a value but fewer than 20 hours of readings (rule R19, CTX-25)"
+      n_days_record:            days in the person's whole record
+      n_periods:                trend and bucket points actually used
+      n_periods_in_range:       periods of the chosen grain inside the resolved window
+      n_periods_excluded:       periods left out because one measure had no value (rule R20)
+      n_periods_thin:           periods under half covered among every period of the grain in the window, as the oracle's periodsUnderHalfCovered; under stratifiedCompare each metric is counted separately, excluded periods included (rule R20, open conflict OC-15)
+      n_gap_runs:               runs of two or more consecutive empty days
+      n_devices:                distinct watches that wrote in the window
+      longest_run:              "streak: longest run of qualifying days"
+      current_run:              "streak: run ending on the last day of the window (rule R13)"
+      bucket1.n:                periods in the lowest tercile
+      bucket2.n:                periods in the middle tercile
+      bucket3.n:                periods in the highest tercile
+      src_watch.n_days:         days the watch wrote a value
+      src_phone.n_days:         days the phone wrote a value
+      src_third_party_app.n_days: days a third-party app wrote a value
+      src_user_entered.n_days:  days with a hand-entered value
+      gap<N>.n_days:            length in days of the Nth gap run, N from 1 to 20, oldest first
+    daily:            # A2 (representation daily) only, canonical unit of the metric
+      day<N>:         "the daily value on row N of an A2 pack, N from 1, newest first; null when the day has no value. Its date is the dates-mirror entry of the same key"
+
+# ---------------------------------------------------------------------------
+# 2. The dates mirror
+# ---------------------------------------------------------------------------
+
+dates_mirror_contract:
+  field: FactSection.dates
+  key_format: "<metric_id>.<name>"       # name is lowercase snake_case, not a closed list
+  value_format: "YYYY-MM-DD"             # local date in the reference time zone
+  rule: >
+    Every calendar date rendered in content has an entry in the same section's
+    dates mirror. Dates are matched as dates, never as numbers, so "7 September"
+    does not read as an ungrounded 7.
+  render:
+    day:         "{d} {Month}"           # 7 September
+    day_weekday: "{Weekday} {d} {Month}" # Monday 7 September
+    other_year:  "{d} {Month} {yyyy}"    # 31 August 2025; the year appears only when it differs from the reference date's year
+    month:       "{Month} {yyyy}"        # October 2025; a month bucket always carries its year
+    range:       "{start} to {end}"      # 7 September to 13 September
+  window_dates: >
+    Every answer pack's primary section names the resolved window's first and
+    last day and mirrors them as <metric>.period_from and <metric>.period_to
+    (DC-11), after the registry phrase when there is one: "last week, 7
+    September to 13 September". A comparison section does the same for its
+    window with prior_from and prior_to. When the window reaches before the
+    person's record start, primary also names the span actually covered:
+    "the record covers only 31 August to 20 September". The narrator never
+    has to compute a date.
+  verifier_rule: >
+    Before extracting numerals, a verifier removes every date surface form:
+    "{d} {Month}", "{Month} {d}", day ranges "{d1}-{d2} {Month}" and
+    "{Month} {d1}-{d2}", each with an optional weekday before and an optional
+    year after, and "{Month} {yyyy}". Full month names match in any case;
+    three-letter abbreviations only when capitalised. Each removed form is
+    matched against the dates mirror by month and day (and year when
+    written). An unmatched date is reported as an ungrounded date,
+    separately from ungrounded numbers.
+
+# ---------------------------------------------------------------------------
+# 3. Rounding
+# ---------------------------------------------------------------------------
+
+rounding:
+  mode: half away from zero
+  algorithm: >
+    Take the shortest decimal string that round-trips to the double (Python
+    repr, Swift String(describing:)), parse it as a decimal, and round it to
+    the convention's places with ties away from zero (Python
+    decimal.ROUND_HALF_UP on the magnitude; Swift NSDecimalRound with .plain).
+    Do not scale the double first ((x * 10).rounded() / 10) and do not use
+    String(format: "%.1f"): both disagree at ties. Test vectors:
+    15.549999999999999 -> 15.5, 61.55 -> 61.6, 42.5 -> 43.
+  note: >
+    Python's round() is banker's rounding (round(0.5) == 0, round(2.5) == 2)
+    and must not be used. A tie rounded two ways produces a different rendered
+    number and breaks invariant I10 across the Swift and Python paths.
+  when: render time only. The values mirror holds the unrounded canonical value.
+  differences: >
+    A difference or percentage is computed from the unrounded values and then
+    rounded, so it can differ by one unit from the difference of the rendered
+    figures (71.94 and 61.55 render 71.9 and 61.6 with a difference of +10.4).
+    Verifiers compare against the mirror, never against rendered figures.
+  order: round the whole quantity first, then split it (359.6 min rounds to 360 and renders 6h00m, never 5h60m)
+
+# ---------------------------------------------------------------------------
+# 4. Per-unit conventions
+# ---------------------------------------------------------------------------
+
+canonical_units:
+  sleep_duration:       min
+  sleep_efficiency:     percent
+  deep_sleep_minutes:   min
+  rem_sleep_minutes:    min
+  sleep_onset_time:     min_from_midnight   # signed; negative is the evening before the wake date (SL-02, dataset v1.1)
+  sleep_consistency:    min                 # sample SD of bedtime over 28 nights (SL-01, dataset v1.1, rule R15)
+  steps:                count
+  exercise_minutes:     min
+  workout_duration:     min
+  active_energy:        kcal
+  walking_distance:     m
+  heart_rate:           count/min
+  resting_heart_rate:   count/min
+  hrv_sdnn:             ms
+  respiratory_rate:     count/min
+  vo2_max:              "mL/(kg*min)"
+
+conventions:
+
+  - unit: min
+    applies_to: [sleep_duration, deep_sleep_minutes, rem_sleep_minutes,
+                 exercise_minutes, workout_duration, sleep_consistency]
+    rule: round to the whole minute; below 60, minutes only; at or above 60, hours and zero-padded minutes
+    render_below_60: "{m}m"
+    render_at_or_above_60: "{h}h{mm}m"
+    examples: ["372 -> 6h12m", "64 -> 1h04m", "420 -> 7h00m", "45 -> 45m", "0 -> 0m", "474.1667 -> 7h54m"]
+    parse_back: "h*60 + m"
+    precision_phrase: a minute
+
+  - unit: count
+    applies_to: [steps]
+    rule: whole number, comma thousands separator; the noun comes from the sentence
+    render: "{n:,}"
+    examples: ["9412 -> 9,412", "6388.9032 -> 6,389"]
+    parse_back: strip commas
+    precision_phrase: one step
+
+  - unit: count/min
+    applies_to: [heart_rate, resting_heart_rate]
+    rule: one decimal, then bpm
+    render: "{n:.1f} bpm"
+    examples: ["71.9286 -> 71.9 bpm", "61.5679 -> 61.6 bpm", "49.4 -> 49.4 bpm"]
+    parse_back: identity
+    precision_phrase: a tenth of a beat per minute
+
+  - unit: count/min
+    applies_to: [respiratory_rate]
+    rule: one decimal, then breaths/min, so a breathing rate never reads as a heart rate
+    render: "{n:.1f} breaths/min"
+    examples: ["14.26 -> 14.3 breaths/min"]
+    parse_back: identity
+    precision_phrase: a tenth of a breath per minute
+
+  - unit: ms
+    applies_to: [hrv_sdnn]
+    rule: whole number, then ms
+    render: "{n} ms"
+    examples: ["42.4 -> 42 ms"]
+    parse_back: identity
+    precision_phrase: one millisecond
+
+  - unit: kcal
+    applies_to: [active_energy]
+    rule: whole number, comma thousands separator, then kcal
+    render: "{n:,} kcal"
+    examples: ["612.4 -> 612 kcal", "1240 -> 1,240 kcal"]
+    parse_back: strip commas
+    precision_phrase: one kilocalorie
+
+  - unit: percent
+    applies_to: [sleep_efficiency]
+    rule: whole percent at or above 10, one decimal below 10
+    render_at_or_above_10: "{n}%"
+    render_below_10: "{n:.1f}%"
+    examples: ["93.4 -> 93%", "8.25 -> 8.3%"]
+    parse_back: identity
+    precision_phrase: a tenth of a percentage point   # deltas render to a tenth of a point
+    note: stored 0 to 100, never as a 0 to 1 fraction
+
+  - unit: m
+    applies_to: [walking_distance]
+    rule: >
+      round to the whole metre first; at or above 1000, kilometres to one
+      decimal; below 1000, whole metres. The branch is chosen on the rounded
+      metres, so 999.6 renders as 1.0 km.
+    render_at_or_above_1000: "{km:.1f} km"
+    render_below_1000: "{n} m"
+    examples: ["8432 -> 8.4 km", "640.2 -> 640 m", "999.6 -> 1.0 km"]
+    parse_back: "km * 1000"
+    precision_phrase: one metre
+    verifier_note: >
+      A verifier reads a km figure as metres only (parse_back) and matches it
+      within half its last digit in metres: 8.4 km is 8400 +/- 50 m. It never
+      also tries the literal kilometre figure, which would carry the metre
+      tolerance and match unrelated small values (3.2 km against 7 days).
+
+  - unit: min_from_midnight
+    applies_to: [sleep_onset_time]
+    rule: >
+      round to the whole minute, take it modulo 1440 into a wall-clock time,
+      and render a 12-hour clock with a lower-case meridiem. Midnight renders
+      12:00am, noon 12:00pm.
+    render: "{h}:{mm}{am_pm}"
+    examples: ["-90 -> 10:30pm", "465 -> 7:45am", "0 -> 12:00am", "-39.25 -> 11:21pm", "536 -> 8:56am"]
+    parse_back: >
+      am: (h mod 12)*60 + mm.
+      pm: (h mod 12)*60 + mm - 720, a negative offset for the evening before
+      the wake date (10:30pm is -90).
+    parse_back_24h: >
+      A model may write 24-hour time ("23:21"). HH from 12 to 23 gives
+      HH*60 + MM - 1440; HH from 0 to 11 gives HH*60 + MM. The main sleep
+      window [18:00, 12:00) makes the sign unambiguous. Verifiers accept both.
+    precision_phrase: a minute
+    qualifier_forms: >
+      Every level value renders as a clock time: current, prior, baseline,
+      first, last, min, max, median, p25, p75, threshold, bucket1 to bucket3,
+      their .min and .max edges, and src_*. delta, slope and source_gap render
+      as a signed duration in the min convention ("-36m" is 36 minutes
+      earlier). mad renders as a duration.
+
+  - unit: "mL/(kg*min)"
+    applies_to: [vo2_max]
+    rule: one decimal, unit written as mL/kg/min
+    render: "{n:.1f} mL/kg/min"
+    examples: ["42.14 -> 42.1 mL/kg/min"]
+    parse_back: identity
+    precision_phrase: a tenth of a point
+
+# ---------------------------------------------------------------------------
+# 5. Derived quantities
+# ---------------------------------------------------------------------------
+
+derived_conventions:
+  delta:
+    rule: the metric's own convention with an explicit ASCII sign, + or -
+    examples: ["-66 min -> -1h06m", "+10.3607 bpm -> +10.4 bpm", "+3407.16 steps -> +3,407"]
+    sign_character: >
+      ASCII hyphen-minus, not U+2212. Swift's ValueFormatter.renderDelta emits
+      U+2212 today (spec/README.md, handoff to Semantic Architecture).
+    percent_metrics: >
+      A difference between two percentages is in percentage points:
+      "{n:+.1f} points". "+2%" would read as a relative change and collide
+      with delta_pct. Its sub-precision threshold is a tenth of a point, the
+      precision it renders at: 0.4 renders "+0.4 points".
+    min_from_midnight: signed duration in the min convention
+    sub_precision: >
+      When the delta rounds to zero at the metric's precision but is not
+      exactly zero, render "less than {precision_phrase}" with the direction
+      word, and no numeral: "up by less than a minute". Rendering "+0m"
+      next to the word "higher" hands the model a contradiction.
+    exactly_zero: render "no change" with no numeral (rule R08)
+  slope:
+    rule: the delta convention with an explicit sign, followed by 'per {grain}'
+    examples: ["307.56 steps per month bucket -> +308 per month", "-4.2 min per week on bedtime -> -4m per week"]
+  delta_pct:
+    rule: one decimal with an explicit sign
+    render: "{n:+.1f}%"
+    omitted_when: prior is 0 or null
+    sub_precision: "renders 'less than a tenth of a percent' with no numeral; exactly zero renders 'no change'"
+  z:
+    rule: one decimal with an explicit sign, described against the person's own baseline
+    render: "{n:+.1f}"
+    rounds_to_zero: renders "0.0" with no sign, never "-0.0"
+    context_phrase: "{z} robust deviations from this person's own median"
+    never: [high, low, normal, abnormal, elevated, concerning, healthy]
+  coverage_pct:
+    rule: whole percent
+    render: "{n}%"
+  counts:
+    rule: whole number followed by its noun
+    nouns:
+      sleep_metrics: nights       # the six sleep_* ids, deep_sleep_minutes and rem_sleep_minutes
+      other_metrics: days
+      week_grain: weeks
+      month_grain: months
+    coverage_template: "{n_days} of {n_days_in_period} {noun} ({coverage_pct}%)"
+
+direction_words:
+  compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior
+  trend:     {positive: upward, negative: downward, zero: unchanged, mixed: mixed}          # rule R10, sign of the least-squares slope; mixed when it disagrees with last - first
+  stratified: {positive: higher in the highest group, negative: lower in the highest group, zero: no difference between the groups}   # sign of bucket3 - bucket1
+  rule: >
+    The executor computes the direction from unrounded values and renders the
+    word. The model never infers direction from two rendered numbers.
+  never: [improved, worsened, better, worse, good, bad, poor, healthy, unhealthy]
+
+source_type_labels:
+  # Dataset v1.1 vocabulary (metric_day_source.source_type).
+  watch:           your watch
+  phone:           your phone
+  third_party_app: a third-party app
+  user_entered:    a manual entry
+  never: a product name, a model number, an app name, or a bundle identifier
+
+# ---------------------------------------------------------------------------
+# 6. Global rules
+# ---------------------------------------------------------------------------
+
+verifier_parsing:
+  status: PROPOSED (DC-10).
+  order: dates first, then durations (h and m forms), clock times, kilometres, hours, minutes, plain numbers
+  rules:
+    - "A number ends at a sentence-final full stop or comma; '58.' is 58 and '10,181.' is 10181. A number never starts right after a digit and a comma, so '1,240 minutes' is 1240, not 240 and 1."
+    - "Units may be attached or spaced, and comma grouping is kept with them, as in '54min', '480mins', '9h12min', '7 h 54 m', '72bpm', '1,240 minutes' and '12,000m'."
+    - "Clock times with or without minutes ('10pm', '10:30pm', '10.30pm', '22:30') are signed offsets from midnight of the wake date and are matched with their sign."
+    - "Kilometres are matched as metres only, within half the last written digit."
+    - "Hours are matched as minutes within half the last written digit ('about 7.9 hours' is 474 +/- 3 min)."
+    - "Everything else is matched by magnitude, because prose carries direction in words."
+    - "Digits glued after letters are identifiers, not numerals (VO2, Q1, p25)."
+    - "Dates include '7th of September' and month-first ranges with 'to' ('September 7 to 13'). May is a month only when capitalised. A day followed by a comma-grouped number is not a date: in 'September 7,412 steps' the number is 7412."
+    - "Any other digit the parser cannot read is reported by unaccounted_digits and counted as an ungrounded numeral, so no stated number leaves the grounding denominator."
+
+global_rules:
+  - A rendered number never carries more precision than its convention states.
+  - A value with no samples renders as "no data", never as 0. Its mirror entry is null.
+  - Rendered text says data is absent, never why. "Recorded" (a recorded day, per recorded day) means a day has a
+    value; it says nothing about why other days have none.
+  - A measured zero is a value. workout_duration 0 renders "0m" and is not "no data".
+  - Every numeral in content has a matching entry in the same section's values.
+  - Every calendar date in content has a matching entry in the same section's dates.
+  - A values key appears in at most one section of the pack.
+  - A numeral inside a period label must be mirrored too. "the last 30 days" needs n_days_in_period = 30.
+  - No figure the answer needs is left for the model to compute (invariant I3). A comparison carries current, prior, delta and delta_pct.
+  - Direction words are rendered by the executor (see direction_words).
+  - A switch that is off is never announced in content. The naive failure an ablation reproduces must be silent, or the arm measures the announcement.
+
+# ---------------------------------------------------------------------------
+# 7. Renderings of the same facts (FP-11)
+# ---------------------------------------------------------------------------
+
+renderings:
+  decision: FP-11
+  switch: context_routing_rules.json section_policy.config_switches.rendering
+  prose: every section's content in render order, one section per line (the default; FP-08)
+  fields: >
+    One block per section in render order, blocks separated by a blank line. The block's first line is the
+    section heading. Then one "label: value" line per fact, in the order of the labels below, and one
+    "note: sentence" line per carried sentence.
+  json: >
+    One JSON object on one line, UTF-8: each section heading maps to an object of label to value, all strings,
+    in the fields order, with the carried sentences as a list under "notes".
+  same_facts: >
+    fields and json state every mirrored value and date, rendered exactly as prose renders it (same rounding,
+    units and date forms), and the direction word the prose gives. They carry word for word every sentence that
+    states no mirrored figure or date, and every limitations sentence. A null value is "no data". Nothing else is
+    added: a label carries no numeral except a mirrored date.
+  headings: {primary: Answer, comparison: Comparison, stratification: Groups, coverage: Coverage,
+             baseline: Usual level, provenance: Sources, limitations: Limitations}
+  measurement_labels:
+    sleep_duration: time asleep
+    sleep_onset_time: bedtime
+    resting_heart_rate: resting heart rate
+    heart_rate: heart rate
+    exercise_minutes: exercise minutes
+    workout_duration: workout time
+    active_energy: active energy
+    steps: steps
+  # {noun} is days or nights (day or night for one), {grain} the resolved grain (night for a sleep measure by
+  # day), {when} the period's first day as prose names it, {range} a date range, {source} a source_type_labels
+  # entry, {third} lowest third, middle third or highest third.
+  labels:
+    measurement: measurement
+    period: period
+    day: day                                        # a one-day window
+    night: night ending                             # a one-night window of a sleep measure
+    record_start: record starts
+    grouped_by: grouped by                          # stratifiedCompare
+    point: each point                               # trend: "one {grain}", ", per recorded day" when summed
+    average: average                                # current and prior: the mean aggregator
+    total: total                                    # current and prior: the sum aggregator; total and total_prior
+    per_recorded_day: per recorded day              # current and prior under R28
+    value: value                                    # current on a one-day window
+    with_data: "{noun} with data"                   # "n of m": n_days of n_days_in_period, and the prior pair
+    periods_with_data: "{grain}s with data"         # n_periods of n_periods_in_range
+    both_with_data: "{grain}s with both measures"   # stratifiedCompare n_periods of n_periods_in_range
+    in_period: "{noun} in the period"               # streak: n_days_in_period alone
+    missing: no data on                             # missing<N>
+    missing_sleep: no data for the nights ending    # missing<N> of a sleep measure
+    share_with_data: "share of {noun} with data"    # coverage_pct
+    share_first: "share of {noun} with data, first period"
+    share_second: "share of {noun} with data, second period"
+    first: "first {grain}, {when}"
+    last: "last {grain}, {when}"
+    change: change, first to last                   # trend delta
+    slope: least-squares slope
+    lowest: "lowest, {when}"                        # distribution min; "earliest" for bedtime
+    highest: "highest, {when}"                      # distribution max; "latest" for bedtime
+    earliest: "earliest, {when}"
+    latest: "latest, {when}"
+    p25: first quartile
+    median: median
+    p75: third quartile
+    threshold: threshold
+    qualifying: days reaching it
+    longest_run: "longest run, {range}"
+    current_run: current run
+    compared: compared                              # "per recorded day, because the periods differ in length" (R28) or "are not equally well recorded" (CTX-23)
+    difference: difference
+    difference_pct: difference in percent
+    direction: direction                            # the direction_words entry the prose uses
+    bucket_group: "{third}, {group}"                # bucket<N>.min to bucket<N>.max
+    bucket_periods: "{third}, {grain}s"             # bucket<N>.n
+    bucket_value: "{third}, {measurement}"          # bucket<N>
+    highest_minus_lowest: highest minus lowest      # stratifiedCompare delta
+    empty: "{noun} without data"
+    gap_runs: "runs of two or more {noun} without data"
+    gap: "run without data, {range}"
+    single_gaps: "single {noun} without data"
+    empty_all: of those, no data for any measure
+    empty_metric_only: of those, other measures have data
+    per_day: this period per recorded day
+    baseline: median of the four weeks before
+    baseline_per_day: median per day of the four weeks before
+    baseline_days: "recorded {noun} in the four weeks before"
+    z: robust deviations from that median
+    priority_source: priority source
+    source_value: "{source}, average"
+    source_days: "{source}, {noun} with data"
+    source_gap: priority source minus the next source
+    devices: watches
+    note: note
+
+# ---------------------------------------------------------------------------
+# 8. Decisions
+# ---------------------------------------------------------------------------
+
+decisions_resolved_by_dataset_v1_1:
+  - id: SL-01
+    question: What is sleep_consistency the standard deviation of?
+    answer: Bedtime (sleep_onset_time), sample SD (n-1), over the 28 nights ending on each date. Rule R15.
+    status: dataset evidence; final once Semantic Architecture confirms the executor matches
+  - id: SL-02
+    question: Is sleep_onset_time signed minutes or a wall-clock string?
+    answer: Signed minutes from midnight of the wake date; -90 is 10:30pm.
+    status: dataset evidence; final once Semantic Architecture confirms the executor matches
+
+decisions_open:
+  - id: SL-03
+    question: sleep_efficiency denominator, time in bed or the first-to-last asleep span?
+    note: >
+      Dataset v1.1 and the oracle (rule R16) use the asleep span and produce
+      87 to 98 percent. registry-v1 says in-bed span. The rendering here is the
+      same either way; the executor and the dataset must agree or every
+      sleep-efficiency case grades wrong. Owner: Semantic Architecture.
+
+proposed_changes_needing_ratification:   # rendering rules to ratify in tools/decisions.yaml
+  - {id: DC-01, change: "minutes zero-padded above an hour (1h04m, 7h00m)"}
+  - {id: DC-02, change: "heart_rate and resting_heart_rate to one decimal"}
+  - {id: DC-03, change: "respiratory_rate to one decimal and 'breaths/min'"}
+  - {id: DC-04, change: "rounding is half away from zero on every path"}
+  - {id: DC-05, change: "dates mirror and explicit date rendering"}
+  - {id: DC-06, change: "keys unique across the pack; bare metric ids removed"}
+  - {id: DC-07, change: "qualifiers for trend, distribution, streak, sourceBreakdown, R25 totals, R26 empty days, R29 record start"}
+  - {id: DC-08, change: "bucket1 is the LOWEST tercile"}
+  - {id: DC-09, change: "source type labels follow dataset v1.1 (watch, phone, third_party_app, user_entered)"}
+  - {id: DC-10, change: "verifier parse rules: sentence-final numbers, attached units, hour-only clock times, signed clock matching, metres-only km matching, day ranges, identifiers, unaccounted digits counted ungrounded"}
+  - {id: DC-11, change: "every answer pack names and mirrors its window's first and last day"}
+  - {id: DC-12, change: "day<N> qualifier for A2 daily rows"}
+  - {id: DC-13, change: "per_day qualifier: the per-recorded-day figure a summed metric's baseline z is computed on"}

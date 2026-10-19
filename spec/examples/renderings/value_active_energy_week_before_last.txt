@@ -1,0 +1,21 @@
+Question: How much active energy did I burn the week before last?
+
+=== prose ===
+Active energy the week before last, 31 August to 6 September, totalled 2,665 kcal across 7 of 7 days.
+Per recorded day this period comes to 381 kcal. This person's median over the four weeks before was 227 kcal a day, from 28 recorded days; this period sits +2.0 robust deviations from it.
+
+=== fields ===
+Answer
+measurement: active energy
+period: 31 August to 6 September
+total: 2,665 kcal
+days with data: 7 of 7
+
+Usual level
+this period per recorded day: 381 kcal
+median per day of the four weeks before: 227 kcal
+recorded days in the four weeks before: 28
+robust deviations from that median: +2.0
+
+=== json ===
+{"Answer": {"measurement": "active energy", "period": "31 August to 6 September", "total": "2,665 kcal", "days with data": "7 of 7"}, "Usual level": {"this period per recorded day": "381 kcal", "median per day of the four weeks before": "227 kcal", "recorded days in the four weeks before": "28", "robust deviations from that median": "+2.0"}}

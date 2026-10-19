@@ -45,6 +45,15 @@ struct SetupView: View {
                         Text(option.rawValue).tag(option)
                     }
                 }
+                // The synthetic dataset ends ~2026-09-20; anchoring windows on its latest date
+                // keeps runs functional. Only meaningful for the synthetic source.
+                if userData.dataSource == .synthetic {
+                    Picker("Reference date", selection: $userData.referenceDateMode) {
+                        ForEach(ReferenceDateMode.allCases, id: \.self) { option in
+                            Text(option.displayName).tag(option)
+                        }
+                    }
+                }
             }
 
             Section("Statistics") {
@@ -58,10 +67,10 @@ struct SetupView: View {
 
             Section("Session") {
                 if viewModel.sessionActive {
-                    Button("End session") { viewModel.endSession() }
+                    Button("End session") { Task { await viewModel.endSession() } }
                 } else {
                     TextField("Session label", text: $viewModel.sessionLabel)
-                    Button("Start session") { viewModel.startSession() }
+                    Button("Start session") { Task { await viewModel.startSession() } }
                 }
             }
 

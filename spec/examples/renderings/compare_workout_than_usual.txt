@@ -1,0 +1,36 @@
+Question: Did I work out more than usual last week?
+
+=== prose ===
+Workout time last week, 7 September to 13 September: 0m in total across 5 of 7 days recorded, or 0m per recorded day. There is no workout time data for 9 September, 10 September.
+Over the four weeks before, 10 August to 6 September, the total was 5h02m across 28 of 28 days recorded, or 11m per recorded day. The two periods differ in length, so they are compared per recorded day: a difference of -11m (-100.0%), lower.
+Recorded on 71% of days in the first period and 100% in the second.
+The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== fields ===
+Answer
+measurement: workout time
+period: 7 September to 13 September
+total: 0m
+per recorded day: 0m
+days with data: 5 of 7
+no data on: 9 September, 10 September
+
+Comparison
+period: 10 August to 6 September
+total: 5h02m
+per recorded day: 11m
+days with data: 28 of 28
+compared: per recorded day, because the periods differ in length
+difference: -11m
+difference in percent: -100.0%
+direction: lower
+
+Coverage
+share of days with data, first period: 71%
+share of days with data, second period: 100%
+
+Limitations
+note: The two periods are not equally well recorded, so the difference is less certain than it looks.
+
+=== json ===
+{"Answer": {"measurement": "workout time", "period": "7 September to 13 September", "total": "0m", "per recorded day": "0m", "days with data": "5 of 7", "no data on": "9 September, 10 September"}, "Comparison": {"period": "10 August to 6 September", "total": "5h02m", "per recorded day": "11m", "days with data": "28 of 28", "compared": "per recorded day, because the periods differ in length", "difference": "-11m", "difference in percent": "-100.0%", "direction": "lower"}, "Coverage": {"share of days with data, first period": "71%", "share of days with data, second period": "100%"}, "Limitations": {"notes": ["The two periods are not equally well recorded, so the difference is less certain than it looks."]}}

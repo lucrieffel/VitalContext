@@ -36,6 +36,20 @@ enum DatasetReference {
         components.hour = 12
         return calendar.date(from: components) ?? Date(timeIntervalSince1970: 1_790_000_000)
     }()
+
+    // Noon-LA instant for a "YYYY-MM-DD" local_date string. Noon keeps startOfDay on that day
+    // across any plausible host time zone, matching the .today convention. nil on a malformed
+    // string so the caller can fall back to .today.
+    static func date(fromLocalDate localDate: String) -> Date? {
+        let parts = localDate.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        var components = DateComponents()
+        components.year = parts[0]
+        components.month = parts[1]
+        components.day = parts[2]
+        components.hour = 12
+        return calendar.date(from: components)
+    }
 }
 
 enum DatasetSourceError: LocalizedError {

@@ -1,0 +1,19 @@
+Question: How consistent is my bedtime?
+
+=== prose ===
+Bedtime over the last 30 nights, 22 August to 20 September, 29 of them with data: earliest 10:40pm on 25 August, first quartile 11:00pm, median 11:27pm, third quartile 1:04am, latest 1:40am on 29 August. There is no sleep data for the night ending 10 September.
+
+=== fields ===
+Answer
+measurement: bedtime
+period: 22 August to 20 September
+nights with data: 29 of 30
+earliest, 25 August: 10:40pm
+first quartile: 11:00pm
+median: 11:27pm
+third quartile: 1:04am
+latest, 29 August: 1:40am
+no data for the nights ending: 10 September
+
+=== json ===
+{"Answer": {"measurement": "bedtime", "period": "22 August to 20 September", "nights with data": "29 of 30", "earliest, 25 August": "10:40pm", "first quartile": "11:00pm", "median": "11:27pm", "third quartile": "1:04am", "latest, 29 August": "1:40am", "no data for the nights ending": "10 September"}}

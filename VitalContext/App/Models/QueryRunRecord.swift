@@ -71,6 +71,96 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
 
     var shared: Bool
 
+    // The dataset person this run served, e.g. "VC-001". Nil for HealthKit runs. (inspector vars)
+    var personID: String?
+
+    // Per-stage token estimates. Foundation Models exposes no true count, so these are
+    // TokenEstimator (chars÷4) values: the context/prompt in, the prose out, and their sum.
+    // Optional so failure/abstain rows and pre-migration rows still decode. (inspector vars)
+    var promptTokens: Int?
+    var completionTokens: Int?
+    var totalTokens: Int?
+
+    // Plan scalars flattened out of query_plan so benchmark SQL can filter/group on them
+    // directly. Nil in the baseline arm and on abstain/failure, which produce no plan.
+    var operation: String?
+    var metric: String?
+    var aggregation: String?
+    var confidence: Double?
+    var primaryLabel: String?
+    var primaryStart: Date?
+    var primaryEnd: Date?
+    var comparisonLabel: String?
+    var comparisonStart: Date?
+    var comparisonEnd: Date?
+
+    // Primary result scalars flattened out of health_result.
+    var resultSummary: Double?
+    var resultUnit: String?
+    var coverageObserved: Int?
+    var coverageExpected: Int?
+    var coverageMissing: Int?
+    var sourceNames: [String]?
+    var rulesFired: [String]?
+
+    // Comparison result scalars flattened out of comparison_result.
+    var comparisonSummary: Double?
+    var comparisonCoverageObserved: Int?
+    var comparisonCoverageExpected: Int?
+
+    // Structured output scalars flattened out of structured_answer.
+    var answerValue: Double?
+    var answerDirection: String?
+
+    // Fills the flat, queryable columns from the run's artifacts, so the semantic and baseline
+    // paths populate identical fields and a nil plan or result simply leaves those columns null.
+    // Call after the record is built (it reads contextRendering to recover the baseline metric).
+    mutating func flatten(
+        plan: QueryPlan?,
+        primary: HealthResult?,
+        comparison: HealthResult?,
+        structured: StructuredAnswer,
+        promptTokens: Int,
+        completionTokens: Int
+    ) {
+        self.promptTokens = promptTokens
+        self.completionTokens = completionTokens
+        self.totalTokens = promptTokens + completionTokens
+
+        if let plan {
+            operation = plan.operation.rawValue
+            aggregation = plan.primary.aggregation.rawValue
+            confidence = plan.confidence
+            primaryLabel = plan.primaryLabel
+            primaryStart = plan.primary.start
+            primaryEnd = plan.primary.end
+            comparisonLabel = plan.comparisonLabel
+            comparisonStart = plan.comparison?.start
+            comparisonEnd = plan.comparison?.end
+        }
+        // The baseline arm has no plan, but the tool-call log still identifies the metric, so
+        // both arms remain comparable by metric. (conversational coreference)
+        metric = plan?.primary.metric.rawValue ?? resolvedMetric?.rawValue
+
+        if let primary {
+            resultSummary = primary.summary
+            resultUnit = primary.unit
+            coverageObserved = primary.coverage.observedBuckets
+            coverageExpected = primary.coverage.expectedBuckets
+            coverageMissing = primary.coverage.missingDates.count
+            sourceNames = primary.sourceNames
+            rulesFired = primary.appliedNormalizationRules
+        }
+        if let comparison {
+            comparisonSummary = comparison.summary
+            comparisonCoverageObserved = comparison.coverage.observedBuckets
+            comparisonCoverageExpected = comparison.coverage.expectedBuckets
+        }
+
+        answerValue = structured.value
+        answerDirection = structured.direction.rawValue
+    }
+
     // A logged, non-crashing row for a pipeline failure with no plan or result. (brief 7)
     static func failure(
         question: String,
@@ -82,6 +172,7 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
         condition: String,
         contextStrategy: String,
         shared: Bool,
+        personID: String?,
         error: Error
     ) -> QueryRunRecord {
         let message = (error as? LocalizedError)?.errorDescription ?? "\(error)"
@@ -115,7 +206,8 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
             inferenceMs: 0,
             totalMs: 0,
             thermalState: ThermalState.current(),
-            shared: shared
+            shared: shared,
+            personID: personID
         )
     }
 
@@ -131,6 +223,7 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
         condition: String,
         contextStrategy: String,
         shared: Bool,
+        personID: String?,
         message: String
     ) -> QueryRunRecord {
         QueryRunRecord(
@@ -163,7 +256,8 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
             inferenceMs: 0,
             totalMs: 0,
             thermalState: ThermalState.current(),
-            shared: shared
+            shared: shared,
+            personID: personID
         )
     }
 
@@ -195,6 +289,34 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
             }
         }
         return found
+    }
+
+    // Real HealthKit runs must never ship the user's conversation or health values to Supabase.
+    // This strips every PII-bearing field — the question/answer text, the rendered context, the
+    // health artifacts, and the flattened result/source scalars — while keeping the experiment
+    // variables, timings, coverage counts, and fired rules that the benchmark needs. Applied in
+    // ExperimentLogger before any row whose data_source is HealthKit is written.
+    func redactedForHealthKit() -> QueryRunRecord {
+        var copy = self
+        copy.question = "[redacted]"
+        copy.answerText = ""
+        copy.structuredAnswer = StructuredAnswer(
+            value: nil,
+            unit: nil,
+            direction: .notApplicable,
+            insufficientData: structuredAnswer.insufficientData
+        )
+        copy.queryPlan = nil
+        copy.healthResult = nil
+        copy.comparisonResult = nil
+        copy.contextRendering = ""
+        copy.resultSummary = nil
+        copy.resultUnit = nil
+        copy.sourceNames = nil
+        copy.comparisonSummary = nil
+        copy.answerValue = nil
+        copy.answerDirection = nil
+        return copy
     }
 
     // The context rendering is the only column that grows fast and the free tier gives
@@ -238,6 +360,32 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
         case totalMs = "total_ms"
         case thermalState = "thermal_state"
         case shared
+        case personID = "person_id"
+        case promptTokens = "prompt_tokens"
+        case completionTokens = "completion_tokens"
+        case totalTokens = "total_tokens"
+        case operation
+        case metric
+        case aggregation
+        case confidence
+        case primaryLabel = "primary_label"
+        case primaryStart = "primary_start"
+        case primaryEnd = "primary_end"
+        case comparisonLabel = "comparison_label"
+        case comparisonStart = "comparison_start"
+        case comparisonEnd = "comparison_end"
+        case resultSummary = "result_summary"
+        case resultUnit = "result_unit"
+        case coverageObserved = "coverage_observed"
+        case coverageExpected = "coverage_expected"
+        case coverageMissing = "coverage_missing"
+        case sourceNames = "source_names"
+        case rulesFired = "rules_fired"
+        case comparisonSummary = "comparison_summary"
+        case comparisonCoverageObserved = "comparison_coverage_observed"
+        case comparisonCoverageExpected = "comparison_coverage_expected"
+        case answerValue = "answer_value"
+        case answerDirection = "answer_direction"
     }
 }
 #endif

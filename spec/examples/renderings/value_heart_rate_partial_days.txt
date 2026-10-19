@@ -1,0 +1,24 @@
+Question: What was my average heart rate from 8 to 14 June?
+
+=== prose ===
+Heart rate, 8 June to 14 June, averaged 64.7 bpm across 7 of 7 days.
+This person's median over the four weeks before was 74.2 bpm, from 28 recorded days; this period sits -3.0 robust deviations from it.
+Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone.
+
+=== fields ===
+Answer
+measurement: heart rate
+period: 8 June to 14 June
+average: 64.7 bpm
+days with data: 7 of 7
+
+Usual level
+median of the four weeks before: 74.2 bpm
+recorded days in the four weeks before: 28
+robust deviations from that median: -3.0
+
+Limitations
+note: Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone.
+
+=== json ===
+{"Answer": {"measurement": "heart rate", "period": "8 June to 14 June", "average": "64.7 bpm", "days with data": "7 of 7"}, "Usual level": {"median of the four weeks before": "74.2 bpm", "recorded days in the four weeks before": "28", "robust deviations from that median": "-3.0"}, "Limitations": {"notes": ["Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone."]}}

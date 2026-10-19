@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-degraded-compare-rhr-short-record",
+  "configHash": "example-A4-degraded-context",
+  "representation": "full",
+  "degradedContext": true,
+  "ablation": [],
+  "question": "Is my resting heart rate higher than normal?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-14",
+        "to": "2026-09-20"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-17",
+        "to": "2026-09-13"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-14",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-17",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "baselinePeriod": {
+      "from": "2026-08-17",
+      "to": "2026-09-13",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2026-08-31",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.1664327848059101,
+    "baselineDays": 14,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Resting heart rate, 14 September to 20 September, averaged 60.3 bpm across 7 of 7 days.",
+      "values": {
+        "resting_heart_rate.current": 60.32857142857143,
+        "resting_heart_rate.n_days": 7,
+        "resting_heart_rate.n_days_in_period": 7
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-09-14",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 22,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 22,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "configOff",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "configOff",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-value-rhr-day",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What was my resting heart rate on 10 September?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-09-10",
+        "to": "2026-09-10"
+      }
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "value",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-10",
+      "to": "2026-09-10",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": {
+      "from": "2026-08-13",
+      "to": "2026-09-09",
+      "isPartial": false
+    },
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": -0.9555285759251759,
+    "baselineDays": 28,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Resting heart rate on 10 September was 55.3 bpm (1 of 1 day with data).",
+      "values": {
+        "resting_heart_rate.current": 55.3,
+        "resting_heart_rate.n_days": 1,
+        "resting_heart_rate.n_days_in_period": 1
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-09-10",
+        "resting_heart_rate.period_to": "2026-09-10"
+      },
+      "tokenCount": 18,
+      "ablatable": false
+    }
+  ],
+  "totalTokens": 18,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "notTriggered"
+  }
+}

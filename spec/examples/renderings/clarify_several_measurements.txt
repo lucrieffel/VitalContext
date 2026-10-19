@@ -1,0 +1,12 @@
+Question: How did my sleep and steps change last month?
+
+=== prose ===
+The question names two measurements; one is answered at a time. Possible readings: time asleep last month compared with the month before, or daily steps last month compared with the month before.
+
+=== fields ===
+Answer
+note: The question names two measurements; one is answered at a time.
+note: Possible readings: time asleep last month compared with the month before, or daily steps last month compared with the month before.
+
+=== json ===
+{"Answer": {"notes": ["The question names two measurements; one is answered at a time.", "Possible readings: time asleep last month compared with the month before, or daily steps last month compared with the month before."]}}

@@ -1,0 +1,31 @@
+Question: Did I sleep more in the week of 13 to 19 August than the week before?
+
+=== prose ===
+Time asleep, 13 August to 19 August, averaged 7h28m across 4 of 7 nights. There is no sleep data for the nights ending 17 August, 18 August, 19 August.
+From 6 August to 12 August, time asleep has data for 0 of the 7 nights, so there is no comparison figure.
+Recorded on 57% of nights in the first period and 0% in the second.
+Less than half of the nights in at least one period were recorded. One of the two periods has no data, so no difference is given.
+
+=== fields ===
+Answer
+measurement: time asleep
+period: 13 August to 19 August
+average: 7h28m
+nights with data: 4 of 7
+no data for the nights ending: 17 August, 18 August, 19 August
+
+Comparison
+period: 6 August to 12 August
+average: no data
+nights with data: 0 of 7
+
+Coverage
+share of nights with data, first period: 57%
+share of nights with data, second period: 0%
+
+Limitations
+note: Less than half of the nights in at least one period were recorded.
+note: One of the two periods has no data, so no difference is given.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "period": "13 August to 19 August", "average": "7h28m", "nights with data": "4 of 7", "no data for the nights ending": "17 August, 18 August, 19 August"}, "Comparison": {"period": "6 August to 12 August", "average": "no data", "nights with data": "0 of 7"}, "Coverage": {"share of nights with data, first period": "57%", "share of nights with data, second period": "0%"}, "Limitations": {"notes": ["Less than half of the nights in at least one period were recorded.", "One of the two periods has no data, so no difference is given."]}}
