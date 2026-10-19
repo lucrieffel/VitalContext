@@ -127,7 +127,7 @@ extension VCConsole {
     queryHealthData(metric, days, aggregation)
       metric:      one of stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, \
     activeEnergy, exerciseTime, sleepDuration
-      days:        how many days back from today to include, 1-90
+      days:        how many days to include, counting back from today and INCLUDING today, 1-90
       aggregation: one of sum, mean, min, max, latest, dailySeries
     """
 
@@ -157,9 +157,16 @@ extension VCConsole {
         let requested = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 7)
         let days = max(1, min(90, requested))
 
+        // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
+        // decision, 2026-09-29). This used to be [today - days, now), which both excluded the
+        // reference day and left `now` mid-day, so a 7-day request returned 8 days of rows —
+        // the tool reported "coverage: 6/8 days observed" for days: 7, and the model's
+        // arithmetic was then correct over the wrong window.
         let calendar = ReferenceClock.calendar
-        let start = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) ?? now
-        let query = HealthQuery(metric: metric, start: start, end: now, aggregation: aggregation)
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
+        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
 
         do {
             let result = try await source.query(query, flags: flags)

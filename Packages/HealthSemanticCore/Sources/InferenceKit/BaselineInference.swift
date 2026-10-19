@@ -86,7 +86,7 @@ final class HealthQueryTool: Tool {
     struct Arguments {
         @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration.")
         let metric: String
-        @Guide(description: "How many days back from today to include.", .range(1...90))
+        @Guide(description: "How many days to include, counting back from today and including today.", .range(1...90))
         let days: Int
         @Guide(description: "One of: sum, mean, min, max, latest, dailySeries.")
         let aggregation: String
@@ -116,9 +116,18 @@ final class HealthQueryTool: Tool {
             ?? (metric.kind == .cumulative ? .sum : .mean)
         let days = max(1, min(90, arguments.days))
 
-        let calendar = Calendar.current
-        let end = now
-        let start = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) ?? now
+        // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
+        // decision, 2026-09-29), and the day boundaries come from the fixed calendar rather
+        // than the device's zone.
+        //
+        // This was [today - days, now): it excluded the reference day AND left `now` mid-day,
+        // so a 7-day request returned 8 days of rows. The model's arithmetic over that is
+        // correct and its answer is still wrong, which is the worst shape of bug — it looks
+        // like a reasoning failure.
+        let calendar = ReferenceClock.calendar
+        let today = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
+        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
 
         let result = try await source.query(query, flags: flags)

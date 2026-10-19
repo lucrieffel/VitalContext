@@ -7,7 +7,6 @@
 
 import Foundation
 import HealthDataKit
-import SemanticLayerKit   // ReferenceClock: the fixed day-boundary calendar
 
 public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unrecognizedMetric

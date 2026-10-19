@@ -17,6 +17,11 @@
 //
 // Marked `for now` deliberately: Minh's contract lists travel time zones as out of scope
 // (L02), and this is the placeholder that decision leaves room for.
+//
+// It lives in HealthDataKit, with the rest of the frozen vocabulary, because every layer needs
+// it: the resolver for window boundaries, the pack for rendering dates, and the baseline arm's
+// tool for its own day maths. Putting it in SemanticLayerKit would have meant InferenceKit
+// depending on the semantic layer just to agree on when a day starts.
 
 import Foundation
 
