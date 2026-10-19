@@ -24,6 +24,9 @@ struct TurnArtifacts: Sendable {
     var template: String?
     var grounding: GroundingReport?
     var toolCalls: [String] = []
+    /// What the model reported spending. Separate from the pack's `estimatedTokens`, which is
+    /// the study's independent variable; see ModelUsage for why they must not be mixed.
+    var modelUsage: ModelUsage?
 
     var resolveMs: Double = 0
     var queryMs: Double = 0
@@ -61,9 +64,10 @@ enum ConsolePipeline {
         var artifacts = TurnArtifacts()
         let clock = ContinuousClock()
         let flags = settings.flags
+        let usageSink = UsageBox()
         let engine: InferenceEngine = settings.useEcho
             ? EchoEngine()
-            : ClaudeBridgeEngine(endpoint: settings.bridgeURL, modelName: settings.model)
+            : ClaudeBridgeEngine(endpoint: settings.bridgeURL, modelName: settings.model, usageSink: usageSink)
         artifacts.modelIdentifier = engine.modelIdentifier
 
         // --- resolve ---
@@ -126,6 +130,7 @@ enum ConsolePipeline {
         )
         artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
         artifacts.output = output
+        artifacts.modelUsage = usageSink.take()
 
         // Measurement mode only: the grounding rate has to reflect unmodified model
         // behaviour, so nothing is regenerated or replaced on a failure.
@@ -174,6 +179,12 @@ enum ConsolePipeline {
             if let error = reply["error"] as? String {
                 artifacts.error = error
                 return artifacts
+            }
+
+            // Every round's usage is accumulated: one baseline question costs several CLI
+            // calls, and only the total describes the question.
+            if let round = ModelUsage.from(reply["usage"] as? [String: Any]) {
+                artifacts.modelUsage = artifacts.modelUsage.map { $0 + round } ?? round
             }
 
             if let call = reply["tool"] as? [String: Any] {

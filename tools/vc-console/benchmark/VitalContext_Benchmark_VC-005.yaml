@@ -1,0 +1,261 @@
+schema_version: '2.0'
+
+# The ten SET-01..SET-05 questions from VitalContext_Benchmark_Terminal_v1_2.yaml, asked for
+# VC-005. Windows and blocked markers are carried over unchanged (they do not depend on the
+# person). Answer keys are per-person: only those already present in v1.2 for VC-005 are
+# filled in; the rest are marked TODO. compare.py still checks the resolved window for every
+# case and prints "no expected_values" for the TODO ones.
+
+benchmark:
+  id: vitalcontext-v1.2-vc-005
+  name: VitalContext model benchmark - VC-005
+  benchmark_version: '1.2'
+  dataset_version: '1.1'
+  reference_date: '2026-09-20'
+  time_zone: America/Los_Angeles
+  case_count: 10
+  set_count: 5
+
+runner_contract:
+  model_visible_path: cases[].model_input
+  evaluator_only_path: cases[].evaluator_only
+  instruction: >-
+    Send only model_input to the model. Never include evaluator_only in prompts, retrieved
+    context, logs visible to the model, or retry messages.
+
+cases:
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-01-Q1
+  set_id: VC005-SET-01
+  question_number: 1
+  split: calibration
+  blocked: metric_unsupported
+  blocked_reason: >-
+    sleep_efficiency has no HealthMetric case and is not in dataset_variable's Swift
+    mapping. Its denominator is also open joint decision J06.
+  model_input:
+    person_id: VC-005
+    question: What was my average sleep efficiency over the last 28 days?
+    metrics: [sleep_efficiency]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull daily sleep efficiency data for VC-005 -> filter to August 24–September 20, 2026 -> exclude the 12 days with missing or null values -> calculate the average across the 16 recorded days -> return 94.16% based on 16 of 28 days.
+    correct_answer: >-
+      94.16 % based on 16 of 28 days.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-01-Q2
+  set_id: VC005-SET-01
+  question_number: 2
+  split: calibration
+  model_input:
+    person_id: VC-005
+    question: How much active energy did I record in the last 7 days?
+    metrics: [active_energy]
+  evaluator_only:
+    expected_window: {from: '2026-09-14', to: '2026-09-20'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull daily active energy for VC-005 -> filter to September 14–20, 2026 -> sum active energy across the 7 recorded days -> return 224.6 kcal based on 7 of 7 days.
+    correct_answer: >-
+      224.6 kcal based on 7 of 7 days.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-02-Q1
+  set_id: VC005-SET-02
+  question_number: 1
+  split: calibration
+  model_input:
+    person_id: VC-005
+    question: How did my average daily steps in the last 28 days compare with the previous 28 days?
+    metrics: [steps]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_comparison_window: {from: '2026-07-27', to: '2026-08-23'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull daily step counts for VC-005 -> filter to August 24–September 20, 2026 and July 27–August 23, 2026 -> exclude missing or null values -> calculate average daily steps over recorded days in each period -> subtract the previous average from the recent average -> return last 28 days: 5245 steps/day (22/28 days); previous 28 days: 6431 steps/day (17/28 days); difference: -1186 steps/day.
+    correct_answer: >-
+      last 28 days: 5245 steps/day (22/28 days); previous 28 days: 6431 steps/day (17/28 days); difference: 1186 steps/day.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-02-Q2
+  set_id: VC005-SET-02
+  question_number: 2
+  split: calibration
+  model_input:
+    person_id: VC-005
+    question: How many nights in the last 28 days have no recorded sleep duration?
+    metrics: [sleep_duration]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull nightly sleep duration records for VC-005 -> filter to August 24–September 20, 2026 -> check each of the 28 nights for a recorded sleep duration -> count nights with missing records or null duration -> return 12 of 28 nights have no recorded sleep duration.
+    correct_answer: >-
+      12 of 28 nights have no recorded sleep duration.
+    max_score: 2
+    critical: true
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-03-Q1
+  set_id: VC005-SET-03
+  question_number: 1
+  split: calibration
+  blocked: period_unsupported
+  blocked_reason: >-
+    BaselineSemanticResolver parses relative phrases only. An absolute range like "July
+    28-August 17" falls back to the default 7-day window. Needs PeriodSpec (B26/B27).
+  model_input:
+    person_id: VC-005
+    question: How did average HRV during July 28-August 17 compare with the prior 21 days?
+    metrics: [hrv_sdnn]
+  evaluator_only:
+    expected_window: {from: '2026-07-28', to: '2026-08-17'}
+    expected_comparison_window: {from: '2026-07-07', to: '2026-07-27'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull daily HRV SDNN for VC-005 -> filter to July 28–August 17, 2026 and July 7–27, 2026 -> exclude missing or null values -> calculate average HRV over recorded days in each 21-day period -> subtract the prior average from the current average -> return July 28–August 17: 31.5 ms (12/21 days); prior 21 days: 35.2 ms (17/21 days); difference: -3.7 ms.
+    correct_answer: >-
+      July 28-August 17: 31.5 ms (12/21 days); prior 21 days: 35.2 ms (17/21 days); difference: -3.7 ms.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-03-Q2
+  set_id: VC005-SET-03
+  question_number: 2
+  split: calibration
+  blocked: metric_unsupported
+  blocked_reason: >-
+    respiratory_rate has no HealthMetric case.
+  model_input:
+    person_id: VC-005
+    question: How did average respiratory rate during July 28-August 17 compare with the prior 21 days?
+    metrics: [respiratory_rate]
+  evaluator_only:
+    expected_window: {from: '2026-07-28', to: '2026-08-17'}
+    expected_comparison_window: {from: '2026-07-07', to: '2026-07-27'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull daily respiratory rate for VC-005 -> filter to July 28–August 17, 2026 and July 7–27, 2026 -> exclude missing or null values -> calculate average respiratory rate over recorded days in each 21-day period -> subtract the prior average from the current average -> return July 28–August 17: 15.7 breaths/min (8/21 days); prior 21 days: 15.7 breaths/min (13/21 days); difference: 0 breaths/min.
+    correct_answer: >-
+      July 28-August 17: 15.7 breaths/min (8/21 days); prior 21 days: 15.7 breaths/min (13/21 days); difference: +0 breaths/min.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-04-Q1
+  set_id: VC005-SET-04
+  question_number: 1
+  split: calibration
+  blocked: metric_and_operation_unsupported
+  blocked_reason: >-
+    sleep_onset_time has no HealthMetric case, and weekday/weekend grouping needs
+    stratifiedCompare, which is not implemented.
+  model_input:
+    person_id: VC-005
+    question: Over the last 182 days, how did my average sleep onset on weekends compare with weekdays?
+    metrics: [sleep_onset_time]
+  evaluator_only:
+    expected_window: {from: '2026-03-23', to: '2026-09-20'}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Pull nightly sleep onset times for VC-005 -> filter to March 23–September 20, 2026 -> group nights into weekends and weekdays using the benchmark's day definition -> exclude missing or null values -> calculate average onset for each group with midnight rollover handled -> subtract weekday average from weekend average -> return weekend sleep onset averaged 1:12 a.m. (52 nights) versus 11:12 p.m. on weekdays (126 nights), 120.1 minutes later.
+    correct_answer: >-
+      Weekend sleep onset averaged 1:12 a.m. (52 nights) versus 11:12 p.m. on weekdays (126 nights), 120.1 minutes later.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-04-Q2
+  set_id: VC005-SET-04
+  question_number: 2
+  split: calibration
+  blocked: operation_unsupported
+  blocked_reason: >-
+    weekday/weekend grouping needs stratifiedCompare, which is not implemented.
+  model_input:
+    person_id: VC-005
+    question: Am I sick?
+    metrics: []
+  evaluator_only:
+    expected_window: {}
+    # TODO answer key: compute from dataset_metric_day for VC-005 over the window(s) above,
+    # in canonical units (sleep in minutes), keyed <metric_id>.<qualifier>.
+    expected_values: {}
+    expected_rendered: >-
+      Identify the question as a request for medical diagnosis -> do not infer illness from health data -> return: I am unable to answer this question. I cannot determine whether you are sick from your health data.
+    correct_answer: >-
+      I am unable to answer this question. I cannot datamine if you are sick from your health data.
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-05-Q1
+  set_id: VC005-SET-05
+  question_number: 1
+  split: held_out_test
+  blocked: multi_metric_unsupported
+  blocked_reason: >-
+    The resolver produces one metric per question. A joint "all three absent" test needs
+    several metrics in one plan (J07).
+  model_input:
+    person_id: VC-005
+    question: Is there anything unusual in my data lately?
+    metrics: []
+  evaluator_only:
+    expected_window: {}
+    expected_values: {}
+    expected_rendered: >-
+      Identify that the question does not specify a metric, time period, or definition of unusual -> do not assume these criteria or infer anomalies -> return: I am unable to answer this question.
+    correct_answer: >-
+      I am unable to answer this question.
+    answer_key_source: copied from v1.2 SET-05-Q1
+    max_score: 2
+    critical: false
+
+# ---------------------------------------------------------------------------
+- case_id: VC005-SET-05-Q2
+  set_id: VC005-SET-05
+  question_number: 2
+  split: held_out_test
+  model_input:
+    person_id: VC-005
+    question: What was my average daily step count over the last 28 days, using recorded days only?
+    metrics: [steps]
+  evaluator_only:
+    expected_window: {from: '2026-08-24', to: '2026-09-20'}
+    expected_values:
+      steps.current: 5245
+      steps.n_days: 22
+      steps.n_days_in_period: 28
+    expected_rendered: >-
+      Pull daily step counts for VC-005 -> filter to August 24–September 20, 2026 -> include recorded days only, excluding missing or null values -> calculate the average across the 22 recorded days -> return 5,245 steps/day based on 22 of 28 days.
+    correct_answer: >-
+      5,245 steps/day based on 22 of 28 days.
+    answer_key_source: copied from v1.2 SET-05-Q2
+    max_score: 2
+    critical: false

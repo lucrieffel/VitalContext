@@ -26,13 +26,72 @@ struct BenchmarkCase {
     let metrics: [String]
     let maxScore: Int
     let critical: Bool
-    let blocked: String?
-    let blockedReason: String?
+    /// `blocked`/`blocked_reason` from the YAML: either a plain string, meaning every arm, or a
+    /// mapping of condition name to reason.
+    private let blockedRaw: Any?
+    private let blockedReasonRaw: Any?
+
+    init(
+        caseID: String, setID: String, split: String, personID: String, question: String,
+        metrics: [String], maxScore: Int, critical: Bool,
+        blocked: Any?, blockedReason: Any?
+    ) {
+        self.caseID = caseID
+        self.setID = setID
+        self.split = split
+        self.personID = personID
+        self.question = question
+        self.metrics = metrics
+        self.maxScore = maxScore
+        self.critical = critical
+        self.blockedRaw = blocked
+        self.blockedReasonRaw = blockedReason
+    }
+
+    /// Whether this case is skipped for a given arm, and why.
+    ///
+    /// Arms have different capabilities, so a single flag cannot be right for both: the
+    /// baseline arm never touches the resolver, so "the resolver cannot parse absolute dates"
+    /// is no reason to skip a case for it — and Opus demonstrably worked around that limit by
+    /// asking for a longer window and splitting it itself.
+    func blocked(for condition: ConsoleCondition) -> (reason: String, detail: String?)? {
+        switch blockedRaw {
+        case let value as String:
+            return (value, blockedReasonRaw as? String)
+        case let map as [String: Any]:
+            guard let reason = map[condition.rawValue] as? String else { return nil }
+            let details = blockedReasonRaw as? [String: Any]
+            return (reason, details?[condition.rawValue] as? String)
+        default:
+            return nil
+        }
+    }
 }
 
 enum BenchmarkRunner {
 
-    static func run(casesPath: String, outputPath: String, settings: Settings) async -> Int32 {
+    /// JSONSerialization rejects a boxed Optional and any non-finite Double, and it fails the
+    /// WHOLE document rather than the one field — so a single nil label or a NaN mean would
+    /// lose an entire run. Both become null.
+    ///
+    /// NaN is not hypothetical here: a sample-count-weighted mean over days whose sample_count
+    /// is null produces one.
+    private static func json(_ value: Any?) -> Any {
+        guard let value else { return NSNull() }
+        if let double = value as? Double, !double.isFinite { return NSNull() }
+        return value
+    }
+
+    private static func json(_ values: [String: Double]) -> [String: Any] {
+        values.mapValues { $0.isFinite ? $0 as Any : NSNull() }
+    }
+
+    static func run(
+        casesPath: String,
+        outputPath: String,
+        settings: Settings,
+        push: Bool = false
+    ) async -> Int32 {
         print("vc-console benchmark")
         print("  cases    \(casesPath)")
         print("  out      \(outputPath)")
@@ -57,8 +116,8 @@ enum BenchmarkRunner {
                 metrics: row["metrics"] as? [String] ?? [],
                 maxScore: row["max_score"] as? Int ?? 2,
                 critical: row["critical"] as? Bool ?? false,
-                blocked: row["blocked"] as? String,
-                blockedReason: row["blocked_reason"] as? String
+                blocked: row["blocked"],
+                blockedReason: row["blocked_reason"]
             )
         }
 
@@ -80,12 +139,12 @@ enum BenchmarkRunner {
         for (index, benchmarkCase) in cases.enumerated() {
             let position = "[\(index + 1)/\(cases.count)] \(benchmarkCase.caseID)"
 
-            if let blocked = benchmarkCase.blocked {
+            if let blocked = benchmarkCase.blocked(for: settings.condition) {
                 // Skipped, not scored zero. A case the pipeline cannot express is a coverage
                 // gap in the implementation, not a wrong answer from the model, and scoring it
                 // zero would hide that distinction in the totals.
-                print("\(position)  SKIPPED — \(blocked): \(benchmarkCase.blockedReason ?? "")")
-                records.append(skippedRecord(benchmarkCase, meta: meta, settings: settings))
+                print("\(position)  SKIPPED (\(settings.condition.rawValue)) — \(blocked.reason): \(blocked.detail ?? "")")
+                records.append(skippedRecord(benchmarkCase, blocked: blocked, meta: meta, settings: settings))
                 skipped += 1
                 continue
             }
@@ -147,6 +206,58 @@ enum BenchmarkRunner {
 
         print("\n\(ran) run, \(skipped) skipped → \(outputPath)")
         print("Answers are unscored. The answer keys were never fetched by this process.")
+
+        if push {
+            return await pushToSupabase(records: records, casesPath: casesPath, settings: settings)
+        }
+        print("Not pushed. Add --push to upsert these into Supabase.")
+        return 0
+    }
+
+    // MARK: - Push
+
+    /// Loads the cases, then upserts the runs against them.
+    ///
+    /// Order matters: `query_runs.benchmark_id` references `benchmark_questions`, so a case row
+    /// has to exist before a run can point at it. The loader upserts on
+    /// (benchmark_version, case_id), so running this twice updates rather than duplicating.
+    ///
+    /// The results file is written before any of this, so a failed push never loses a run.
+    private static func pushToSupabase(
+        records: [[String: Any]],
+        casesPath: String,
+        settings: Settings
+    ) async -> Int32 {
+        print("\nloading cases …")
+        guard let load = await settings.bridge.post("/load_cases", body: ["path": casesPath], timeout: 120) else {
+            print("error: bridge unreachable during load")
+            return 1
+        }
+        if let error = load["error"] as? String {
+            print("error loading cases: \(error)")
+            return 1
+        }
+        let caseIDs = load["case_ids"] as? [String: Any] ?? [:]
+        print("  \(caseIDs.count) cases in benchmark_questions")
+
+        print("pushing runs …")
+        guard let result = await settings.bridge.post(
+            "/runs", body: ["records": records, "case_ids": caseIDs], timeout: 300
+        ) else {
+            print("error: bridge unreachable during push")
+            print("The results file is intact; rerun with --push to retry.")
+            return 1
+        }
+        if let error = result["error"] as? String {
+            print("error pushing runs: \(error)")
+            print("The results file is intact; rerun with --push to retry.")
+            return 1
+        }
+
+        let pushed = result["pushed"] as? Int ?? 0
+        let notRun = result["skipped"] as? Int ?? 0
+        print("  \(pushed) runs upserted into query_runs" + (notRun > 0 ? ", \(notRun) skipped cases not written" : ""))
+        print("  shared = true, so the rest of the team can read them.")
         return 0
     }
 
@@ -161,6 +272,10 @@ enum BenchmarkRunner {
         settings: Settings
     ) -> [String: Any] {
         var row: [String: Any] = [
+            // query_runs.id is the primary key with no default, and the upsert conflicts on it,
+            // so it is generated here. A rerun writes new rows; a retried push updates the
+            // same ones.
+            "id": UUID().uuidString,
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
             "split": benchmarkCase.split,
@@ -196,15 +311,15 @@ enum BenchmarkRunner {
                 "period_label": plan.primaryLabel,
                 "period_from": isoDate(plan.primary.start, settings: settings),
                 "period_to": isoDate(plan.primary.end.addingTimeInterval(-1), settings: settings),
-                "comparison_label": plan.comparisonLabel as Any,
+                "comparison_label": json(plan.comparisonLabel),
                 "resolver_version": plan.resolverVersion,
                 "confidence": plan.confidence,
-                "inherited_metric": plan.inheritedMetricFromContext as Any
+                "inherited_metric": json(plan.inheritedMetricFromContext)
             ]
         }
         if let result = artifacts.primary {
             row["health_result"] = [
-                "summary": result.summary as Any,
+                "summary": json(result.summary),
                 "unit": result.unit,
                 "observed_days": result.coverage.observedBuckets,
                 "expected_days": result.coverage.expectedBuckets,
@@ -215,8 +330,8 @@ enum BenchmarkRunner {
         if let output = artifacts.output {
             row["answer_text"] = output.prose
             row["structured_answer"] = [
-                "value": output.structured.value as Any,
-                "unit": output.structured.unit as Any,
+                "value": json(output.structured.value),
+                "unit": json(output.structured.unit),
                 "direction": output.structured.direction.rawValue,
                 "insufficient_data": output.structured.insufficientData
             ]
@@ -231,6 +346,14 @@ enum BenchmarkRunner {
             row["fact_pack"] = packJSON(pack)
             row["section_tokens"] = Dictionary(uniqueKeysWithValues: pack.sections.map { ($0.name.rawValue, $0.tokenCount) })
             row["section_status"] = pack.sectionStatus.mapValues(\.rawValue)
+        }
+        if let usage = artifacts.modelUsage {
+            row["model_usage"] = usage.json
+            // A scalar for the clean figure, so a query does not have to open the jsonb.
+            // Output tokens describe this question; the input side does not (see ModelUsage).
+            row["model_output_tokens"] = json(usage.outputTokens)
+            row["model_api_ms"] = json(usage.apiMs)
+            row["model_calls"] = usage.calls
         }
         if let template = artifacts.template { row["template_answer"] = template }
         if let grounding = artifacts.grounding {
@@ -247,7 +370,12 @@ enum BenchmarkRunner {
         return row
     }
 
-    private static func skippedRecord(_ benchmarkCase: BenchmarkCase, meta: [String: Any], settings: Settings) -> [String: Any] {
+    private static func skippedRecord(
+        _ benchmarkCase: BenchmarkCase,
+        blocked: (reason: String, detail: String?),
+        meta: [String: Any],
+        settings: Settings
+    ) -> [String: Any] {
         [
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
@@ -257,8 +385,11 @@ enum BenchmarkRunner {
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "status": "skipped",
-            "blocked": benchmarkCase.blocked as Any,
-            "blocked_reason": benchmarkCase.blockedReason as Any,
+            // Recorded per arm: the same case can be skipped in one condition and run in the
+            // other, and a results file has to say which.
+            "condition": settings.condition.rawValue,
+            "blocked": blocked.reason,
+            "blocked_reason": json(blocked.detail),
             "config_hash": settings.layerConfig.hash
         ]
     }
@@ -272,13 +403,13 @@ enum BenchmarkRunner {
             "tokenizer": pack.tokenizer,
             "truncated": pack.truncated,
             "dropped_sections": pack.droppedSections.map(\.rawValue),
-            "values": pack.allValues,
+            "values": json(pack.allValues),
             "dates": pack.allDates,
             "sections": pack.sections.map { section in
                 [
                     "name": section.name.rawValue,
                     "content": section.content,
-                    "values": section.values,
+                    "values": json(section.values),
                     "dates": section.dates,
                     "token_count": section.tokenCount,
                     "ablatable": section.ablatable

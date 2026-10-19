@@ -26,12 +26,33 @@ CLAUDE = shutil.which("claude") or os.path.expanduser(r"~\.local\bin\claude.exe"
 # Run the CLI here, outside the cloned repo, so it has no reason to read the teammate's code.
 WORKDIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The app reads these from Secrets.xcconfig via Info.plist; the bridge reads the same file so
-# there is one place credentials live. Host only, no scheme — a "//" in an xcconfig value
-# starts a comment, so the scheme is added in code, exactly as SupabaseConfig does.
-SECRETS = os.path.join(
-    os.path.dirname(WORKDIR), "VitalContext", "frontend", "Secrets.xcconfig"
-)
+def find_secrets():
+    """Locates frontend/Secrets.xcconfig by walking up from this file.
+
+    The app reads these values from Secrets.xcconfig via Info.plist; the bridge reads the same
+    file so credentials live in one place. Host only, no scheme — a "//" in an xcconfig value
+    starts a comment, so the scheme is added in code, exactly as SupabaseConfig does.
+
+    Searched rather than computed: the console has already moved once (from beside the clone
+    into tools/ inside it), and a hardcoded number of parent directories silently pointed at
+    tools/VitalContext/frontend/ and reported "dataset: OFF" instead of failing loudly.
+    """
+    if os.environ.get("VC_SECRETS_PATH"):
+        return os.environ["VC_SECRETS_PATH"]
+    directory = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(6):
+        candidate = os.path.join(directory, "frontend", "Secrets.xcconfig")
+        if os.path.exists(candidate):
+            return candidate
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+    # Report the repo-root guess, which is the most useful thing to print when not found.
+    return os.path.join(directory, "frontend", "Secrets.xcconfig")
+
+
+SECRETS = find_secrets()
 
 RESPONSE_SHAPE = (
     '{"prose": "<one or two sentences>", '
@@ -77,7 +98,27 @@ def run_cli(prompt, model):
     if envelope.get("is_error"):
         return {"error": f"CLI reported an error: {str(envelope.get('result'))[:300]}"}
 
-    return {"text": (envelope.get("result") or "").strip()}
+    # The model's own accounting, kept beside our estimate rather than replacing it.
+    #
+    # Read the input figures with care: a `claude -p` call carries Claude Code's own system
+    # prompt and tool definitions, so input/cache tokens are mostly harness, not our fact pack.
+    # Only output_tokens and the durations describe this question. The pack's own cost is
+    # estimated_tokens, measured with one reference tokenizer.
+    usage = envelope.get("usage") or {}
+    return {
+        "text": (envelope.get("result") or "").strip(),
+        "usage": {
+            "input_tokens": usage.get("input_tokens"),
+            "output_tokens": usage.get("output_tokens"),
+            "cache_read_input_tokens": usage.get("cache_read_input_tokens"),
+            "cache_creation_input_tokens": usage.get("cache_creation_input_tokens"),
+            "model": next(iter(envelope.get("modelUsage") or {}), None),
+            "api_ms": envelope.get("duration_api_ms"),
+            "total_ms": envelope.get("duration_ms"),
+            # Flagged on every record so nobody plots input_tokens as a context size.
+            "includes_harness_prompt": True,
+        },
+    }
 
 
 def parse_json_object(text):
@@ -109,11 +150,12 @@ def call_claude(instructions, question, context, model):
     if "error" in raw:
         return raw
 
+    usage = raw.get("usage") or {}
     answer = parse_json_object(raw["text"])
     if answer is None:
         # Not JSON at all — still show the model's words rather than failing the turn.
         return {"prose": raw["text"], "value": None, "unit": None,
-                "direction": "notApplicable", "insufficientData": False}
+                "direction": "notApplicable", "insufficientData": False, "usage": usage}
 
     value = answer.get("value")
     return {
@@ -156,6 +198,9 @@ SUPABASE_EMAIL = os.environ.get("VC_SUPABASE_EMAIL", "")
 SUPABASE_PASSWORD = os.environ.get("VC_SUPABASE_PASSWORD", "")
 
 _access_token = None
+# query_runs.user_id is NOT NULL and foreign-keyed to auth.users, so a write needs the signed-in
+# user's uuid, not just a bearer token. Sign-in used to discard it.
+_user_id = None
 
 
 def supabase_ready():
@@ -175,7 +220,7 @@ def _request(url, data=None, headers=None, method="GET"):
 
 def sign_in():
     """Password grant. Returns the access token, or None with a reason printed."""
-    global _access_token
+    global _access_token, _user_id
     url = f"https://{SUPABASE_HOST}/auth/v1/token?grant_type=password"
     try:
         body = _request(url, data={"email": SUPABASE_EMAIL, "password": SUPABASE_PASSWORD}, method="POST")
@@ -187,6 +232,7 @@ def sign_in():
         print(f"  supabase unreachable: {error}", flush=True)
         return None
     _access_token = body.get("access_token")
+    _user_id = (body.get("user") or {}).get("id")
     return _access_token
 
 
@@ -215,6 +261,132 @@ def supabase_select(path, query):
         except OSError as error:
             return None, f"supabase unreachable: {error}"
     return None, "unreachable"
+
+
+def supabase_write(table, rows, on_conflict, want_rows=False):
+    """PostgREST upsert. Returns (rows_or_None, error_or_None).
+
+    `resolution=merge-duplicates` plus an on_conflict target makes this an upsert rather than
+    an insert, so re-running a loader or a push updates in place instead of duplicating.
+    """
+    global _access_token
+    if not rows:
+        return [], None
+    if _access_token is None and sign_in() is None:
+        return None, "could not sign in to Supabase"
+
+    url = f"https://{SUPABASE_HOST}/rest/v1/{table}?on_conflict={urllib.parse.quote(on_conflict)}"
+    prefer = "resolution=merge-duplicates,return=" + ("representation" if want_rows else "minimal")
+
+    for attempt in (1, 2):
+        try:
+            body = _request(
+                url, data=rows, method="POST",
+                headers={"Authorization": f"Bearer {_access_token}", "Prefer": prefer},
+            )
+            return (body or []), None
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403) and attempt == 1:
+                if sign_in() is None:
+                    return None, "session expired and re-authentication failed"
+                continue
+            detail = error.read().decode("utf-8", "replace")[:400]
+            return None, f"supabase {error.code}: {detail}"
+        except OSError as error:
+            return None, f"supabase unreachable: {error}"
+    return None, "unreachable"
+
+
+def load_cases(path):
+    """Upserts the benchmark's cases and returns {case_id: uuid}.
+
+    query_runs.benchmark_id references benchmark_questions, so the cases have to exist before
+    any run can point at one. Keyed on (benchmark_version, case_id) by the unique index in
+    migration 0005, which is what makes a second load an update rather than 24 duplicates.
+    """
+    try:
+        import yaml
+    except ImportError:
+        return {"error": "PyYAML is not installed: pip install pyyaml"}
+
+    resolved = path if os.path.isabs(path) else os.path.join(WORKDIR, path)
+    try:
+        with open(resolved, "r", encoding="utf-8") as handle:
+            document = yaml.safe_load(handle)
+    except Exception as error:
+        return {"error": f"cannot read {resolved}: {error}"}
+
+    if _access_token is None and sign_in() is None:
+        return {"error": "could not sign in to Supabase"}
+
+    meta = document.get("benchmark", {}) or {}
+    version = str(meta.get("benchmark_version") or "")
+    rows = []
+    for raw in document.get("cases") or []:
+        model_input = raw.get("model_input", {}) or {}
+        evaluator = raw.get("evaluator_only", {}) or {}
+        rows.append({
+            "case_id": raw.get("case_id"),
+            "set_id": raw.get("set_id"),
+            "split": raw.get("split"),
+            "benchmark_version": version,
+            "dataset_version": str(meta.get("dataset_version") or ""),
+            "question": model_input.get("question", "").strip(),
+            "person_id": model_input.get("person_id") or model_input.get("synthetic_user_id"),
+            "metrics": model_input.get("metrics") or [],
+            "category": raw.get("set_id"),
+            # The whole answer key, so scoring can run from the database later. This column is
+            # readable by every authenticated user: never let it reach a prompt.
+            "expected": evaluator,
+            "max_score": evaluator.get("max_score", 2),
+            "critical": bool(evaluator.get("critical", False)),
+            "created_by": _user_id,
+        })
+
+    written, error = supabase_write("benchmark_questions", rows,
+                                    on_conflict="benchmark_version,case_id", want_rows=True)
+    if error:
+        return {"error": error}
+
+    ids = {row.get("case_id"): row.get("id") for row in (written or []) if row.get("case_id")}
+    return {"benchmark_version": version, "case_ids": ids, "loaded": len(ids)}
+
+
+def push_runs(records, case_ids):
+    """Upserts finished run records into query_runs."""
+    if _access_token is None and sign_in() is None:
+        return {"error": "could not sign in to Supabase"}
+    if not _user_id:
+        return {"error": "signed in but no user id was returned; cannot satisfy query_runs.user_id"}
+
+    rows = []
+    skipped = 0
+    for record in records:
+        # A skipped case never ran, so it has no answer, no timings and no pack. Writing it as
+        # a query_run would put an empty row in the results table and make the denominator
+        # look larger than the work actually done.
+        if record.get("status") == "skipped":
+            skipped += 1
+            continue
+        row = dict(record)
+        # Fields the runner cannot know and the table requires.
+        row["user_id"] = _user_id
+        # Owner-only RLS means a teammate sees nothing unless the row opts in. A benchmark run
+        # is for the team by definition.
+        row["shared"] = True
+        benchmark_id = case_ids.get(row.get("case_id"))
+        if benchmark_id:
+            row["benchmark_id"] = benchmark_id
+        # Columns that exist only in the result file, not in the table.
+        for key in ("case_id", "set_id", "split", "critical", "max_score",
+                    "blocked", "blocked_reason", "status", "tool_calls"):
+            row.pop(key, None)
+        rows.append(row)
+
+    _, error = supabase_write("query_runs", rows, on_conflict="id")
+    if error:
+        return {"error": error}
+    return {"pushed": len(rows), "skipped": skipped, "user_id": _user_id}
 
 
 def fetch_dataset_days(person_id, variable_id, date_from, date_to):
@@ -278,12 +450,15 @@ def call_claude_baseline(request):
     if parsed is None:
         return {"error": f"model returned non-JSON: {raw['text'][:200]}"}
 
+    # Usage is returned on every round, so the caller can total the loop: the baseline arm
+    # spends several CLI calls on one question and only the sum describes the question.
+    usage = raw.get("usage") or {}
     if isinstance(parsed.get("tool"), dict) and not request.get("force_answer"):
-        return {"tool": parsed["tool"]}
+        return {"tool": parsed["tool"], "usage": usage}
     if isinstance(parsed.get("answer"), dict):
         answer = parsed["answer"]
         value = answer.get("value")
-        return {"answer": {
+        return {"usage": usage, "answer": {
             "prose": str(answer.get("prose", "")),
             "value": float(value) if isinstance(value, (int, float)) else None,
             "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
@@ -340,6 +515,11 @@ def load_benchmark(path):
             "period": model_input.get("period") or {},
             # Carried so the runner can skip rather than score a 0 for something the pipeline
             # cannot express. Not a hint to the model — the model never sees it.
+            #
+            # Either a string (blocked in every arm) or a mapping of condition -> reason. The
+            # arms have different capabilities: the baseline arm does not use the resolver at
+            # all, so "the resolver cannot parse absolute dates" is not a reason to skip a case
+            # for it. The runner resolves this against the condition it is running.
             "blocked": raw.get("blocked"),
             "blocked_reason": raw.get("blocked_reason"),
             # Scoring metadata that is not an answer: needed to total a run, safe to carry.
@@ -443,6 +623,31 @@ class Handler(BaseHTTPRequestHandler):
             reply = load_benchmark(path)
             count = len(reply.get("cases", []))
             print(f"  ← {reply.get('error') or f'{count} cases (answer keys withheld)'}", flush=True)
+            self._send(reply)
+            return
+
+        if route == "/load_cases":
+            if not supabase_ready():
+                self._send({"error": "Supabase not configured; see bridge startup output"})
+                return
+            path = request.get("path", "")
+            print(f"  → load_cases {path}", flush=True)
+            reply = load_cases(path)
+            note = reply.get("error") or "{} cases upserted".format(reply.get("loaded"))
+            print(f"  ← {note}", flush=True)
+            self._send(reply)
+            return
+
+        if route == "/runs":
+            if not supabase_ready():
+                self._send({"error": "Supabase not configured; see bridge startup output"})
+                return
+            records = request.get("records") or []
+            case_ids = request.get("case_ids") or {}
+            print(f"  → runs ({len(records)} records)", flush=True)
+            reply = push_runs(records, case_ids)
+            note = reply.get("error") or "{} runs upserted".format(reply.get("pushed"))
+            print(f"  ← {note}", flush=True)
             self._send(reply)
             return
 

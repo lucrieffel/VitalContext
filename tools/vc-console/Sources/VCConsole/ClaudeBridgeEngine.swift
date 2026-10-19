@@ -17,6 +17,9 @@ import InferenceKit
 struct ClaudeBridgeEngine: InferenceEngine {
     let endpoint: URL
     let modelName: String
+    /// The protocol's `answer` returns an InferenceOutput, which carries no usage field, so the
+    /// model's own token accounting comes back through here when a caller wants it.
+    var usageSink: UsageBox? = nil
 
     private var client: BridgeClient { BridgeClient(endpoint: endpoint) }
 
@@ -55,6 +58,7 @@ struct ClaudeBridgeEngine: InferenceEngine {
         }
 
         let latency = start.duration(to: clock.now)
+        usageSink?.set(ModelUsage.from(reply["usage"] as? [String: Any]))
 
         if let error = reply["error"] as? String {
             return InferenceOutput(

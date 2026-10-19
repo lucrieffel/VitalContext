@@ -57,7 +57,12 @@ struct VCConsole {
             if let model = value("--model") { settings.model = model }
 
             let output = value("--out") ?? "results.json"
-            let code = await BenchmarkRunner.run(casesPath: casesPath, outputPath: output, settings: settings)
+            let code = await BenchmarkRunner.run(
+                casesPath: casesPath,
+                outputPath: output,
+                settings: settings,
+                push: arguments.contains("--push")
+            )
             exit(code)
         }
 

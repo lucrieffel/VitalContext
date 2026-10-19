@@ -41,25 +41,44 @@ if ($Source -eq "dataset" -and -not $health.dataset) {
     return
 }
 
-# The bridge also needs the /benchmark route, which older bridges do not have.
-#
-# The probe checks for a 'cases' key rather than just the absence of an error: a bridge from
-# before the runner existed answers every unknown route with the model, returning a perfectly
-# well-formed prose object with no error field. Checking for error alone passed, and the run
-# then failed later with "no cases found" after spending a model call.
+# Probe /benchmark, and distinguish the three ways it can fail. They have different fixes, and
+# reporting the wrong one sends you off hunting the wrong problem:
+#   no connection      -> no bridge is running
+#   no 'cases' key     -> a bridge older than the runner, which answers unknown routes with
+#                         the model and returns well-formed prose with no error field
+#   an 'error' key     -> the route works; the cases file could not be read or parsed
 $probe = $null
+$reachable = $false
 try {
     $probe = Invoke-RestMethod -Uri "http://127.0.0.1:$port/benchmark" -Method Post `
         -Body (@{ path = $Cases } | ConvertTo-Json) -ContentType 'application/json' -TimeoutSec 30
-} catch { }
+    $reachable = $true
+} catch {
+    # A refused connection is different from an HTTP error reply.
+    $reachable = $_.Exception.Response -ne $null
+}
 
-if ($null -eq $probe -or $null -eq $probe.PSObject.Properties['cases']) {
-    Write-Host "The running bridge does not serve /benchmark - it predates the runner." -ForegroundColor Yellow
-    Write-Host "Close the 'vc-bridge' window and rerun run.ps1 to pick up the new code." -ForegroundColor Yellow
+if (-not $reachable) {
+    Write-Host "No bridge is listening on :$port." -ForegroundColor Yellow
+    Write-Host "Start one first:" -ForegroundColor Yellow
+    Write-Host "  `$env:VC_SUPABASE_EMAIL    = '...'" -ForegroundColor Yellow
+    Write-Host "  `$env:VC_SUPABASE_PASSWORD = '...'" -ForegroundColor Yellow
+    Write-Host "  .\run.ps1      # then :q once it says 'dataset: signed in OK'" -ForegroundColor Yellow
     return
 }
 if ($probe.error) {
-    Write-Host "Could not load the cases: $($probe.error)" -ForegroundColor Red
+    Write-Host "The bridge could not load the cases file:" -ForegroundColor Red
+    Write-Host "  $($probe.error)" -ForegroundColor Red
+    Write-Host "Paths are relative to $PSScriptRoot" -ForegroundColor DarkGray
+    Write-Host "Available case files:" -ForegroundColor DarkGray
+    Get-ChildItem $PSScriptRoot -Recurse -Filter "*.yaml" -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch '\\\.build' } |
+        ForEach-Object { Write-Host ("  " + $_.FullName.Substring($PSScriptRoot.Length + 1)) -ForegroundColor DarkGray }
+    return
+}
+if ($null -eq $probe.PSObject.Properties['cases']) {
+    Write-Host "The bridge on :$port does not serve /benchmark - it predates the runner." -ForegroundColor Yellow
+    Write-Host "Close the 'vc-bridge' window and rerun run.ps1 to pick up the new code." -ForegroundColor Yellow
     return
 }
 Write-Host "bridge ok - $($probe.cases.Count) cases loaded" -ForegroundColor DarkGray
