@@ -96,7 +96,15 @@ enum BenchmarkRunner {
         print("  cases    \(casesPath)")
         print("  out      \(outputPath)")
 
-        guard let reply = await settings.bridge.post("/benchmark", body: ["path": casesPath], timeout: 60) else {
+        // "db" reads the team's 24 official questions out of benchmark_questions, which is the
+        // source of truth: each question is bound to ONE person and the answers were verified
+        // against the dataset. A YAML path still works for local experiments.
+        let fromDB = casesPath.lowercased() == "db"
+        let reply = fromDB
+            ? await settings.bridge.post("/benchmark_cases", body: [:], timeout: 60)
+            : await settings.bridge.post("/benchmark", body: ["path": casesPath], timeout: 60)
+
+        guard let reply else {
             print("error: bridge unreachable. Is vc_bridge.py running?")
             return 1
         }
@@ -216,33 +224,22 @@ enum BenchmarkRunner {
 
     // MARK: - Push
 
-    /// Loads the cases, then upserts the runs against them.
+    /// Upserts the runs. There is no load step.
     ///
-    /// Order matters: `query_runs.benchmark_id` references `benchmark_questions`, so a case row
-    /// has to exist before a run can point at it. The loader upserts on
-    /// (benchmark_version, case_id), so running this twice updates rather than duplicating.
+    /// `benchmark_questions` is the team's table, seeded from the v1.1 spreadsheet, and
+    /// `v_benchmark_results` joins a run to its question by (person_id + normalised question
+    /// text) rather than by a foreign key — the key was dropped when that table was rebuilt.
+    /// Our records already carry both halves, so a pushed run lands in the view by itself.
     ///
-    /// The results file is written before any of this, so a failed push never loses a run.
+    /// The results file is written before this, so a failed push never loses a run.
     private static func pushToSupabase(
         records: [[String: Any]],
         casesPath: String,
         settings: Settings
     ) async -> Int32 {
-        print("\nloading cases …")
-        guard let load = await settings.bridge.post("/load_cases", body: ["path": casesPath], timeout: 120) else {
-            print("error: bridge unreachable during load")
-            return 1
-        }
-        if let error = load["error"] as? String {
-            print("error loading cases: \(error)")
-            return 1
-        }
-        let caseIDs = load["case_ids"] as? [String: Any] ?? [:]
-        print("  \(caseIDs.count) cases in benchmark_questions")
-
-        print("pushing runs …")
+        print("\npushing runs …")
         guard let result = await settings.bridge.post(
-            "/runs", body: ["records": records, "case_ids": caseIDs], timeout: 300
+            "/runs", body: ["records": records], timeout: 300
         ) else {
             print("error: bridge unreachable during push")
             print("The results file is intact; rerun with --push to retry.")
@@ -258,6 +255,7 @@ enum BenchmarkRunner {
         let notRun = result["skipped"] as? Int ?? 0
         print("  \(pushed) runs upserted into query_runs" + (notRun > 0 ? ", \(notRun) skipped cases not written" : ""))
         print("  shared = true, so the rest of the team can read them.")
+        print("  They join v_benchmark_results on person_id + question text.")
         return 0
     }
 
@@ -348,11 +346,12 @@ enum BenchmarkRunner {
             row["section_status"] = pack.sectionStatus.mapValues(\.rawValue)
         }
         if let usage = artifacts.modelUsage {
-            row["model_usage"] = usage.json
-            // A scalar for the clean figure, so a query does not have to open the jsonb.
-            // Output tokens describe this question; the input side does not (see ModelUsage).
-            row["model_output_tokens"] = json(usage.outputTokens)
-            row["model_api_ms"] = json(usage.apiMs)
+            // reported_*, not model_*: query_runs already has prompt_tokens /
+            // completion_tokens / total_tokens, which are chars-over-four ESTIMATES despite
+            // reading like API counts. The prefix is what keeps the two apart in analysis.
+            row["reported_usage"] = usage.json
+            row["reported_output_tokens"] = json(usage.outputTokens)
+            row["reported_api_ms"] = json(usage.apiMs)
             row["model_calls"] = usage.calls
         }
         if let template = artifacts.template { row["template_answer"] = template }

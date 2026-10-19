@@ -297,63 +297,83 @@ def supabase_write(table, rows, on_conflict, want_rows=False):
     return None, "unreachable"
 
 
-def load_cases(path):
-    """Upserts the benchmark's cases and returns {case_id: uuid}.
+def fetch_benchmark_cases(blocked_path=None):
+    """Reads the official benchmark from Supabase, model-visible fields only.
 
-    query_runs.benchmark_id references benchmark_questions, so the cases have to exist before
-    any run can point at one. Keyed on (benchmark_version, case_id) by the unique index in
-    migration 0005, which is what makes a second load an update rather than 24 duplicates.
+    benchmark_questions is the team's source of truth: 24 questions, each bound to ONE person,
+    seeded from the v1.1 spreadsheet and verified against dataset_metric_day. We read it rather
+    than write to it, so the runner and the v_benchmark_results view cannot drift.
+    `expected_answer` is deliberately NOT selected — the answering process never sees it.
+
+    Blocked markers are merged from a local file instead, because which cases an arm can
+    express is a property of THIS implementation, not of the benchmark. Keeping them out of
+    the shared table means our coverage gaps never look like benchmark content.
     """
-    try:
-        import yaml
-    except ImportError:
-        return {"error": "PyYAML is not installed: pip install pyyaml"}
-
-    resolved = path if os.path.isabs(path) else os.path.join(WORKDIR, path)
-    try:
-        with open(resolved, "r", encoding="utf-8") as handle:
-            document = yaml.safe_load(handle)
-    except Exception as error:
-        return {"error": f"cannot read {resolved}: {error}"}
-
-    if _access_token is None and sign_in() is None:
-        return {"error": "could not sign in to Supabase"}
-
-    meta = document.get("benchmark", {}) or {}
-    version = str(meta.get("benchmark_version") or "")
-    rows = []
-    for raw in document.get("cases") or []:
-        model_input = raw.get("model_input", {}) or {}
-        evaluator = raw.get("evaluator_only", {}) or {}
-        rows.append({
-            "case_id": raw.get("case_id"),
-            "set_id": raw.get("set_id"),
-            "split": raw.get("split"),
-            "benchmark_version": version,
-            "dataset_version": str(meta.get("dataset_version") or ""),
-            "question": model_input.get("question", "").strip(),
-            "person_id": model_input.get("person_id") or model_input.get("synthetic_user_id"),
-            "metrics": model_input.get("metrics") or [],
-            "category": raw.get("set_id"),
-            # The whole answer key, so scoring can run from the database later. This column is
-            # readable by every authenticated user: never let it reach a prompt.
-            "expected": evaluator,
-            "max_score": evaluator.get("max_score", 2),
-            "critical": bool(evaluator.get("critical", False)),
-            "created_by": _user_id,
-        })
-
-    written, error = supabase_write("benchmark_questions", rows,
-                                    on_conflict="benchmark_version,case_id", want_rows=True)
+    rows, error = supabase_select("benchmark_questions", [
+        # Note the absent column: expected_answer.
+        ("select", "question_id,set_id,question_no,person_id,split,metrics,critical,question_text,max_score"),
+        ("order", "question_id.asc"),
+    ])
     if error:
         return {"error": error}
 
-    ids = {row.get("case_id"): row.get("id") for row in (written or []) if row.get("case_id")}
-    return {"benchmark_version": version, "case_ids": ids, "loaded": len(ids)}
+    blocked = _read_blocked(blocked_path)
+    cases = []
+    for row in rows or []:
+        question_id = row.get("question_id")
+        marker = blocked.get(question_id, {})
+        cases.append({
+            "case_id": question_id,
+            "set_id": row.get("set_id"),
+            "split": row.get("split"),
+            "person_id": row.get("person_id"),
+            "question": (row.get("question_text") or "").strip(),
+            # Stored as a single text column ("steps; heart_rate"), not an array.
+            "metrics": [m.strip() for m in (row.get("metrics") or "").split(";") if m.strip()],
+            "max_score": row.get("max_score", 2),
+            "critical": bool(row.get("critical")),
+            "blocked": marker.get("blocked"),
+            "blocked_reason": marker.get("blocked_reason"),
+        })
+
+    return {
+        "benchmark": {
+            "id": "benchmark_questions (supabase)",
+            "benchmark_version": "1.1",
+            "reference_date": "2026-09-20",
+            "case_count": len(cases),
+        },
+        "cases": cases,
+    }
 
 
-def push_runs(records, case_ids):
-    """Upserts finished run records into query_runs."""
+def _read_blocked(path=None):
+    """{question_id: {blocked: {...}, blocked_reason: {...}}} from benchmark/blocked.yaml."""
+    try:
+        import yaml
+    except ImportError:
+        return {}
+    resolved = path or os.path.join(WORKDIR, "benchmark", "blocked.yaml")
+    if not os.path.isabs(resolved):
+        resolved = os.path.join(WORKDIR, resolved)
+    try:
+        with open(resolved, "r", encoding="utf-8") as handle:
+            return (yaml.safe_load(handle) or {}).get("cases", {}) or {}
+    except OSError:
+        return {}
+    except Exception as error:
+        print(f"  blocked.yaml could not be parsed: {error}", flush=True)
+        return {}
+
+
+def push_runs(records, case_ids=None):
+    """Upserts finished run records into query_runs.
+
+    No benchmark_id is set. The team's v_benchmark_results view joins a run to its question by
+    (person_id + normalised question text), and the foreign key was dropped with the table when
+    20260929_benchmark_eval.sql rebuilt it. Our rows carry both halves of that join, so they
+    land in the view without a loader step.
+    """
     if _access_token is None and sign_in() is None:
         return {"error": "could not sign in to Supabase"}
     if not _user_id:
@@ -374,9 +394,6 @@ def push_runs(records, case_ids):
         # Owner-only RLS means a teammate sees nothing unless the row opts in. A benchmark run
         # is for the team by definition.
         row["shared"] = True
-        benchmark_id = case_ids.get(row.get("case_id"))
-        if benchmark_id:
-            row["benchmark_id"] = benchmark_id
         # Columns that exist only in the result file, not in the table.
         for key in ("case_id", "set_id", "split", "critical", "max_score",
                     "blocked", "blocked_reason", "status", "tool_calls"):
@@ -626,14 +643,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(reply)
             return
 
-        if route == "/load_cases":
+        if route == "/benchmark_cases":
             if not supabase_ready():
                 self._send({"error": "Supabase not configured; see bridge startup output"})
                 return
-            path = request.get("path", "")
-            print(f"  → load_cases {path}", flush=True)
-            reply = load_cases(path)
-            note = reply.get("error") or "{} cases upserted".format(reply.get("loaded"))
+            print("  → benchmark_cases (from supabase)", flush=True)
+            reply = fetch_benchmark_cases(request.get("blocked"))
+            note = reply.get("error") or "{} cases (answers withheld)".format(len(reply.get("cases", [])))
             print(f"  ← {note}", flush=True)
             self._send(reply)
             return
