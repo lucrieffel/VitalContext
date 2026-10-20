@@ -25,6 +25,13 @@ schema_version: '2.0'
 #                               implementation, not a wrong answer from the model, and scoring
 #                               it zero hides that distinction in the total.
 #
+#      blocked_conditions       Optional list naming the conditions a block applies to, e.g.
+#                               [semantic]. Absent means every condition. A limit of one path is
+#                               not a limit of the other: the resolver cannot parse a fixed date
+#                               range, but the baseline's raw tool can fetch the days and let the
+#                               model slice them, so such a case is skipped for semantic only and
+#                               still runs for baseline.
+#
 #   5. data_file removed        Data comes from the Supabase dataset_* tables, not a .sql file.
 #
 #   6. required_response_fields removed

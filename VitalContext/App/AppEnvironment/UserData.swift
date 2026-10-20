@@ -58,7 +58,9 @@ enum ReferenceDateMode: String, CaseIterable, Codable, Sendable {
 // plumbing, not variables.
 struct NormalizationConfig: Codable, Sendable, Equatable {
     var outlierFlagging = false
-    var dailyWeightedMean = false
+    // On by default: "average daily X" is the mean of the daily values, not a sample-weighted
+    // mean that lets fully-worn days outvote partly-worn ones. (matches NormalizationFlags)
+    var dailyWeightedMean = true
 }
 
 // Persisted so a sweep survives a relaunch. (brief section 4)
@@ -77,6 +79,7 @@ final class UserData: ObservableObject {
         static let referenceDateMode = "runConfig.referenceDateMode"
         static let normalization = "runConfig.normalization"
         static let shareWithTeam = "runConfig.shareWithTeam"
+        static let biometricEnabled = "auth.biometricEnabled"
     }
 
     @Published var appState: AppStateEnum {
@@ -118,6 +121,12 @@ final class UserData: ObservableObject {
         didSet { defaults.set(shareWithTeam, forKey: Keys.shareWithTeam) }
     }
 
+    // Whether the user opted into unlocking a persisted session with Face ID / Touch ID. Cleared
+    // on explicit sign out so the next account starts fresh. (Face ID login)
+    @Published var biometricEnabled: Bool {
+        didSet { defaults.set(biometricEnabled, forKey: Keys.biometricEnabled) }
+    }
+
     private init() {
         appState = AppStateEnum(rawValue: defaults.string(forKey: Keys.appState) ?? "") ?? .loading
         dataSource = DataSourceOption(rawValue: defaults.string(forKey: Keys.dataSource) ?? "") ?? .synthetic
@@ -132,5 +141,6 @@ final class UserData: ObservableObject {
             normalization = NormalizationConfig()
         }
         shareWithTeam = defaults.object(forKey: Keys.shareWithTeam) as? Bool ?? false
+        biometricEnabled = defaults.object(forKey: Keys.biometricEnabled) as? Bool ?? false
     }
 }

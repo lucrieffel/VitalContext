@@ -563,6 +563,9 @@ def load_benchmark(path):
             # for it. The runner resolves this against the condition it is running.
             "blocked": raw.get("blocked"),
             "blocked_reason": raw.get("blocked_reason"),
+            # Which conditions the block applies to, e.g. ["semantic"]. Absent means every
+            # condition. Skip metadata, not an answer and not a hint — the model never sees it.
+            "blocked_conditions": raw.get("blocked_conditions"),
             # Scoring metadata that is not an answer: needed to total a run, safe to carry.
             "max_score": evaluator.get("max_score", 2),
             "critical": bool(evaluator.get("critical", False)),

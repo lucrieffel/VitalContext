@@ -84,7 +84,7 @@ final class HealthQueryTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration.")
+        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency.")
         let metric: String
         @Guide(description: "How many days to include, counting back from today and including today.", .range(1...90))
         let days: Int
@@ -139,8 +139,15 @@ final class HealthQueryTool: Tool {
     private static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
         var lines: [String] = []
         lines.append("queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))")
-        let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
-        lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        // A dailySeries has no single summary value (result.summary is nil by design), so the
+        // old "dailySeries: no data" line read as "every day is missing" and the model reported
+        // phantom gaps. Point at the per-day values instead; coverage below states the real gaps.
+        if aggregation == .dailySeries {
+            lines.append("daily series: see the daily values below")
+        } else {
+            let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
+            lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
