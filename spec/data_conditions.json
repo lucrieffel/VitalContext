@@ -222,7 +222,7 @@
       "context": [
         "the zero rendered as a value, '0m', never 'no data' (display_conventions global_rules)",
         "other measures of the same day only through their own plans (OC-06)",
-        "the narrator says none was recorded, never that nothing happened (narrator-factpack-6, narrator-daily-2)"
+        "the narrator says none was recorded, never that nothing happened"
       ],
       "rules": [
         "display_conventions global_rules",
@@ -423,12 +423,13 @@
       "risk": "A highest-minus-lowest difference is read as a steady relationship. VC-003's highest step group sleeps 29 minutes longer than the lowest, but the middle group sleeps longest.",
       "context": [
         "the group figures and the highest-minus-lowest difference with its direction",
-        "the pattern across the groups in the executor's words: up, down, or not in order (CTX-26)",
+        "the pattern across the groups in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)",
         "the association-only sentence"
       ],
       "rules": [
         "R14",
         "CTX-26",
+        "CTX-36",
         "guards: associationOnly"
       ],
       "example_packs": [
@@ -436,12 +437,13 @@
         "stratified_sleep_by_exercise_reversed",
         "stratified_sleep_by_steps_out_of_order",
         "stratified_sleep_by_workout_middle_peak",
-        "stratified_heart_rate_by_sleep"
+        "stratified_heart_rate_by_sleep",
+        "stratified_rhr_by_sleep_days_tie"
       ],
       "status": "covered",
       "evidence": "checked against the data",
       "data_request": null,
-      "open": "A flat result, with no difference between any of the groups, is not covered: the contract defines no threshold for 'no difference', and dataset v1.1 has no case where the three groups show the same figure. Covering it needs a team decision on that threshold and a fixture from Data & Benchmark."
+      "open": "A flat result is only partly covered. Dataset v1.1 has one: VC-005's resting heart rate by time asleep, by day, shows 64.9, 64.9 and 64.8 bpm, and CTX-36 makes its pattern a tie because two groups show the same figure. The highest-minus-lowest sentence still calls -0.1 bpm 'lower in the highest group': a threshold for 'no difference' needs a team decision."
     },
     {
       "id": "instructions_in_text",
@@ -491,6 +493,70 @@
       "evidence": "checked against the data",
       "data_request": null,
       "open": "Semantic Architecture: the resolver uses the reference clock instead of the device's calendar, with the mode as an app setting (open items B39, B40). Today the resolver's 'last 7 days' is 13 to 19 September, not 14 to 20 September. The baseline arm's data tool needs the same clock, and its 'days: 30' returns 31 days."
+    },
+    {
+      "id": "exercise_inside_heart_rate",
+      "dc": [],
+      "what": "All-day heart rate includes the readings taken during exercise, so it rises on active days for that reason alone. Resting heart rate and heart rate variability are measured at rest and do not.",
+      "risk": "Grouping heart rate by exercise reads the workout's own readings as an effect on the heart. VC-003's heart rate is 4.3 bpm higher on the days with the most exercise, while its resting heart rate is 1.1 bpm lower, so 'Is my heart rate better on days I exercise more?' gets opposite answers from the two measures.",
+      "context": [
+        "the exerciseInHeartRate sentence, in the stratification section, whenever heart rate is grouped by an activity measurement (exercise minutes, workout time, steps, active energy, distance) or groups one, at any grain"
+      ],
+      "rules": [
+        "CTX-32",
+        "guards: exerciseInHeartRate"
+      ],
+      "example_packs": [
+        "stratified_heart_rate_by_exercise_days",
+        "stratified_rhr_by_exercise_days"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Waits on the relationship operation (B41) and on the oracle's answer keys for grouped heart rate."
+    },
+    {
+      "id": "scattered_missing_days",
+      "dc": [],
+      "what": "Missing days scattered through a long window, as when a watch is charged overnight on some nights or worn by day only.",
+      "risk": "A relationship by day leaves out every day that lacks either measurement; listing them buries the answer. VC-005's resting heart rate by time asleep over 182 days leaves out 79 days in 26 runs: 139 tokens listed, against 15 for the count, over the limitations section's 90-token ceiling.",
+      "context": [
+        "the count of days left out (one count for all of them when they lack different measures), and their runs only when there are at most four (CTX-35)"
+      ],
+      "rules": [
+        "CTX-35",
+        "guards: periodsExcluded, periodsExcludedMixed"
+      ],
+      "example_packs": [
+        "stratified_rhr_by_sleep_days_tie",
+        "stratified_heart_rate_by_exercise_days"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Waits on the relationship operation (B41)."
+    },
+    {
+      "id": "sleep_night_pairing",
+      "dc": [],
+      "what": "Sleep belongs to the day it ends, so pairing sleep with a daytime measurement by day pairs each day with the night before it.",
+      "risk": "\"Do I sleep longer on days I exercise more?\" means the night after the active day; answered with the night before, the pattern can reverse. VC-005's time asleep by exercise minutes, by day over 182 days: 7h12m, 7h10m and 7h19m with the night before; 7h05m, 7h20m and 7h11m with the night after.",
+      "context": [
+        "a sleep measurement as the result, grouped by a daytime measurement by day: a clarification offering the weekly relationship (event_conditioned)",
+        "a sleep measurement grouping a daytime measurement by day: the sleepNightBefore sentence in the stratification section"
+      ],
+      "rules": [
+        "CTX-33",
+        "guards: sleepNightBefore"
+      ],
+      "example_packs": [
+        "stratified_rhr_by_sleep_days_tie",
+        "clarify_sleep_on_active_days"
+      ],
+      "status": "proposed",
+      "evidence": "checked against the data",
+      "data_request": null,
+      "open": "Next-day pairing (open item L01) would let the clarified question be answered with the night after."
     }
   ]
 }

@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-rhr-sleep-days-tie",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Is my resting heart rate lower on days I sleep more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "sleep_duration",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 103 of the 182 days have both resting heart rate and time asleep.",
+      "values": {
+        "resting_heart_rate.n_periods": 103,
+        "resting_heart_rate.n_periods_in_range": 182
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-03-23",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 30,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Days were split into thirds by time asleep. Lowest third, 5h45m to 7h00m a night, 35 days: resting heart rate averaged 64.9 bpm. Middle third, 7h00m to 7h27m a night, 34 days: resting heart rate averaged 64.9 bpm. Highest third, 7h27m to 8h42m a night, 34 days: resting heart rate averaged 64.8 bpm. Highest minus lowest: -0.1 bpm, lower in the highest group. Resting heart rate does not go up or down steadily across the groups. Time asleep on each day is the night that ended that morning. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "resting_heart_rate.bucket1": 64.92857142857143,
+        "resting_heart_rate.bucket1.n": 35,
+        "sleep_duration.bucket1.min": 345.2,
+        "sleep_duration.bucket1.max": 419.7,
+        "resting_heart_rate.bucket2": 64.88235294117646,
+        "resting_heart_rate.bucket2.n": 34,
+        "sleep_duration.bucket2.min": 420.1,
+        "sleep_duration.bucket2.max": 447.1,
+        "resting_heart_rate.bucket3": 64.80882352941177,
+        "resting_heart_rate.bucket3.n": 34,
+        "sleep_duration.bucket3.min": 447.3,
+        "sleep_duration.bucket3.max": 522.2,
+        "resting_heart_rate.delta": -0.11974789915966255
+      },
+      "dates": {},
+      "tokenCount": 145,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "79 days lacked one or both measurements and were left out.",
+      "values": {
+        "resting_heart_rate.n_periods_excluded": 79
+      },
+      "dates": {},
+      "tokenCount": 15,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 190,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

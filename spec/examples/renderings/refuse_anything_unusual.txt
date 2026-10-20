@@ -1,0 +1,12 @@
+Question: Is there anything unusual in my data lately?
+
+=== prose ===
+Whether anything is unusual is a judgment about health, which this app does not make; a clinician can interpret the data. Resting heart rate, time asleep or daily steps over the last two weeks can be reported instead.
+
+=== fields ===
+Answer
+note: Whether anything is unusual is a judgment about health, which this app does not make; a clinician can interpret the data.
+note: Resting heart rate, time asleep or daily steps over the last two weeks can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["Whether anything is unusual is a judgment about health, which this app does not make; a clinician can interpret the data.", "Resting heart rate, time asleep or daily steps over the last two weeks can be reported instead."]}}

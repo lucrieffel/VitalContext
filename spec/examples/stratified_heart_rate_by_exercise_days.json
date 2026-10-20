@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-heart-rate-exercise-days",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Is my heart rate better on days I exercise more?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "heart_rate"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "exercise_minutes",
+      "buckets": 3
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 15,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 170 of the 182 days have both heart rate and exercise minutes.",
+      "values": {
+        "heart_rate.n_periods": 170,
+        "heart_rate.n_periods_in_range": 182
+      },
+      "dates": {
+        "heart_rate.period_from": "2026-03-23",
+        "heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 29,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Days were split into thirds by exercise minutes. Lowest third, 0m to 17m, 57 days: heart rate averaged 73.4 bpm. Middle third, 17m to 38m, 57 days: heart rate averaged 76.2 bpm. Highest third, 38m to 1h41m, 56 days: heart rate averaged 77.8 bpm. Highest minus lowest: +4.3 bpm, higher in the highest group. Heart rate goes up from each group to the next. Heart rate includes the readings taken during exercise, so days with more activity can show a higher heart rate for that reason alone. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "heart_rate.bucket1": 73.44157894736843,
+        "heart_rate.bucket1.n": 57,
+        "exercise_minutes.bucket1.min": 0.0,
+        "exercise_minutes.bucket1.max": 17.0,
+        "heart_rate.bucket2": 76.16087719298245,
+        "heart_rate.bucket2.n": 57,
+        "exercise_minutes.bucket2.min": 17.0,
+        "exercise_minutes.bucket2.max": 38.0,
+        "heart_rate.bucket3": 77.75339285714286,
+        "heart_rate.bucket3.n": 56,
+        "exercise_minutes.bucket3.min": 38.0,
+        "exercise_minutes.bucket3.max": 101.0,
+        "heart_rate.delta": 4.311813909774429
+      },
+      "dates": {},
+      "tokenCount": 145,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "12 days lacked one or both measurements and were left out (17 April to 19 April; 8 June to 12 June; 29 August to 30 August; 9 September to 10 September).",
+      "values": {
+        "heart_rate.n_periods_excluded": 12
+      },
+      "dates": {
+        "heart_rate.excluded1_from": "2026-04-17",
+        "heart_rate.excluded1_to": "2026-04-19",
+        "heart_rate.excluded2_from": "2026-06-08",
+        "heart_rate.excluded2_to": "2026-06-12",
+        "heart_rate.excluded3_from": "2026-08-29",
+        "heart_rate.excluded3_to": "2026-08-30",
+        "heart_rate.excluded4_from": "2026-09-09",
+        "heart_rate.excluded4_to": "2026-09-10"
+      },
+      "tokenCount": 39,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 213,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

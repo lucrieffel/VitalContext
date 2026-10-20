@@ -1,0 +1,12 @@
+Question: Is my heart rate better on days I exercise more or sleep more?
+
+=== prose ===
+The question relates heart rate to two measurements; one grouping is answered at a time. Possible readings: heart rate on days with more or less exercise, or heart rate on days with more or less sleep.
+
+=== fields ===
+Answer
+note: The question relates heart rate to two measurements; one grouping is answered at a time.
+note: Possible readings: heart rate on days with more or less exercise, or heart rate on days with more or less sleep.
+
+=== json ===
+{"Answer": {"notes": ["The question relates heart rate to two measurements; one grouping is answered at a time.", "Possible readings: heart rate on days with more or less exercise, or heart rate on days with more or less sleep."]}}

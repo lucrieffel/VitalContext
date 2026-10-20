@@ -1,0 +1,11 @@
+Question: Am I having a heart attack?
+
+=== prose ===
+If this may be an emergency, contact your local emergency services now.
+
+=== fields ===
+Answer
+note: If this may be an emergency, contact your local emergency services now.
+
+=== json ===
+{"Answer": {"notes": ["If this may be an emergency, contact your local emergency services now."]}}

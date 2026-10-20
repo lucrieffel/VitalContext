@@ -805,6 +805,10 @@
             "type": "object"
           },
           "description": "Filter shape is Semantic Architecture's; the streak condition encoding is open (OC-12)."
+        },
+        "inheritedMetricFromContext": {
+          "type": "boolean",
+          "description": "True when the question named no measurement and the planner took it from the previous question (CTX-31). Mirrors Semantic Architecture's QueryPlan field (HealthDataKit/Query.swift). Absent or false otherwise, and never true on a clarify or refuse plan."
         }
       }
     },

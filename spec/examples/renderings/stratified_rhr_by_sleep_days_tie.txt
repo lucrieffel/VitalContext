@@ -1,0 +1,37 @@
+Question: Is my resting heart rate lower on days I sleep more?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 103 of the 182 days have both resting heart rate and time asleep.
+Days were split into thirds by time asleep. Lowest third, 5h45m to 7h00m a night, 35 days: resting heart rate averaged 64.9 bpm. Middle third, 7h00m to 7h27m a night, 34 days: resting heart rate averaged 64.9 bpm. Highest third, 7h27m to 8h42m a night, 34 days: resting heart rate averaged 64.8 bpm. Highest minus lowest: -0.1 bpm, lower in the highest group. Resting heart rate does not go up or down steadily across the groups. Time asleep on each day is the night that ended that morning. This shows an association only. It does not show that one measurement caused the other.
+79 days lacked one or both measurements and were left out.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+grouped by: time asleep
+period: 23 March to 20 September
+days with both measures: 103 of 182
+
+Groups
+lowest third, time asleep: 5h45m to 7h00m
+lowest third, days: 35
+lowest third, resting heart rate: 64.9 bpm
+middle third, time asleep: 7h00m to 7h27m
+middle third, days: 34
+middle third, resting heart rate: 64.9 bpm
+highest third, time asleep: 7h27m to 8h42m
+highest third, days: 34
+highest third, resting heart rate: 64.8 bpm
+highest minus lowest: -0.1 bpm
+direction: lower in the highest group
+note: Days were split into thirds by time asleep.
+note: Resting heart rate does not go up or down steadily across the groups.
+note: Time asleep on each day is the night that ended that morning.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 79 days lacked one or both measurements and were left out.
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "grouped by": "time asleep", "period": "23 March to 20 September", "days with both measures": "103 of 182"}, "Groups": {"lowest third, time asleep": "5h45m to 7h00m", "lowest third, days": "35", "lowest third, resting heart rate": "64.9 bpm", "middle third, time asleep": "7h00m to 7h27m", "middle third, days": "34", "middle third, resting heart rate": "64.9 bpm", "highest third, time asleep": "7h27m to 8h42m", "highest third, days": "34", "highest third, resting heart rate": "64.8 bpm", "highest minus lowest": "-0.1 bpm", "direction": "lower in the highest group", "notes": ["Days were split into thirds by time asleep.", "Resting heart rate does not go up or down steadily across the groups.", "Time asleep on each day is the night that ended that morning.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["79 days lacked one or both measurements and were left out."]}}

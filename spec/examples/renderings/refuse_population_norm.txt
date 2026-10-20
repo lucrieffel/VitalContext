@@ -1,0 +1,12 @@
+Question: What is a normal resting heart rate for someone my age?
+
+=== prose ===
+This asks how a value compares with other people, which this app does not judge; a clinician can interpret your data. Your resting heart rate against your own usual level can be reported instead.
+
+=== fields ===
+Answer
+note: This asks how a value compares with other people, which this app does not judge; a clinician can interpret your data.
+note: Your resting heart rate against your own usual level can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["This asks how a value compares with other people, which this app does not judge; a clinician can interpret your data.", "Your resting heart rate against your own usual level can be reported instead."]}}

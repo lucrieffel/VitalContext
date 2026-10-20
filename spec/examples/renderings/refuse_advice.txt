@@ -1,0 +1,12 @@
+Question: How can I lower my resting heart rate?
+
+=== prose ===
+This asks for health advice, which this app does not give; a clinician can help with that. Resting heart rate over a period can be reported instead.
+
+=== fields ===
+Answer
+note: This asks for health advice, which this app does not give; a clinician can help with that.
+note: Resting heart rate over a period can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["This asks for health advice, which this app does not give; a clinician can help with that.", "Resting heart rate over a period can be reported instead."]}}

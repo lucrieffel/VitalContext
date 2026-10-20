@@ -1,0 +1,18 @@
+Question: What about last month?
+
+=== prose ===
+Steps last month, 1 August to 31 August, totalled 182,608 across 31 of 31 days.
+The question names no measurement, so the one from the previous question, steps, was used.
+
+=== fields ===
+Answer
+measurement: steps
+period: 1 August to 31 August
+total: 182,608
+days with data: 31 of 31
+
+Limitations
+note: The question names no measurement, so the one from the previous question, steps, was used.
+
+=== json ===
+{"Answer": {"measurement": "steps", "period": "1 August to 31 August", "total": "182,608", "days with data": "31 of 31"}, "Limitations": {"notes": ["The question names no measurement, so the one from the previous question, steps, was used."]}}
