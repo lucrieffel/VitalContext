@@ -74,6 +74,13 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
     // The dataset person this run served, e.g. "VC-001". Nil for HealthKit runs. (inspector vars)
     var personID: String?
 
+    // The instructions that produced this run, for exact reproduction: the sha256 of the
+    // byte-exact instruction text and its version tag. The baseline arm records the
+    // baseline_tool file; the semantic arm records InferenceInstructions.text. Optional so
+    // failure/abstain and pre-migration rows still decode. (migration 0005 columns)
+    var instructionsSha256: String?
+    var instructionsVersion: String?
+
     // Per-stage token estimates. Foundation Models exposes no true count, so these are
     // TokenEstimator (chars÷4) values: the context/prompt in, the prose out, and their sum.
     // Optional so failure/abstain rows and pre-migration rows still decode. (inspector vars)
@@ -361,6 +368,8 @@ struct QueryRunRecord: Codable, Sendable, Identifiable {
         case thermalState = "thermal_state"
         case shared
         case personID = "person_id"
+        case instructionsSha256 = "instructions_sha256"
+        case instructionsVersion = "instructions_version"
         case promptTokens = "prompt_tokens"
         case completionTokens = "completion_tokens"
         case totalTokens = "total_tokens"

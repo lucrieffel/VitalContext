@@ -133,7 +133,9 @@ struct PipelineRunner: Sendable {
             totalMs: resolveMs + queryMs + contextMs + inferenceMs,
             thermalState: ThermalState.current(),
             shared: shared,
-            personID: personID
+            personID: personID,
+            instructionsSha256: InferenceInstructions.textSHA256,
+            instructionsVersion: InferenceInstructions.version
         )
         record.flatten(
             plan: plan,
@@ -190,7 +192,9 @@ struct PipelineRunner: Sendable {
             totalMs: inferenceMs,
             thermalState: ThermalState.current(),
             shared: shared,
-            personID: personID
+            personID: personID,
+            instructionsSha256: InferenceInstructions.baselineSHA256,
+            instructionsVersion: InferenceInstructions.baselineVersion
         )
         // No plan or precomputed result in the baseline arm; flatten still records the token
         // split and recovers the metric from the tool-call log so both arms stay comparable.
