@@ -26,13 +26,6 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
     case sleepOnsetTime
     case sleepEfficiency
 
-    // Appended for the same reason. These three are in the dataset and were being asked
-    // about by the benchmark with no case to resolve to, so every question naming one was
-    // skipped rather than answered. (scorecard: "missing metrics")
-    case sleepEfficiency
-    case respiratoryRate
-    case sleepOnsetTime
-
     // Discrete metrics use discreteAverage/min/max; a sum of them is meaningless and
     // returns nil. Cumulative metrics use cumulativeSum. Sleep is an interval that must
     // be assembled from category samples, never read as a single value. (brief section 8)
@@ -45,10 +38,6 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
             return .cumulative
         case .sleepDuration:
             return .interval
-        // A ratio, a rate and a clock time. Each is one reading per night and a total of
-        // them means nothing, so they aggregate like the other discrete metrics.
-        case .sleepEfficiency, .respiratoryRate, .sleepOnsetTime:
-            return .discrete
         }
     }
 

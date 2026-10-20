@@ -72,39 +72,39 @@ struct PromotedMetricTests {
 
     @Test
     func aNegativeOnsetIsAnEveningClockTime() {
-        #expect(ValueFormatter.render(-48, metric: .sleepOnsetTime) == "11:12 p.m.")
+        #expect(ValueFormatter.render(-48, metric: .sleepOnsetTime) == "11:12pm")
     }
 
     @Test
     func aPositiveOnsetIsAnEarlyMorningClockTime() {
-        #expect(ValueFormatter.render(72, metric: .sleepOnsetTime) == "1:12 a.m.")
+        #expect(ValueFormatter.render(72, metric: .sleepOnsetTime) == "1:12am")
     }
 
     @Test
     func midnightAndNoonDoNotRenderAsZeroOClock() {
-        #expect(ValueFormatter.render(0, metric: .sleepOnsetTime) == "12:00 a.m.")
-        #expect(ValueFormatter.render(720, metric: .sleepOnsetTime) == "12:00 p.m.")
+        #expect(ValueFormatter.render(0, metric: .sleepOnsetTime) == "12:00am")
+        #expect(ValueFormatter.render(720, metric: .sleepOnsetTime) == "12:00pm")
     }
 
     @Test
     func anOnsetOutsideTheDayWrapsIntoIt() {
         // A mean can land outside -720...720; it must still be a real time of day.
         // +1512 is 72 past the following midnight; -1488 is 48 before the preceding one.
-        #expect(ValueFormatter.render(1_512, metric: .sleepOnsetTime) == "1:12 a.m.")
-        #expect(ValueFormatter.render(-1_488, metric: .sleepOnsetTime) == "11:12 p.m.")
+        #expect(ValueFormatter.render(1_512, metric: .sleepOnsetTime) == "1:12am")
+        #expect(ValueFormatter.render(-1_488, metric: .sleepOnsetTime) == "11:12pm")
     }
 
     @Test
     func aDifferenceBetweenBedtimesIsADurationNotAClockTime() {
         // The key for SET-04-Q1 reads "120.1 minutes later". Rendering the delta through
-        // render() would print "2:00 a.m.", which reads as a bedtime and is wrong.
+        // render() would print "2:00am", which reads as a bedtime and is wrong.
         #expect(ValueFormatter.delta(120, metric: .sleepOnsetTime) == "+2h00m")
         #expect(ValueFormatter.delta(-45, metric: .sleepOnsetTime) == "-45m")
     }
 
     @Test
     func efficiencyAndRespiratoryRateCarryTheirUnits() {
-        #expect(ValueFormatter.render(94.7, metric: .sleepEfficiency) == "94.7%")
+        #expect(ValueFormatter.render(94.7, metric: .sleepEfficiency) == "95%")
         #expect(ValueFormatter.render(16.2, metric: .respiratoryRate) == "16.2 breaths/min")
     }
 

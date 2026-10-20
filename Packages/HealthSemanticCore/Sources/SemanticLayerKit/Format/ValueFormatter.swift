@@ -77,26 +77,13 @@ public enum ValueFormatter {
         case .heartRateVariabilitySDNN:
             return "\(whole(value)) ms"
         case .sleepEfficiency:
-            return "\(decimal(value, places: 1))%"
+            // Whole percent at or above 10, one decimal below. (display_conventions §4)
+            return abs(value) >= 10 ? "\(whole(value))%" : "\(decimal(value, places: 1))%"
         case .respiratoryRate:
             return "\(decimal(value, places: 1)) breaths/min"
         case .sleepOnsetTime:
-            return clockTime(minutesFromMidnight: value)
+            return clockFromMidnight(value)
         }
-    }
-
-    /// A bedtime, from SIGNED minutes either side of midnight: -48 is 11:12 p.m. and +72 is
-    /// 1:12 a.m. Values are wrapped into the day first, so an average that lands outside
-    /// -720...720 still renders as a real time rather than a negative hour.
-    public static func clockTime(minutesFromMidnight value: Double) -> String {
-        let minutesInDay = 1_440
-        let wrapped = ((whole(value) % minutesInDay) + minutesInDay) % minutesInDay
-        let hour24 = wrapped / 60
-        let minute = wrapped % 60
-        let suffix = hour24 < 12 ? "a.m." : "p.m."
-        var hour12 = hour24 % 12
-        if hour12 == 0 { hour12 = 12 }
-        return String(format: "%d:%02d %@", hour12, minute, suffix)
     }
 
     /// `min` convention: whole minutes; below 60 minutes only, at or above 60 hours and
@@ -163,7 +150,7 @@ public enum ValueFormatter {
         case .activeEnergy: return "one kilocalorie"
         case .restingHeartRate, .heartRate: return "a tenth of a beat per minute"
         case .heartRateVariabilitySDNN: return "one millisecond"
-        case .sleepEfficiency: return "a tenth of a percent"
+        case .sleepEfficiency: return "a tenth of a percentage point"
         case .respiratoryRate: return "a tenth of a breath per minute"
         case .sleepOnsetTime: return "a minute"
         }
