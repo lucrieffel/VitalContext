@@ -84,7 +84,7 @@ final class HealthQueryTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration.")
+        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency.")
         let metric: String
         @Guide(description: "How many days back from today to include.", .range(1...90))
         let days: Int
@@ -116,9 +116,18 @@ final class HealthQueryTool: Tool {
             ?? (metric.kind == .cumulative ? .sum : .mean)
         let days = max(1, min(90, arguments.days))
 
-        let calendar = Calendar.current
-        let end = now
-        let start = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: now)) ?? now
+        // Day boundaries are fixed to Los Angeles, the dataset's zone. Calendar.current is the
+        // device zone in the app and UTC in a CI container, either of which shifts every window
+        // by 7-8 hours and silently adds a day at the edge — "the last 7 days" came back as 8.
+        // This mirrors ReferenceClock (SemanticLayerKit), which InferenceKit cannot import
+        // without depending on the very layer this baseline is meant to run without.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles") ?? .current
+        let startOfToday = calendar.startOfDay(for: now)
+        // "the last N days" is the N days ending on, and including, the reference day, so count
+        // back N-1 and bound the window at the start of tomorrow (same shape as the resolver).
+        let start = calendar.date(byAdding: .day, value: -(days - 1), to: startOfToday) ?? now
+        let end = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
 
         let result = try await source.query(query, flags: flags)
@@ -130,8 +139,15 @@ final class HealthQueryTool: Tool {
     private static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
         var lines: [String] = []
         lines.append("queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))")
-        let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
-        lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        // A dailySeries has no single summary value (result.summary is nil by design), so the
+        // old "dailySeries: no data" line read as "every day is missing" and the model reported
+        // phantom gaps. Point at the per-day values instead; coverage below states the real gaps.
+        if aggregation == .dailySeries {
+            lines.append("daily series: see the daily values below")
+        } else {
+            let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
+            lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]

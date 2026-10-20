@@ -78,9 +78,10 @@ public enum Normalization {
 
         let coverage = Coverage(expectedBuckets: buckets.count, observedBuckets: observed, missingDates: missingDates)
 
-        // Two defensible means. Daily-weighted gives every day equal weight; the default is
-        // sample-weighted over the whole interval. They differ when sampling density varies
-        // by day. (brief section 8)
+        // Two defensible means. Daily-weighted gives every day equal weight (the default, since
+        // "average daily X" means the mean of the daily values); sample-weighted means over the
+        // whole interval, weighting each day by its sample count. They differ when sampling
+        // density varies by day. (brief section 8)
         let summary = recomputedSummary(buckets: buckets, aggregation: aggregation, metricKind: result.metric.kind, dailyWeighted: flags.dailyWeightedMean, fired: &fired)
 
         let allSources = Set(buckets.flatMap { $0.sourceNames }).sorted()

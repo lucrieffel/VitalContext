@@ -17,13 +17,22 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
     // salts its PRNG with the case index, so reordering would silently change every other
     // metric's synthetic values. (see SyntheticSource.bucketSeed)
     case heartRateVariabilitySDNN
+    // Sleep-derived measures served from the Supabase dataset's precomputed daily values (the
+    // dataset stores each directly). Appended for the same index-stability reason. Respiratory
+    // rate and sleep efficiency are plain daily figures; sleep onset is signed minutes from
+    // midnight. All three are registered out of scope (MetricRegistry) — queryable by the
+    // baseline tool and the dataset source, not yet part of the benchmark's in-scope set.
+    case respiratoryRate
+    case sleepOnsetTime
+    case sleepEfficiency
 
     // Discrete metrics use discreteAverage/min/max; a sum of them is meaningless and
     // returns nil. Cumulative metrics use cumulativeSum. Sleep is an interval that must
     // be assembled from category samples, never read as a single value. (brief section 8)
     public var kind: MetricKind {
         switch self {
-        case .restingHeartRate, .heartRate, .heartRateVariabilitySDNN:
+        case .restingHeartRate, .heartRate, .heartRateVariabilitySDNN,
+             .respiratoryRate, .sleepOnsetTime, .sleepEfficiency:
             return .discrete
         case .stepCount, .activeEnergy, .exerciseTime:
             return .cumulative
@@ -48,6 +57,14 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
             return "min"
         case .sleepDuration:
             return "hr"
+        case .respiratoryRate:
+            return "count/min"
+        // Signed minutes from midnight of the wake date; negative is the evening before.
+        case .sleepOnsetTime:
+            return "min"
+        // A percentage stored 0-100, never a 0-1 fraction.
+        case .sleepEfficiency:
+            return "%"
         }
     }
 }

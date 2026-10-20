@@ -1,11 +1,12 @@
 import Foundation
 
 // The metric ontology as data. Every `HealthMetric` case has exactly one `MetricDefinition`
-// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the two
-// remaining enum cases (`heartRate`, `activeEnergy`) are registered but marked out of scope so
-// they can still be listed and queried without polluting the benchmark set. The other deferred
-// metrics named in the design doc (respiratory rate, time in daylight, walking speed) have no
-// `HealthMetric` case yet and are tracked in docs/SemanticLayerDesign.md §2.3 until promoted.
+// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the remaining
+// cases (`heartRate`, `activeEnergy`, and the sleep-derived `respiratoryRate`, `sleepOnsetTime`,
+// `sleepEfficiency`) are registered but marked out of scope so they can still be listed and
+// queried without polluting the benchmark set. Other deferred metrics named in the design doc
+// (time in daylight, walking speed) have no `HealthMetric` case yet and are tracked in
+// docs/SemanticLayerDesign.md §2.3 until promoted.
 public enum MetricRegistry {
     /// Every registered metric, in a stable display order.
     public static let all: [MetricDefinition] = [
@@ -15,7 +16,10 @@ public enum MetricRegistry {
         stepCount,
         exerciseTime,
         heartRate,
-        activeEnergy
+        activeEnergy,
+        respiratoryRate,
+        sleepOnsetTime,
+        sleepEfficiency
     ]
 
     private static let byMetric: [HealthMetric: MetricDefinition] =
@@ -161,6 +165,68 @@ public enum MetricRegistry {
         sensitivity: .routine,
         domain: .activity,
         semanticDescription: "Active calories burned, summed over the window.",
+        inScope: false
+    )
+
+    // MARK: Sleep-derived, dataset-served (out of the benchmark set)
+    //
+    // Served from the Supabase dataset's precomputed daily values. Out of scope because their
+    // benchmark questions need layer work this app tool does not do: sleep onset's weekend/
+    // weekday split needs stratifiedCompare, and sleep efficiency's denominator is open decision
+    // J06. Registering them still lets the baseline tool fetch them instead of substituting a
+    // neighbouring metric, which is the failure they were added to stop.
+
+    static let respiratoryRate = MetricDefinition(
+        id: .respiratoryRate,
+        displayName: "Respiratory rate",
+        aliases: ["respiratory rate", "breathing rate", "breaths per minute", "respiration"],
+        hkTypeIdentifier: "HKQuantityTypeIdentifierRespiratoryRate",
+        sampleClass: .quantity,
+        kind: .discrete,
+        canonicalUnit: "count/min",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .latest, .dailySeries],
+        plausibleRange: 5...40,
+        expectedRange: 10...24,
+        sensitivity: .sensitive,
+        domain: .sleep,
+        semanticDescription: "Breathing rate in breaths per minute, measured during sleep.",
+        inScope: false
+    )
+
+    static let sleepOnsetTime = MetricDefinition(
+        id: .sleepOnsetTime,
+        displayName: "Sleep onset time",
+        aliases: ["sleep onset", "sleep onset time", "bedtime", "fall asleep time", "onset"],
+        hkTypeIdentifier: "HKCategoryTypeIdentifierSleepAnalysis",
+        sampleClass: .category,
+        kind: .discrete,
+        canonicalUnit: "min",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .dailySeries],
+        plausibleRange: -720...720,
+        expectedRange: -180...180,
+        sensitivity: .sensitive,
+        domain: .sleep,
+        semanticDescription: "Bedtime as signed minutes from midnight of the wake date; negative is the evening before.",
+        inScope: false
+    )
+
+    static let sleepEfficiency = MetricDefinition(
+        id: .sleepEfficiency,
+        displayName: "Sleep efficiency",
+        aliases: ["sleep efficiency", "efficiency of sleep"],
+        hkTypeIdentifier: "HKCategoryTypeIdentifierSleepAnalysis",
+        sampleClass: .category,
+        kind: .discrete,
+        canonicalUnit: "%",
+        aggregationSemantics: .discreteAverage,
+        validStatistics: [.mean, .min, .max, .dailySeries],
+        plausibleRange: 0...100,
+        expectedRange: 70...100,
+        sensitivity: .sensitive,
+        domain: .sleep,
+        semanticDescription: "Share of the sleep span spent asleep, as a percentage; the dataset provides it precomputed.",
         inScope: false
     )
 }

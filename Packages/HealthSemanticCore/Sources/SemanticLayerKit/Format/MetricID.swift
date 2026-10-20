@@ -22,6 +22,9 @@ public enum MetricID {
         case .restingHeartRate: return "resting_heart_rate"
         case .heartRateVariabilitySDNN: return "hrv_sdnn"
         case .sleepDuration: return "sleep_duration"
+        case .respiratoryRate: return "respiratory_rate"
+        case .sleepOnsetTime: return "sleep_onset_time"
+        case .sleepEfficiency: return "sleep_efficiency"
         }
     }
 

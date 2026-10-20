@@ -95,6 +95,15 @@ public struct SyntheticSource: HealthDataSource {
             value = r * 90
         case .sleepDuration:
             value = 5 + r * 4
+        case .respiratoryRate:
+            // Typical sleeping breathing rate, roughly 12-18 breaths/min.
+            value = 12 + r * 6
+        case .sleepOnsetTime:
+            // Signed minutes from midnight: about 10pm (-120) to 2am (+120).
+            value = -120 + r * 240
+        case .sleepEfficiency:
+            // Share of the sleep span spent asleep, roughly 85-100%.
+            value = 85 + r * 15
         }
         return (value * 100).rounded() / 100
     }
