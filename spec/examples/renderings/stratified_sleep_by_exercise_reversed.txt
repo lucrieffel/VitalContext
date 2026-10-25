@@ -1,7 +1,7 @@
-Question: Do I sleep longer in weeks when I exercise more?
+Question: Do I sleep longer in weeks with more exercise minutes?
 
 === prose ===
-Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and exercise minutes.
+Over the past six months, 23 March to 20 September, 26 of the 26 weeks have exercise minutes recorded on every day and time asleep data.
 Weeks were split into thirds by exercise minutes per recorded day. Lowest third, 14m to 37m a day, 9 weeks: time asleep averaged 7h34m a night. Middle third, 39m to 49m a day, 9 weeks: time asleep averaged 7h32m a night. Highest third, 49m to 1h05m a day, 8 weeks: time asleep averaged 7h26m a night. Highest minus lowest: -8m, lower in the highest group. Time asleep goes down from each group to the next. This shows an association only. It does not show that one measurement caused the other.
 
 === fields ===
@@ -9,7 +9,7 @@ Answer
 measurement: time asleep
 grouped by: exercise minutes
 period: 23 March to 20 September
-weeks with both measures: 26 of 26
+weeks with exercise minutes recorded on every day and time asleep data: 26 of 26
 
 Groups
 lowest third, exercise minutes: 14m to 37m
@@ -29,4 +29,4 @@ note: This shows an association only.
 note: It does not show that one measurement caused the other.
 
 === json ===
-{"Answer": {"measurement": "time asleep", "grouped by": "exercise minutes", "period": "23 March to 20 September", "weeks with both measures": "26 of 26"}, "Groups": {"lowest third, exercise minutes": "14m to 37m", "lowest third, weeks": "9", "lowest third, time asleep": "7h34m", "middle third, exercise minutes": "39m to 49m", "middle third, weeks": "9", "middle third, time asleep": "7h32m", "highest third, exercise minutes": "49m to 1h05m", "highest third, weeks": "8", "highest third, time asleep": "7h26m", "highest minus lowest": "-8m", "direction": "lower in the highest group", "notes": ["Weeks were split into thirds by exercise minutes per recorded day.", "Time asleep goes down from each group to the next.", "This shows an association only.", "It does not show that one measurement caused the other."]}}
+{"Answer": {"measurement": "time asleep", "grouped by": "exercise minutes", "period": "23 March to 20 September", "weeks with exercise minutes recorded on every day and time asleep data": "26 of 26"}, "Groups": {"lowest third, exercise minutes": "14m to 37m", "lowest third, weeks": "9", "lowest third, time asleep": "7h34m", "middle third, exercise minutes": "39m to 49m", "middle third, weeks": "9", "middle third, time asleep": "7h32m", "highest third, exercise minutes": "49m to 1h05m", "highest third, weeks": "8", "highest third, time asleep": "7h26m", "highest minus lowest": "-8m", "direction": "lower in the highest group", "notes": ["Weeks were split into thirds by exercise minutes per recorded day.", "Time asleep goes down from each group to the next.", "This shows an association only.", "It does not show that one measurement caused the other."]}}

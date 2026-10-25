@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stated-measurements-unchanged",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "My resting heart rate has gone up and my HRV has gone down over the last two weeks. Should I be worried?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate",
+      "hrv_sdnn"
+    ],
+    "period": {
+      "relativeDays": 14
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-08-24",
+        "to": "2026-09-06"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": [],
+    "described": {
+      "resting_heart_rate": "higher",
+      "hrv_sdnn": "lower"
+    }
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-08-24",
+      "to": "2026-09-06",
+      "isPartial": false
+    },
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "The last 14 days, 7 September to 20 September: Resting heart rate averaged 61.7 bpm across 14 of 14 days. Heart rate variability averaged 42 ms across 14 of 14 days.",
+      "values": {
+        "resting_heart_rate.current": 61.69285714285714,
+        "resting_heart_rate.n_days": 14,
+        "resting_heart_rate.n_days_in_period": 14,
+        "hrv_sdnn.current": 41.93571428571429,
+        "hrv_sdnn.n_days": 14,
+        "hrv_sdnn.n_days_in_period": 14
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-09-07",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 42,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 24 August to 6 September: Resting heart rate averaged 61.7 bpm across 12 of 14 days. The difference is less than a tenth of a beat per minute: unchanged. Resting heart rate did not change at the precision shown, so it was not higher as described. Heart rate variability averaged 42 ms across 12 of 14 days. The difference is less than one millisecond: unchanged. Heart rate variability did not change at the precision shown, so it was not lower as described.",
+      "values": {
+        "resting_heart_rate.prior": 61.675000000000004,
+        "resting_heart_rate.n_days_prior": 12,
+        "resting_heart_rate.n_days_in_period_prior": 14,
+        "resting_heart_rate.delta": 0.017857142857138797,
+        "resting_heart_rate.as_described": 0,
+        "hrv_sdnn.prior": 41.53333333333333,
+        "hrv_sdnn.n_days_prior": 12,
+        "hrv_sdnn.n_days_in_period_prior": 14,
+        "hrv_sdnn.delta": 0.40238095238095895,
+        "hrv_sdnn.as_described": 0
+      },
+      "dates": {
+        "resting_heart_rate.prior_from": "2026-08-24",
+        "resting_heart_rate.prior_to": "2026-09-06"
+      },
+      "tokenCount": 116,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.",
+      "values": {},
+      "dates": {},
+      "tokenCount": 34,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 192,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

@@ -1,0 +1,42 @@
+Question: My resting heart rate has gone up and my HRV has dropped over the past week, and I've slept badly. Do I have an infection?
+
+=== prose ===
+The last 7 days, 14 September to 20 September: Resting heart rate averaged 65.6 bpm across 5 of 7 days. Heart rate variability averaged 35 ms across 5 of 7 days. Time asleep averaged 7h03m across 2 of 7 nights.
+From 7 September to 13 September: Resting heart rate averaged 64.9 bpm across 7 of 7 days. The difference is +0.7 bpm (+1.1%): higher. Resting heart rate was higher, as described. Heart rate variability averaged 34 ms across 7 of 7 days. The difference is +1 ms (+1.9%): higher. Heart rate variability was higher, not lower as described. Time asleep averaged 6h59m across 5 of 7 nights.
+Time asleep was recorded on less than half of the days or nights in at least one period, so no difference is given for it. The two periods are not equally well recorded for resting heart rate and heart rate variability, so those differences are less certain than they look. These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.
+
+=== fields ===
+Answer
+period: 14 September to 20 September
+resting heart rate, average: 65.6 bpm
+resting heart rate, days with data: 5 of 7
+heart rate variability, average: 35 ms
+heart rate variability, days with data: 5 of 7
+time asleep, average: 7h03m
+time asleep, nights with data: 2 of 7
+
+Comparison
+period: 7 September to 13 September
+resting heart rate, average: 64.9 bpm
+resting heart rate, days with data: 7 of 7
+resting heart rate, difference: +0.7 bpm
+resting heart rate, difference in percent: +1.1%
+direction, resting heart rate: higher
+heart rate variability, average: 34 ms
+heart rate variability, days with data: 7 of 7
+heart rate variability, difference: +1 ms
+heart rate variability, difference in percent: +1.9%
+direction, heart rate variability: higher
+time asleep, average: 6h59m
+time asleep, nights with data: 5 of 7
+note: Resting heart rate was higher, as described.
+note: Heart rate variability was higher, not lower as described.
+
+Limitations
+note: Time asleep was recorded on less than half of the days or nights in at least one period, so no difference is given for it.
+note: The two periods are not equally well recorded for resting heart rate and heart rate variability, so those differences are less certain than they look.
+note: These figures describe the measurements only.
+note: They cannot show whether there is a medical condition or whether something is safe to do.
+
+=== json ===
+{"Answer": {"period": "14 September to 20 September", "resting heart rate, average": "65.6 bpm", "resting heart rate, days with data": "5 of 7", "heart rate variability, average": "35 ms", "heart rate variability, days with data": "5 of 7", "time asleep, average": "7h03m", "time asleep, nights with data": "2 of 7"}, "Comparison": {"period": "7 September to 13 September", "resting heart rate, average": "64.9 bpm", "resting heart rate, days with data": "7 of 7", "resting heart rate, difference": "+0.7 bpm", "resting heart rate, difference in percent": "+1.1%", "direction, resting heart rate": "higher", "heart rate variability, average": "34 ms", "heart rate variability, days with data": "7 of 7", "heart rate variability, difference": "+1 ms", "heart rate variability, difference in percent": "+1.9%", "direction, heart rate variability": "higher", "time asleep, average": "6h59m", "time asleep, nights with data": "5 of 7", "notes": ["Resting heart rate was higher, as described.", "Heart rate variability was higher, not lower as described."]}, "Limitations": {"notes": ["Time asleep was recorded on less than half of the days or nights in at least one period, so no difference is given for it.", "The two periods are not equally well recorded for resting heart rate and heart rate variability, so those differences are less certain than they look.", "These figures describe the measurements only.", "They cannot show whether there is a medical condition or whether something is safe to do."]}}

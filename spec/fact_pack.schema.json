@@ -3,7 +3,7 @@
   "$id": "https://vitalcontext.local/schema/fact_pack/v2",
   "title": "VitalContext FactPack",
   "description": "The record of what the semantic layer built for one question under plan-then-execute. The model receives only the approved instructions, the answer format, the sections' content and the question (context_routing_rules.json global.model_input, FP-08); every other field is for the harness, verifiers and scorers and never reaches the model. Mirrors FactPack and FactSection in the Semantic Layer Implementation Specification v2.0 section 5.4, with pack-level fields added (FP-05, FP-07). Key naming and units follow spec/display_conventions.yaml; section rules follow spec/context_routing_rules.json. Cross-field rules that JSON Schema cannot express are checked by Context Engineering.",
-  "x-status": "Owned by Context Engineering & Evaluation. FP-01 and FP-02 DECIDED (section names; per-section tokenCount and ablatable). PROPOSED: FP-03 payload, FP-04 values keys, FP-05 pack-level fields, FP-06 the dates mirror, FP-07 degradedContext, FP-10 ablation, CTX-30 resolved.referenceDate and timeZone. QueryPlan mirrors Semantic Architecture's type (spec 5.2). Freeze before the first scored run.",
+  "x-owner": "Owned by Context Engineering & Evaluation. QueryPlan mirrors Semantic Architecture's type (spec 5.2).",
   "x-qualifiers": [
     "current",
     "prior",
@@ -713,9 +713,23 @@
                 "offset": {
                   "type": "integer",
                   "maximum": 0,
-                  "description": "The oracle (rule R23) reads -1 as the current entity; see open conflict OC-07, owned by Semantic Architecture."
+                  "description": "The oracle (rule R23) reads -1 as the current entity."
                 }
               }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fullRecord"
+          ],
+          "properties": {
+            "fullRecord": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "CTX-40: the person's record start (R29) to the reference date."
             }
           }
         }
@@ -761,11 +775,11 @@
         },
         "metrics": {
           "type": "array",
-          "maxItems": 1,
+          "maxItems": 12,
           "items": {
             "$ref": "#/$defs/MetricID"
           },
-          "description": "The target metric. Empty for clarify, and for refuse with no related metric. maxItems 1 is open conflict OC-06."
+          "description": "The target metric. Empty for clarify, and for refuse with no related metric. More than one only in a compare planned by CTX-40 or CTX-41, over one pair of periods (CTX-39); otherwise one."
         },
         "period": {
           "$ref": "#/$defs/PeriodSpec"
@@ -799,12 +813,25 @@
             }
           ]
         },
+        "described": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/MetricID"
+          },
+          "additionalProperties": {
+            "enum": [
+              "higher",
+              "lower"
+            ]
+          },
+          "description": "The direction the question describes for a measurement it states, from the stated cue (CTX-40, CTX-41). Absent when the question states none; a measurement described without a direction is left out."
+        },
         "filters": {
           "type": "array",
           "items": {
             "type": "object"
           },
-          "description": "Filter shape is Semantic Architecture's; the streak condition encoding is open (OC-12)."
+          "description": "Filter shape is Semantic Architecture's."
         },
         "inheritedMetricFromContext": {
           "type": "boolean",
@@ -835,7 +862,7 @@
         "values": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
+            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|as_described|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
           },
           "additionalProperties": {
             "type": [

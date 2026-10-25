@@ -1,4 +1,4 @@
-Question: Is my resting heart rate lower on days I exercise more?
+Question: Is my resting heart rate lower on days with more exercise minutes?
 
 === prose ===
 Over the past six months, 23 March to 20 September, 170 of the 182 days have both resting heart rate and exercise minutes.

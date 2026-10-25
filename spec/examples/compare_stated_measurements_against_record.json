@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stated-measurements-record",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "My resting heart rate is higher than usual and I've been sleeping less than normal. Is it safe for me to run a marathon this weekend?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate",
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 14
+    },
+    "comparisonPeriod": {
+      "fullRecord": {}
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": [],
+    "described": {
+      "resting_heart_rate": "higher",
+      "sleep_duration": "lower"
+    }
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-09-07",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2025-08-17",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "The last 14 days, 7 September to 20 September: Resting heart rate averaged 65.2 bpm across 12 of 14 days. Time asleep averaged 7h00m across 7 of 14 nights.",
+      "values": {
+        "resting_heart_rate.current": 65.19166666666666,
+        "resting_heart_rate.n_days": 12,
+        "resting_heart_rate.n_days_in_period": 14,
+        "sleep_duration.current": 419.74285714285713,
+        "sleep_duration.n_days": 7,
+        "sleep_duration.n_days_in_period": 14
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-09-07",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 39,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "Over the whole record, 17 August 2025 to 20 September: Resting heart rate averaged 64.9 bpm across 301 of 400 days. The difference is +0.3 bpm (+0.4%): higher. Resting heart rate was higher, as described. Time asleep averaged 7h14m across 235 of 400 nights. The difference is -14m (-3.3%): lower. Time asleep was lower, as described.",
+      "values": {
+        "resting_heart_rate.prior": 64.89966777408638,
+        "resting_heart_rate.n_days_prior": 301,
+        "resting_heart_rate.n_days_in_period_prior": 400,
+        "resting_heart_rate.delta": 0.2919988925802812,
+        "resting_heart_rate.delta_pct": 0.44992355522792477,
+        "resting_heart_rate.as_described": 1,
+        "sleep_duration.prior": 434.14212765957444,
+        "sleep_duration.n_days_prior": 235,
+        "sleep_duration.n_days_in_period_prior": 400,
+        "sleep_duration.delta": -14.399270516717309,
+        "sleep_duration.delta_pct": -3.3167180974448685,
+        "sleep_duration.as_described": 1
+      },
+      "dates": {
+        "resting_heart_rate.prior_from": "2025-08-17",
+        "resting_heart_rate.prior_to": "2026-09-20"
+      },
+      "tokenCount": 84,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "2 watches recorded over the days shown; a different watch recorded resting heart rate from 15 March on and time asleep from 16 March on. These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.",
+      "values": {
+        "resting_heart_rate.n_devices": 2,
+        "sleep_duration.n_devices": 2
+      },
+      "dates": {
+        "resting_heart_rate.device_change": "2026-03-15",
+        "sleep_duration.device_change": "2026-03-16"
+      },
+      "tokenCount": 68,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 191,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

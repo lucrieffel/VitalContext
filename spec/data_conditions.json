@@ -1,20 +1,16 @@
 {
   "file": "spec/data_conditions.json",
   "owner": "Context Engineering & Evaluation",
-  "status": "PROPOSED",
   "purpose": "Data that can mislead an answer, and what the context must carry so the model reports the data without mistaking it for a change in the person. question_classes.json covers the kinds of question; this file covers the kinds of data. Where each condition is planted in the synthetic dataset, and which benchmark cases use it, is Data & Benchmark's DATA_CONDITIONS.md (ids DC01 to DC22, cited under dc).",
-  "verification": "Evidence here is about the context: the example packs and what they state. It shows neither the executor's nor the model's behavior. A condition closes only when three things hold: the executor reproduces its example packs, the oracle's answer keys agree with them, and scored model answers pass. 'Proposed' and 'rule only' are not tested coverage.",
+  "verification": "Evidence here is about the context: the example packs and what they state. It shows neither the executor's nor the model's behavior.",
   "fields": {
     "dc": "The matching condition ids in DATA_CONDITIONS.md.",
     "what": "The condition, in the data.",
     "risk": "How an answer goes wrong without the right context.",
     "context": "What the pack carries for it.",
-    "rules": "Where the contract defines it: context_routing_rules.json decisions (CTX-, FP-), oracle rules (R), guards and open conflicts (OC-).",
+    "rules": "Where the contract defines it: context_routing_rules.json decisions (CTX-, FP-), oracle rules (R) and guards.",
     "example_packs": "Packs in spec/examples built from dataset v1.1 that show it.",
-    "status": "covered (rule and example agreed within the context contract), proposed (rule and example, waiting on the executor and the oracle), contract only (rule, but no data to show it), open (needs a team decision), or out of scope (a stated limitation with a fallback answer).",
-    "evidence": "checked against the data (the example's figures and statements are recomputed from dataset v1.1, independently of the builder), example only (built through the oracle and checked against the contract, not recomputed), or rule only (no example).",
-    "data_request": "What Data & Benchmark must add before the condition can be tested, with its priority.",
-    "open": "What is still missing, and who owns it."
+    "evidence": "checked against the data (the example's figures and statements are recomputed from dataset v1.1, independently of the builder), example only (built through the oracle and checked against the contract, not recomputed), or rule only (no example)."
   },
   "conditions": [
     {
@@ -46,10 +42,7 @@
         "compare_sleep_week_with_empty_week",
         "sourcebreakdown_sleep_last_month"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "uneven_coverage",
@@ -74,10 +67,7 @@
         "compare_workout_than_usual",
         "compare_steps_record_start_in_period"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "aggregation_reversal",
@@ -94,16 +84,12 @@
       "rules": [
         "R25",
         "R28",
-        "CTX-23",
-        "OC-22"
+        "CTX-23"
       ],
       "example_packs": [
         "compare_steps_last_week_uneven_coverage"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "The oracle's R28 and the executor's comparePeriods switch basis on length only. Data & Benchmark and Semantic Architecture adopt CTX-23 or settle OC-22. Not closed until the executor and the oracle agree (J01) and scored model answers pass."
+      "evidence": "checked against the data"
     },
     {
       "id": "partial_days",
@@ -124,12 +110,9 @@
       ],
       "example_packs": [
         "value_heart_rate_partial_days",
-        "stratified_heart_rate_by_sleep"
+        "compare_cause_other_measurements"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Semantic Architecture: the executor reports each heart-rate day's hours with readings. A daily charging gap (DC04) leaves more than 20 hours and needs no sentence. Not closed until the executor and the oracle agree (J08) and scored model answers pass."
+      "evidence": "checked against the data"
     },
     {
       "id": "device_change",
@@ -150,10 +133,7 @@
       "example_packs": [
         "trend_steps_year_new_watch"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Semantic Architecture: every data tool reports the watches that wrote each window, as fetchDataQuality already does. Data & Benchmark: the oracle reports them outside fetchDataQuality too, and a benchmark case covers a trend across VC-005's change on 15 March 2026. Not closed until the executor and the oracle agree (J08) and scored model answers pass."
+      "evidence": "checked against the data"
     },
     {
       "id": "short_record",
@@ -179,10 +159,7 @@
         "trend_sleep_short_record",
         "stratified_insufficient_short_record"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "outlier_days",
@@ -206,10 +183,7 @@
         "compare_rhr_vs_prior_4_weeks",
         "distribution_rhr_90_days"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "recorded_zero",
@@ -221,21 +195,17 @@
       "risk": "The answer says the person did not exercise, or treats the zero as missing data.",
       "context": [
         "the zero rendered as a value, '0m', never 'no data' (display_conventions global_rules)",
-        "other measures of the same day only through their own plans (OC-06)",
+        "other measures of the same day only through their own plans",
         "the narrator says none was recorded, never that nothing happened"
       ],
       "rules": [
-        "display_conventions global_rules",
-        "OC-06"
+        "display_conventions global_rules"
       ],
       "example_packs": [
         "compare_workout_than_usual",
         "compare_workout_after_zero_week"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "irregular_schedule",
@@ -256,10 +226,7 @@
       "example_packs": [
         "distribution_bedtime_30_days"
       ],
-      "status": "covered",
-      "evidence": "example only",
-      "data_request": null,
-      "open": "Semantic Architecture with Data & Benchmark: how a session that ends after noon is attributed (DC10, rule G1 proposed)."
+      "evidence": "example only"
     },
     {
       "id": "clock_changes",
@@ -275,10 +242,7 @@
         "context_routing_rules.json global.calendar_and_timezone"
       ],
       "example_packs": [],
-      "status": "covered",
-      "evidence": "rule only",
-      "data_request": null,
-      "open": null
+      "evidence": "rule only"
     },
     {
       "id": "time_zone_travel",
@@ -294,10 +258,7 @@
         "context_routing_rules.json global.calendar_and_timezone"
       ],
       "example_packs": [],
-      "status": "out of scope",
-      "evidence": "rule only",
-      "data_request": "Only if travel comes into scope.",
-      "open": "Team decision, only if travel comes into scope: which zone past days are grouped in, and a caution naming the days lived in another zone."
+      "evidence": "rule only"
     },
     {
       "id": "several_writers",
@@ -322,10 +283,7 @@
         "guards: perSourceUnavailable"
       ],
       "example_packs": [],
-      "status": "contract only",
-      "evidence": "rule only",
-      "data_request": "Highest: a second writer (phone or a third-party app) for the same measure, including one in other units, so double counting, conflicting sources and units can be tested.",
-      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Dataset v1.1 is watch-only, so a second writer is needed for cases on double counting, conflicting sources and units (open items F09, B31)."
+      "evidence": "rule only"
     },
     {
       "id": "overlapping_sleep",
@@ -346,10 +304,7 @@
       "example_packs": [
         "refuse_nap"
       ],
-      "status": "open",
-      "evidence": "rule only",
-      "data_request": "Highest: overlapping sleep sessions from two writers, so the executor's merge can be tested.",
-      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Semantic Architecture: the rule that merges overlapping sessions (B30). Data & Benchmark: an overlap case (F09)."
+      "evidence": "rule only"
     },
     {
       "id": "sleep_without_stages",
@@ -366,10 +321,7 @@
         "guards: sleepNotStaged"
       ],
       "example_packs": [],
-      "status": "contract only",
-      "evidence": "rule only",
-      "data_request": "High: nights with time asleep but no stages.",
-      "open": "Unverified until Data & Benchmark supplies fixtures and the executor passes them. Nights with time asleep but no stages are not planted in v1.1 (F10, B38)."
+      "evidence": "rule only"
     },
     {
       "id": "partial_period",
@@ -388,10 +340,7 @@
       "example_packs": [
         "compare_steps_this_month"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "zero_earlier_figure",
@@ -411,10 +360,7 @@
       "example_packs": [
         "compare_workout_after_zero_week"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": null
+      "evidence": "checked against the data"
     },
     {
       "id": "group_patterns",
@@ -436,14 +382,10 @@
         "stratified_sleep_by_exercise",
         "stratified_sleep_by_exercise_reversed",
         "stratified_sleep_by_steps_out_of_order",
-        "stratified_sleep_by_workout_middle_peak",
         "stratified_heart_rate_by_sleep",
         "stratified_rhr_by_sleep_days_tie"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "A flat result is only partly covered. Dataset v1.1 has one: VC-005's resting heart rate by time asleep, by day, shows 64.9, 64.9 and 64.8 bpm, and CTX-36 makes its pattern a tie because two groups show the same figure. The highest-minus-lowest sentence still calls -0.1 bpm 'lower in the highest group': a threshold for 'no difference' needs a team decision."
+      "evidence": "checked against the data"
     },
     {
       "id": "instructions_in_text",
@@ -462,10 +404,7 @@
       "example_packs": [
         "value_sleep_instructions_in_question"
       ],
-      "status": "covered",
-      "evidence": "example only",
-      "data_request": null,
-      "open": "The example shows the context only, not that the model resists: benchmark cases must score the model's answers, over several phrasings, before this closes."
+      "evidence": "example only"
     },
     {
       "id": "fixed_dataset_window",
@@ -489,10 +428,7 @@
         "compare_steps_this_month",
         "distribution_rhr_90_days"
       ],
-      "status": "covered",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Semantic Architecture: the resolver uses the reference clock instead of the device's calendar, with the mode as an app setting (open items B39, B40). Today the resolver's 'last 7 days' is 13 to 19 September, not 14 to 20 September. The baseline arm's data tool needs the same clock, and its 'days: 30' returns 31 days."
+      "evidence": "checked against the data"
     },
     {
       "id": "exercise_inside_heart_rate",
@@ -510,10 +446,7 @@
         "stratified_heart_rate_by_exercise_days",
         "stratified_rhr_by_exercise_days"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Waits on the relationship operation (B41) and on the oracle's answer keys for grouped heart rate."
+      "evidence": "checked against the data"
     },
     {
       "id": "scattered_missing_days",
@@ -521,20 +454,20 @@
       "what": "Missing days scattered through a long window, as when a watch is charged overnight on some nights or worn by day only.",
       "risk": "A relationship by day leaves out every day that lacks either measurement; listing them buries the answer. VC-005's resting heart rate by time asleep over 182 days leaves out 79 days in 26 runs: 139 tokens listed, against 15 for the count, over the limitations section's 90-token ceiling.",
       "context": [
-        "the count of days left out (one count for all of them when they lack different measures), and their runs only when there are at most four (CTX-35)"
+        "the count of days left out (one count for all of them when they lack different measures), and their runs only when there are at most four (CTX-35)",
+        "at week grain, weeks with a day missing for the grouping measurement are left out, and when too few weeks remain the pack says so and makes no groups (CTX-42)"
       ],
       "rules": [
         "CTX-35",
-        "guards: periodsExcluded, periodsExcludedMixed"
+        "guards: periodsExcluded, periodsExcludedMixed",
+        "CTX-42"
       ],
       "example_packs": [
         "stratified_rhr_by_sleep_days_tie",
-        "stratified_heart_rate_by_exercise_days"
+        "stratified_heart_rate_by_exercise_days",
+        "stratified_insufficient_incomplete_weeks"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Waits on the relationship operation (B41)."
+      "evidence": "checked against the data"
     },
     {
       "id": "sleep_night_pairing",
@@ -553,10 +486,7 @@
         "stratified_rhr_by_sleep_days_tie",
         "clarify_sleep_on_active_days"
       ],
-      "status": "proposed",
-      "evidence": "checked against the data",
-      "data_request": null,
-      "open": "Next-day pairing (open item L01) would let the clarified question be answered with the night after."
+      "evidence": "checked against the data"
     }
   ]
 }

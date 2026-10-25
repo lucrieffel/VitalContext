@@ -1,37 +1,36 @@
 Question: Do I sleep longer in weeks when I exercise more?
 
 === prose ===
-Over the past six months, 23 March to 20 September, 25 of the 26 weeks have both time asleep and exercise minutes.
-Weeks were split into thirds by exercise minutes per recorded day. Lowest third, 13m to 30m a day, 9 weeks: time asleep averaged 7h27m a night. Middle third, 31m to 40m a day, 8 weeks: time asleep averaged 7h39m a night. Highest third, 40m to 1h08m a day, 8 weeks: time asleep averaged 7h50m a night. Highest minus lowest: +23m, higher in the highest group. Time asleep goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.
-1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded.
+Over the past six months, 23 March to 20 September, 25 of the 26 weeks have workout time recorded on every day and time asleep data.
+Weeks were split into thirds by workout time per recorded day. Lowest third, 5m to 24m a day, 9 weeks: time asleep averaged 7h26m a night. Middle third, 24m to 32m a day, 8 weeks: time asleep averaged 7h42m a night. Highest third, 33m to 1h03m a day, 8 weeks: time asleep averaged 7h48m a night. Highest minus lowest: +22m, higher in the highest group. Time asleep goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.
+1 week lacked one or both measurements and was left out (15 June to 21 June).
 
 === fields ===
 Answer
 measurement: time asleep
-grouped by: exercise minutes
+grouped by: workout time
 period: 23 March to 20 September
-weeks with both measures: 25 of 26
+weeks with workout time recorded on every day and time asleep data: 25 of 26
 
 Groups
-lowest third, exercise minutes: 13m to 30m
+lowest third, workout time: 5m to 24m
 lowest third, weeks: 9
-lowest third, time asleep: 7h27m
-middle third, exercise minutes: 31m to 40m
+lowest third, time asleep: 7h26m
+middle third, workout time: 24m to 32m
 middle third, weeks: 8
-middle third, time asleep: 7h39m
-highest third, exercise minutes: 40m to 1h08m
+middle third, time asleep: 7h42m
+highest third, workout time: 33m to 1h03m
 highest third, weeks: 8
-highest third, time asleep: 7h50m
-highest minus lowest: +23m
+highest third, time asleep: 7h48m
+highest minus lowest: +22m
 direction: higher in the highest group
-note: Weeks were split into thirds by exercise minutes per recorded day.
+note: Weeks were split into thirds by workout time per recorded day.
 note: Time asleep goes up from each group to the next.
 note: This shows an association only.
 note: It does not show that one measurement caused the other.
 
 Limitations
-note: 1 week had no time asleep data and was left out (15 June to 21 June).
-note: 1 week in the window was under half recorded.
+note: 1 week lacked one or both measurements and was left out (15 June to 21 June).
 
 === json ===
-{"Answer": {"measurement": "time asleep", "grouped by": "exercise minutes", "period": "23 March to 20 September", "weeks with both measures": "25 of 26"}, "Groups": {"lowest third, exercise minutes": "13m to 30m", "lowest third, weeks": "9", "lowest third, time asleep": "7h27m", "middle third, exercise minutes": "31m to 40m", "middle third, weeks": "8", "middle third, time asleep": "7h39m", "highest third, exercise minutes": "40m to 1h08m", "highest third, weeks": "8", "highest third, time asleep": "7h50m", "highest minus lowest": "+23m", "direction": "higher in the highest group", "notes": ["Weeks were split into thirds by exercise minutes per recorded day.", "Time asleep goes up from each group to the next.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["1 week had no time asleep data and was left out (15 June to 21 June).", "1 week in the window was under half recorded."]}}
+{"Answer": {"measurement": "time asleep", "grouped by": "workout time", "period": "23 March to 20 September", "weeks with workout time recorded on every day and time asleep data": "25 of 26"}, "Groups": {"lowest third, workout time": "5m to 24m", "lowest third, weeks": "9", "lowest third, time asleep": "7h26m", "middle third, workout time": "24m to 32m", "middle third, weeks": "8", "middle third, time asleep": "7h42m", "highest third, workout time": "33m to 1h03m", "highest third, weeks": "8", "highest third, time asleep": "7h48m", "highest minus lowest": "+22m", "direction": "higher in the highest group", "notes": ["Weeks were split into thirds by workout time per recorded day.", "Time asleep goes up from each group to the next.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["1 week lacked one or both measurements and was left out (15 June to 21 June)."]}}

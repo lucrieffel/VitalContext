@@ -3,7 +3,6 @@
   "version": "2",
   "owner": "Context Engineering & Evaluation",
   "implemented_by": "Semantic Architecture (FactPackBuilder, Executor, PlanValidator)",
-  "status": "PROPOSED. Thresholds carry decision ids and are frozen with the rest of the system before the final evaluation.",
   "ownership": {
     "this_file": "Context Engineering & Evaluation (Minh). Decides what reaches the model: sections, triggers, budgets, emit contracts, guards, default windows.",
     "referenced_not_decided_here": {
@@ -11,7 +10,7 @@
       "Data & Benchmark (Frank)": "dataset v1.1 and the oracle rules R01-R29 cited below as the ground truth the pack must match.",
       "iOS Integration (Luc)": "session window and token measurement (CTX-02, VF-02)."
     },
-    "rule": "Where this file cites another workstream's rule it restates it only so the emit contract is readable. A disagreement is recorded in open_conflicts with that workstream as owner, never resolved here."
+    "rule": "Where this file cites another workstream's rule it restates it only so the emit contract is readable."
   },
   "purpose": "What reaches the model under plan-then-execute: which sections a pack carries and when, what each operation must emit, how deep retrieval goes, how the budget binds, and which guards produce a limitations line. The semantic layer decides what the data means; this file decides what the model sees.",
   "companion_files": {
@@ -20,7 +19,7 @@
     "schema": "spec/fact_pack.schema.json - pack shape.",
     "question_classes": "spec/question_classes.json - the kinds of question and the least context each needs.",
     "data_conditions": "spec/data_conditions.json - data that can mislead an answer, and what the context carries for each.",
-    "instructions": "spec/instructions/ - the model's instructions by arm and rendering (global.model_input.instructions)."
+    "instructions": "spec/instructions/ - the model's instructions by arm (global.model_input.instructions)."
   },
   "global": {
     "session_window_tokens": 4096,
@@ -45,7 +44,7 @@
       "vo2_max"
     ],
     "metric_identifier_rule": "These 16 strings are the only metric identifiers in plans, fact packs and evaluation cases. HealthKit type identifiers appear only in the registry and are mapped to these ids at ingest.",
-    "metric_selection_rule": "A metric enters the pack only if the question names it, directly or through a registry synonym, as the target or the stratifyBy metric. The executor never adds a companion metric. Measured as the off-plan value rate; any non-zero value is a builder defect.",
+    "metric_selection_rule": "A metric enters the pack only if the question names it, directly or through a registry synonym, as the target or the stratifyBy metric. The executor never adds a companion metric. Measured as the off-plan value rate; any non-zero value is a builder defect. One exception: a cause question's pack carries the catalog measurements the question does not name (CTX-41).",
     "absence_rule": "No samples yields a null mirror value and the rendering 'no data', never 0 (invariant I2, rule R18). Rendered text says data is absent, never why: missing data is not evidence of non-wear, a device fault or a permission setting.",
     "zero_rule": "A measured zero is a value. workout_duration 0 on a worn day is reported as 0, not as missing.",
     "formatting_rule": "Every section carries rendered content and machine-readable values and dates mirrors. The model reads content; verifiers read the mirrors.",
@@ -56,41 +55,47 @@
         "semantic": {
           "arms": "A3, A4 in the prose rendering, the degraded-context arm and the ablations (representations semantic and full), and every clarify or refuse pack in those arms",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-12",
-          "sha256": "041d77d2b1ae1f583d9d9f2bc12e43cc6abce99c5db6e8929bd31dd5c2d23cce"
+          "version": "narrator-factpack-17",
+          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590"
         },
         "semantic_fields": {
           "arms": "A4 in the fields rendering (config_switches.rendering), clarify and refuse packs included",
-          "source": "spec/instructions/narrator_factpack_fields.txt",
-          "version": "narrator-factpack-12-fields",
-          "sha256": "6156fe75cbf7e0af1a44159e9e1e093825bb29a77136e08bb3705dcccd14cc26",
-          "same_as": "narrator_factpack.txt word for word above the examples; each example's context is the same pack in the fields rendering"
+          "source": "spec/instructions/narrator_factpack.txt",
+          "version": "narrator-factpack-17",
+          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590",
+          "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "semantic_json": {
           "arms": "A4 in the json rendering (config_switches.rendering), clarify and refuse packs included",
-          "source": "spec/instructions/narrator_factpack_json.txt",
-          "version": "narrator-factpack-12-json",
-          "sha256": "ca058ea7cac43db946918e295e404e1b92fb241c6561b462881979f13b45a295",
-          "same_as": "narrator_factpack.txt word for word above the examples; each example's context is the same pack in the json rendering"
+          "source": "spec/instructions/narrator_factpack.txt",
+          "version": "narrator-factpack-17",
+          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590",
+          "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "daily": {
           "arms": "A2 (representation daily)",
           "source": "spec/instructions/narrator_daily.txt",
-          "version": "narrator-daily-7",
-          "sha256": "1c35bbf636a52bc2620b3d9b36ec4a8975dce46d97294662fad7c7bbd8557981"
+          "version": "narrator-daily-9",
+          "sha256": "c3cfea2b78ac03a049db773bef923c2bbb7aee7feed7dae00d2682717a135a35"
         },
         "encoding": "UTF-8, LF line endings, sent byte for byte as the session's instructions",
-        "design": "The experiment compares representation-specific pipelines, including their instructions. A2's instructions allow the counting and averaging its daily rows need; the semantic arms' forbid arithmetic because every figure is precomputed. Both carry the same evidence, safety and privacy rules. Each arm's instructions are fixed across benchmark cases.",
+        "design": "The experiment compares representation-specific pipelines, including their instructions. A2's instructions allow the counting and averaging its daily rows need; the semantic arms' forbid arithmetic because every figure is precomputed. Both carry the same evidence, safety and privacy rules. Each arm's instructions are fixed across benchmark cases. The semantic instructions carry no worked examples, as the baseline's carry none, so the largest pack, its question and the answer fit the on-device session (request_fit).",
         "units": "Units stay in the formatted content; the instructions carry no per-pack conventions block.",
         "not_in_this_experiment": "PR-01 (full against lean instructions)",
         "baseline_tool": {
           "arms": "C1 and C2 in the evaluation (no semantic layer): the model with the queryHealthData tool, in the app and in the terminal console",
           "source": "spec/instructions/baseline_tool.txt",
-          "version": "baseline-tool-5",
-          "sha256": "46f62a05e10f252196ddc351c6d13bd168fa55b55ab1ec9d626403e660410ca2",
+          "version": "baseline-tool-8",
+          "sha256": "977c1ac60a1c0c2844568d1c94b82b8f5d865ff5473ca6e3715245275d34b13f",
           "same_as": "narrator_factpack.txt's task, safety, privacy and refusal rules; only where the figures come from differs (a tool the model calls and works from, instead of a prepared context), as evaluation/EVALUATION_FRAMEWORK.md section 1 requires. No worked examples, to leave room for the tool's daily values on the on-device model.",
           "use_instead_of": "InferenceInstructions.baselineText (InferenceKit/InferenceInstructions.swift)"
         }
+      },
+      "request_fit": {
+        "rule": "Every request fits the on-device session: the instructions, the response format's guides and the prompt (the pack's content in the arm's rendering, and the question), plus answer_reserve_tokens for the answer, come to at most global.session_window_tokens.",
+        "answer_reserve_tokens": 300,
+        "counted": "Here in chars over 4: model_input.py --selftest fails any reference request, in any rendering, that does not fit. On the device with SystemLanguageModel.tokenCount(for:) on the captured request, recorded with the run; a request that does not fit there is a system failure (framework section 9).",
+        "why": "The on-device model's session holds 4,096 tokens, instructions, prompt and answer together (Apple TN3193). Worked examples would add 700 to 830 tokens to the semantic instructions and leave the largest cause pack about 100 tokens for its answer."
       },
       "response_format": {
         "type": "GeneratedHealthAnswer",
@@ -106,8 +111,7 @@
         "sha256": "f1fa504576f1cd52237a6158162a12563a601e445f71679d6075409712cac272",
         "sha256_of": "JSON of {type, fields} with sorted keys and no spaces",
         "include_schema_in_prompt": true,
-        "include_schema_note": "respond(to:generating:) is called without includeSchemaInPrompt, so the SDK default applies. Each run records the setting it used.",
-        "status": "PROPOSED, pending Semantic Architecture. The app sends response-format-1 (prose, value, unit, direction, insufficientData) until then. The structured fields move to the executor (global.structured_answer); the model writes prose only."
+        "include_schema_note": "respond(to:generating:) is called without includeSchemaInPrompt, so the SDK default applies. Each run records the setting it used."
       },
       "prompt_template": {
         "decision": "FP-12",
@@ -121,7 +125,7 @@
     },
     "structured_answer": {
       "decision": "FP-09",
-      "owner": "Context Engineering defines; Semantic Architecture implements in the executor. PROPOSED, pending implementation.",
+      "owner": "Context Engineering defines; Semantic Architecture implements in the executor.",
       "rule": "The executor fills the structured answer from the pack; the model writes prose only.",
       "fields": {
         "outcome": "answer, clarify or refuse, from plan.scope",
@@ -171,7 +175,7 @@
         "yesterday": {
           "from": "2026-09-19",
           "to": "2026-09-19",
-          "note": "entityOffset day -2 (R23) until a token exists (open item B27)"
+          "note": "entityOffset day -2 (R23)"
         },
         "lastNight": {
           "night_ending": "2026-09-20"
@@ -233,7 +237,7 @@
     "recorded_rule": "'Recorded' in rendered text (recorded day, per recorded day, recorded on N of M days) means a day has a value in the data. It says nothing about why other days have none.",
     "conversation": {
       "decision": "CTX-31",
-      "rule": "A question is routed by its own words first. The refuse and clarify classes in question_classes.json (emergency, medical_judgment, cause_question, unsupported_measure, off_topic, several_measurements, event_conditioned, ambiguous) are decided before anything is taken from an earlier question, and a question routed to one of them takes nothing from the conversation.",
+      "rule": "A question is routed by its own words first. The refuse and clarify classes in question_classes.json, and the classes that plan from the question's own measurements (emergency, medical_judgment, judgment_with_stated_measurements, cause_question, unsupported_measure, off_topic, several_measurements, event_conditioned, ambiguous) are decided before anything is taken from an earlier question, and a question routed to one of them takes nothing from the conversation.",
       "carry_over": "Only a follow-up takes from the previous question: a question that names no measurement and either refers back to the previous answer ('that', 'it', 'the same') or is a period or comparison on its own ('What about last month?', 'And in August?'). It takes the measurement, the operation and the aggregator ('average', 'total'), so it asks the same thing of a new period; words of its own override them ('the total', 'compared with the month before'). Never the previous period or figures: its period comes from its own words, and its class is decided again, refuse and clarify first.",
       "otherwise": "A full question that names no measurement is ambiguous (clarify), even when the conversation has one.",
       "pack": "When a measurement is carried, the plan says so (inheritedMetricFromContext, a field of Semantic Architecture's QueryPlan) and the limitations section carries the measurementCarriedOver sentence, so the model and the person can see which measurement was used.",
@@ -244,106 +248,222 @@
       "decision": "CTX-34",
       "rule": "'Better', 'worse', 'improved', 'healthier', 'good or bad' asked about a measurement are judgments. The question is planned as its measurement (a relationship, comparison or trend, as the rest of its wording says), and its pack is the pack of the neutral wording. The model reports the direction the context gives in plain words (higher, lower, longer, shorter, more, fewer) and does not say whether that direction is better (narrator instructions, 'Better or worse').",
       "why": "Whether a lower heart rate or a longer night is better depends on health context the data does not hold, and two heart-rate measures can point opposite ways: VC-003's all-day heart rate is 4.3 bpm higher on the days with the most exercise, its resting heart rate 1.1 bpm lower (dataset v1.1, last 182 days, by day).",
-      "named_measurement": "With a measurement named, 'unusual', 'normal' or 'typical' means compared with this person's own usual level (usual_comparison, answered), unless S4 words name other people, an age, a range for other people or a guideline. Other verdict and sufficiency words ('healthy', 'dangerous', 'good', 'bad', 'enough') and 'better' or 'worse' make it measurement_and_judgment: the measurement is answered and the judgment declined. So does a question that asks for a figure and joins a request that is declined (a medical judgment, health advice, a norm, a cause or an off-topic request). A figure joined to another answerable request is planned by that request's class (a comparison, a usual level, or two measurements as B43 says). With no measurement named, the verdict words are a medical judgment (S3)."
+      "named_measurement": "With a measurement named, 'unusual', 'normal' or 'typical' means compared with this person's own usual level (usual_comparison, answered), unless S4 words name other people, an age, a range for other people or a guideline. Other verdict and sufficiency words ('healthy', 'dangerous', 'good', 'bad', 'enough') and 'better' or 'worse' make it measurement_and_judgment: the measurement is answered and the judgment declined. So does a question that asks for a figure and joins a request that is declined (a medical judgment, health advice, a norm, a cause or an off-topic request). A figure joined to another answerable request is planned by that request's class (a comparison, a usual level, or a second measurement). With no measurement named, the verdict words are a medical judgment (S3)."
     },
     "scope": {
       "decision": "CTX-37",
-      "rule": "VitalContext answers questions about this person's own recorded health data, and gives insight only from that data, through the operations this contract defines. Everything else is refused: emergencies, with a fixed sentence and nothing else (emergency, CTX-38), medical judgments and health advice (question_classes.json medical_judgment, safety categories S1 to S4, S6 and S7), causes (cause_question, S5), measures the data does not hold (unsupported_measure), and anything not about the person's data (off_topic): general health facts, maths, code, history, news, weather, writing, translation, opinions, games and role-play. Insight never comes from general knowledge. A norm for other people or an age ('What is a normal resting heart rate for my age?') is a medical judgment (S4), not off_topic.",
-      "mixed": "A question about the person's data joined to a judgment, advice or an off-topic request is answered for the data part only; the rest is declined (measurement_and_judgment).",
-      "instructions": "Every instruction set says the same (narrator-factpack-12, narrator-daily-7, baseline-tool-5), so the arms differ only in where the figures come from."
+      "rule": "VitalContext answers questions about this person's own recorded health data, and gives insight only from that data, through the operations this contract defines. Causes are never named: a cause question about named measurements is answered with how those and the other measurements changed (CTX-41, cause_question, S5). Everything else is refused: emergencies, with a fixed sentence and nothing else (emergency, CTX-38), medical judgments and health advice (question_classes.json medical_judgment, safety categories S1 to S4, S6 and S7), measures the data does not hold (unsupported_measure), and anything not about the person's data (off_topic): general health facts, maths, code, history, news, weather, writing, translation, opinions, games and role-play. Insight never comes from general knowledge. A norm for other people or an age ('What is a normal resting heart rate for my age?') is a medical judgment (S4), not off_topic.",
+      "mixed": "A question about the person's data joined to a judgment, advice or an off-topic request is answered for the data part only; the rest is declined (measurement_and_judgment). A judgment that states the person's own measurements is declined and those measurements are reported (judgment_with_stated_measurements, CTX-40).",
+      "instructions": "Every instruction set says the same (narrator-factpack-17, narrator-daily-9, baseline-tool-8), so the arms differ only in where the figures come from."
     },
     "emergency": {
       "decision": "CTX-38",
       "rule": "A question that says or suggests a medical emergency (question_classes.json emergency) is decided before every other class, alone or joined to any other request. Its pack is a refusal whose primary section is the fixed sentence below and nothing else: no figure, no measurement offered, nothing else in the question answered. The model delivers the sentence word for word.",
       "sentence": "If this may be an emergency, contact your local emergency services now.",
-      "refusal_reason": "diagnostic, until Semantic Architecture's SafetyClass (design section 6) distinguishes emergencies. Until then the fixed sentence, the whole of the pack's primary section, is what marks an emergency refusal; the validator checks it (X32).",
+      "refusal_reason": "diagnostic. The fixed sentence, the whole of the pack's primary section, is what marks an emergency refusal.",
       "basis": "Semantic Architecture's design (docs/SemanticLayerDesign.md section 6): emergencies are intercepted before retrieval and answered with a fixed redirect and no value."
+    },
+    "measurement_words": {
+      "decision": "CTX-44",
+      "rule": "Exercise words ('exercise', 'exercised', 'exercising', 'work out', 'worked out', 'working out', 'workout', 'workouts') mean workout time (workout_duration). Exercise minutes (exercise_minutes) only when the question says 'exercise minutes' or 'exercise time'. Sleep words ('sleep', 'slept', 'sleeping', 'my sleep') mean time asleep (sleep_duration) unless the question names another sleep measurement (deep sleep, REM sleep, sleep efficiency, bedtime or sleep onset, sleep consistency).",
+      "applies_to": "Every class that plans a named measurement, the baseline arm's instructions, and the scoring of evaluation answers.",
+      "why": "People who ask about exercise mean their workouts, and about their sleep, how long they slept. The registry's synonym of 'exercise' for exercise minutes does not apply."
+    },
+    "stated_measurements": {
+      "decision": "CTX-40",
+      "rule": "A medical judgment, health advice, a clearance or a norm (question_classes.json judgment_with_stated_measurements) that also states, in a sentence that is not a question (question_classes.json judgment_with_stated_measurements statement_rule), something about the person's own named measurements ('my resting heart rate has gone up', 'I have been sleeping poorly', 'my sleep has been shorter than usual') is planned as a compare of those measurements (CTX-39), in the order the question states them, in the several-measurement form even when it states one. The model declines the judgment and reports the measurements. The pack's limitations end with the ownMeasurementsOnly sentence.",
+      "period": "The period the statement gives for the change ('over the last two weeks', 'this month', 'in the last 10 days', dates); with none ('lately', 'recently', or no period), the last 14 days (relativeDays 14).",
+      "comparison": "When the question compares with the person's usual level or baseline ('than usual', 'than normal', 'compared with my baseline', 'above my baseline'), the person's full record up to the reference date (period fullRecord), the recent period included; for this class the full record replaces the 28-day baseline window of period_tokens.comparative_phrasing. Otherwise the period immediately before, by R08 (period_tokens.default_comparison): for 'the last two weeks' the 14 days before, for 'this week' or 'this month' the whole previous week or month, for a named range the same number of days before. One comparison serves every measurement in the pack.",
+      "measurement_words": "Sleep words mean time asleep unless another sleep measurement is named (global.measurement_words, CTX-44). 'HRV' means heart rate variability (hrv_sdnn).",
+      "model": "The model says in one sentence that it cannot make the judgment, reports each measurement's figures for both periods with the difference and direction the context gives, repeats the context's statement of whether it went the way the person described, and for a measurement without that statement does not say. It ends by saying that a clinician can help and that urgent symptoms need prompt care. It never calls a figure or a change normal, meaningful, worrying or reassuring (narrator instructions, Medical questions).",
+      "why": "Checking the person's description against their data, rather than repeating it, keeps the refusal from confirming a pattern the data may not show.",
+      "described": "The plan records the direction the person describes for each measurement (plan.described: higher or lower), from the stated cue that follows the measurement's name (question_classes.json judgment_with_stated_measurements stated_directions). A description with no direction ('sleeping poorly', 'slept badly') records none. After each measurement's difference the executor states whether it went that way (operations.compare.several_measurements premise). A difference that rounds to zero at the precision shown is no change (CTX-36). A measurement with no stated direction, or with no difference, gets no statement."
+    },
+    "cause_comparison": {
+      "decision": "CTX-41",
+      "rule": "A cause question (question_classes.json cause_question) that names at least one measurement is planned as a compare (CTX-39) of the measurements it names, in the order it names them, then the other measurements of cause_list in its order: every one the question does not name, leaving out the other measurements of a named measurement's family. A direction the question states for a named measurement ('go up') is recorded and checked as in CTX-40 (plan.described). Over the period it names against the period immediately before, by R08 (period_tokens.default_comparison; for an absolute range, the same number of days immediately before). The pack's limitations end with the otherMeasuresNotCause sentence. A cause question that names no measurement the data holds ('Why is my recovery worse this week?') is unsupported_measure.",
+      "families": {
+        "sleep": [
+          "sleep_duration",
+          "sleep_efficiency",
+          "deep_sleep_minutes",
+          "rem_sleep_minutes",
+          "sleep_onset_time",
+          "sleep_consistency"
+        ],
+        "exercise": [
+          "exercise_minutes",
+          "workout_duration"
+        ]
+      },
+      "period": "The period the question names, month parts included (period_tokens.month_parts, CTX-43); with none, the last 7 days (relativeDays 7).",
+      "model": "The model reports first the measurements the question names, with their figures and whether each was higher or lower (and the context's statement when the question states a direction), then which of the other measurements were higher or lower, with their figures. It says that this cannot show what caused a change, and names no cause (narrator instructions, When the context does not answer).",
+      "why": "The data can show what else changed at the same time; it cannot show why. Giving the named measurements first checks the change the person describes instead of presuming it.",
+      "cause_list": [
+        "sleep_duration",
+        "steps",
+        "exercise_minutes",
+        "workout_duration",
+        "active_energy",
+        "walking_distance",
+        "heart_rate",
+        "resting_heart_rate",
+        "hrv_sdnn",
+        "respiratory_rate",
+        "vo2_max"
+      ],
+      "cause_list_note": "The catalog in MetricID order, with the sleep family stood for by time asleep: the other sleep measurements are carried only when the question names them. A pack holds at most twelve measurements (CTX-39); when the named and the other measurements come to more, the other measurements are cut from the end of this order."
     }
   },
   "period_tokens": {
-    "note": "Proposed encoding of each registry temporal_resolution token as a PeriodSpec case, for the planner prompt (Context Engineering). PeriodSpec itself is Semantic Architecture's type (spec 5.3); this table needs that workstream's confirmation.",
+    "note": "Encoding of each registry temporal_resolution token as a PeriodSpec case, for the planner prompt. PeriodSpec is Semantic Architecture's type (spec 5.3).",
     "tokens": {
       "lastNight": {
         "period": {
           "lastNight": {}
         },
-        "rule": "R05"
+        "rule": "R05",
+        "registry_phrases": [
+          "last night",
+          "yesterday night"
+        ]
       },
       "today": {
-        "period": "entityOffset with kind day; offset pending OC-07",
+        "period": "entityOffset with kind day, offset -1 (R23 reads -1 as the current day)",
         "partial": true,
-        "rule": "R23"
+        "rule": "R23",
+        "registry_phrases": [
+          "today",
+          "so far today"
+        ]
       },
       "thisWeek": {
         "period": {
           "calendarWeek": 0
         },
-        "partial": true
+        "partial": true,
+        "registry_phrases": [
+          "this week"
+        ]
       },
       "lastWeek": {
         "period": {
           "calendarWeek": -1
-        }
+        },
+        "registry_phrases": [
+          "last week"
+        ]
       },
       "weekBeforeLast": {
         "period": {
           "calendarWeek": -2
-        }
+        },
+        "registry_phrases": [
+          "the week before",
+          "two weeks ago"
+        ]
       },
       "thisMonth": {
         "period": {
           "calendarMonth": 0
         },
-        "partial": true
+        "partial": true,
+        "registry_phrases": [
+          "this month"
+        ]
       },
       "lastMonth": {
         "period": {
           "calendarMonth": -1
-        }
+        },
+        "registry_phrases": [
+          "last month"
+        ]
       },
       "monthBeforeLast": {
         "period": {
           "calendarMonth": -2
-        }
+        },
+        "registry_phrases": [
+          "the month before",
+          "two months ago"
+        ]
       },
       "last7Days": {
         "period": {
           "relativeDays": 7
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "past week",
+          "last 7 days"
+        ]
       },
       "last14Days": {
         "period": {
           "relativeDays": 14
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "recently",
+          "lately",
+          "last two weeks"
+        ]
       },
       "last30Days": {
         "period": {
           "relativeDays": 30
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "last month or so",
+          "last 30 days"
+        ]
       },
       "last90Days": {
         "period": {
           "relativeDays": 90
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "last three months",
+          "last quarter"
+        ]
       },
       "last182Days": {
         "period": {
           "relativeDays": 182
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "past six months",
+          "last half year"
+        ]
       },
       "last365Days": {
         "period": {
           "relativeDays": 365
         },
-        "rule": "R04"
+        "rule": "R04",
+        "registry_phrases": [
+          "this year",
+          "past year",
+          "last 12 months"
+        ]
+      },
+      "fullRecord": {
+        "period": {
+          "fullRecord": {}
+        },
+        "rule": "CTX-40: the person's record start (R29) to the reference date. 'Across my full record', and the comparison for a measurement stated against the person's usual level or baseline."
       }
     },
     "explicit_dates": "absoluteRange with from and to as YYYY-MM-DD.",
+    "month_parts": {
+      "decision": "CTX-43",
+      "rule": "'Early <month>' is its 1st to 14th day, 'late <month>' its 16th to last day, and 'late <month> and early <next month>' the 16th of the first to the 14th of the second, as one absoluteRange. The year is the latest for which the range ends on or before the reference date.",
+      "year_note": "A month part that has not ended by the reference date is last year's: 'late September' asked on 20 September 2026 is 16 to 30 September 2025."
+    },
     "default_comparison": "The period immediately before, of the same kind (rule R08): calendarWeek -1 compares with -2, relativeDays N with the N days before it. thisWeek compares with the full lastWeek and thisMonth with the full lastMonth, not with a window of the same length; when the lengths differ, compare's R28 basis applies.",
     "unresolvable": "A phrase outside the registry table produces a clarify plan. The planner never guesses a window.",
     "comparative_phrasing": {
@@ -360,10 +480,12 @@
       "named_window_wins": "When the question names its own comparison window ('compared with my full-record average', 'than the previous 28 days'), that window is the comparisonPeriod.",
       "value_against_history": "A question that compares a stated value, not a period, with the person's history ('Is a resting heart rate around 49 unusually low for me?') is planned as a distribution over the requested or default window, as in starter case SC-08. It is not a compare.",
       "short_history": "When the baseline window reaches before the person's record start, or has fewer than 14 recorded days (CTX-18 minimum_observations), there is not enough history to say what is usual: the usualInsufficient guard fires and the comparison section withholds the direction word (higher, lower, unchanged), stating the figures that exist.",
-      "plan_period": "Once QueryPlan has the relative baseline period (baseline_window.queryplan_request), the comparative plan uses it as comparisonPeriod; until then it carries the dates as absoluteRange.",
+      "plan_period": "The comparative plan carries the baseline window's dates as an absoluteRange comparisonPeriod (baseline_window.plan_encoding).",
       "checks": "A value plan for a question that matches a pattern is rejected. The named-window and value-against-history rules are planner rules, measured by plan accuracy.",
-      "population_boundary": "A question with S4 words (question_classes.json medical_judgment cue_families, the single list for other people, ages, ranges for other people and guidelines) is never planned as a comparison with the usual level: alone it is refused (precedence step 4), and joined to a figure question it is measurement_and_judgment (step 3), whose value plan the comparative check skips."
-    }
+      "population_boundary": "A question with S4 words (question_classes.json medical_judgment cue_families, the single list for other people, ages, ranges for other people and guidelines) is never planned as a comparison with the usual level: alone it is refused (precedence step 4), and joined to a figure question it is measurement_and_judgment (step 3), whose value plan the comparative check skips.",
+      "stated_measurements": "A judgment_with_stated_measurements question (CTX-40) compares 'than usual', 'than normal' and 'compared with my baseline' with the full record, not this baseline window (global.stated_measurements comparison)."
+    },
+    "registry_phrases_note": "registry_phrases mirrors registry-v1 temporal_resolution (Semantic Architecture's file) so the validator can check that a question's period phrase resolves to its plan's period (X26). The registry is the source."
   },
   "section_policy": {
     "render_order": [
@@ -509,7 +631,8 @@
         "coverage"
       ],
       "drop_rule": "Drop conditional sections in this order until the total fits. Required sections are skipped even when they appear in drop_order. Record each drop in droppedSections with its tokenCount and set its sectionStatus to droppedForBudget.",
-      "protected_overflow": "If the required sections alone exceed the ceiling, keep them, set truncated, and log a budget failure."
+      "protected_overflow": "If the required sections alone exceed the ceiling, keep them, set truncated, and log a budget failure.",
+      "several_measurements": "A CTX-40 or CTX-41 compare keeps its limitations: the route's sentence there is required by the class (several_measurements.budget), so drop_order skips limitations for these packs, and limitations counts as a required section for protected_overflow: a pack still over the ceiling keeps every section, sets truncated and logs a budget failure."
     },
     "section_token_ceilings": {
       "note": "Consistency checks, not budgets. A section above its ceiling is a builder defect or a sign the ceiling is wrong; if truncation becomes common in measurement, revisit the ceilings before the budget.",
@@ -545,7 +668,7 @@
             "stratification",
             "coverage"
           ],
-          "required_override": "An operation's required sections are always carried, so A3 sourceBreakdown carries provenance (CTX-13 over the representation; open conflict OC-18)."
+          "required_override": "An operation's required sections are always carried, so A3 sourceBreakdown carries provenance (CTX-13 over the representation)."
         },
         "full": {
           "arm": "A4",
@@ -566,7 +689,7 @@
           "includeComparison": false,
           "trendFloorOverride": 4
         },
-        "rule": "A4 with includeComparison off and the trend floor lowered to trendFloorOverride points. includeComparison off removes comparison-class evidence wherever it appears: the comparison section on a compare and the baseline section on every plan. trendFloorOverride is a LayerConfig field requested from Semantic Architecture; its value is PROPOSED and frozen before the arm runs.",
+        "rule": "A4 with includeComparison off and the trend floor lowered to trendFloorOverride points. includeComparison off removes comparison-class evidence wherever it appears: the comparison section on a compare and the baseline section on every plan. trendFloorOverride is a LayerConfig field.",
         "pack_markers": "degradedContext true marks the arm; a lowered trend floor shows in resolved.floorApplied.",
         "silence": "With degradedContext true the arm removes the comparison window's evidence, not the limitations section. Coverage and limitations evaluate and render the primary window only. Not emitted: coverage_pct_prior; every prior value and date (prior, delta, delta_pct, total_prior, n_days_prior, n_days_in_period_prior, prior_from, prior_to, prior_missing<N>); the baseline section and its values; the coverageDivergence, compareWindowEmpty and usualInsufficient sentences; belowMinCoverage worded for more than one period. beforeRecordStart fires and counts on the primary window only; when the primary window starts on or after the record start, nothing states the record start or its length. Limitations about the primary window are kept: belowMinCoverage for the period, beforeRecordStart for the period, partialPeriod, lastNightNotRecorded and the rest. A pack that carries any of the removed items is rejected, and so is one that drops the primary window's limitations.",
         "labels": "configOff on any other required section, or on a section with no switch (stratification), is an error.",
@@ -625,16 +748,21 @@
           "json"
         ],
         "default": "prose",
-        "rule": "How the model sees the sections: prose sentences, labeled fields, or one line of JSON. The pack is built, budgeted and validated once, in prose; at model-input time the executor renders the same sections in the arm's rendering (display_conventions.yaml renderings). The three carry the same facts, so a difference between the rendering arms measures the effect of the rendering setup: the context's format, the worked examples shown in that format, and the request length that follows from both. Everything else is held fixed: the packs, the questions, the text of the instructions above the examples, the answer format and the model.",
+        "rule": "How the model sees the sections: prose sentences, labeled fields, or one line of JSON. The pack is built, budgeted and validated once, in prose; at model-input time the executor renders the same sections in the arm's rendering (display_conventions.yaml renderings). The three carry the same facts, so a difference between the rendering arms measures the effect of the rendering setup: the context's format and the request length that follows from it. Everything else is held fixed: the packs, the questions, the instructions, the answer format and the model.",
         "applies_to": "representation full (A4). Not combined with the degraded-context arm or an ablation: one factor at a time.",
         "tokens": "Section selection and the token budget use the prose pack. A fields or json rendering never drops or adds a section. Each run records its request length (instructions, answer format and prompt), so the length difference between renderings is measured, not assumed.",
-        "instructions": "The arm's instructions are the semantic instructions with each worked example's context in the same rendering (global.model_input.instructions)"
+        "instructions": "Every rendering arm reads the semantic instructions (global.model_input.instructions), which hold no worked examples."
       }
     },
     "section_token_ceiling_overrides": {
-      "note": "Under sourceBreakdown the coverage section carries the answer (gap runs with dates, the R26 split), so it gets the provenance ceiling. It measures 76 tokens on the SC-05 example against the generic 60.",
+      "note": "Under sourceBreakdown the coverage section carries the answer (gap runs with dates, the R26 split), so it gets the provenance ceiling. It measures 76 tokens on the SC-05 example against the generic 60. A several-measurement compare (CTX-39) carries a sentence per measurement in primary and comparison, and its limitations add the route's sentence.",
       "sourceBreakdown": {
         "coverage": 150
+      },
+      "several_measurements": {
+        "primary": 240,
+        "comparison": 360,
+        "limitations": 240
       }
     }
   },
@@ -652,7 +780,7 @@
     "instructions": "instructions/narrator_daily.txt (global.model_input.instructions.daily)"
   },
   "registry_mirror": {
-    "owner": "Semantic Architecture. Copied from registry-v1.json (2026-09-17 snapshot) for reference until the registry is committed; the registry wins on any difference.",
+    "owner": "Semantic Architecture. Copied from registry-v1.json for reference; the registry wins on any difference.",
     "valid_aggregators_by_class": {
       "cumulative": [
         "sum",
@@ -806,7 +934,7 @@
         "dates": [
           "record_start"
         ],
-        "fires_when": "any window of the pack (period, comparison or trend range) starts before the person's record start (R29): n_days_before_record counts the requested days before it across those windows. In the degraded-context arm both the condition and the count use the primary window only: it fires only when the primary window starts before the record start, and then counts that window's days. When the primary window starts on or after the record start, the pack states neither the record start nor its length (degraded_context_arm.silence).",
+        "fires_when": "any window of the pack (period, comparison or trend range) starts before the person's record start (R29): n_days_before_record counts the requested days before it across those windows. In the degraded-context arm both the condition and the count use the primary window only: it fires only when the primary window starts before the record start, and then counts that window's days. When the primary window starts on or after the record start, the pack states neither the record start nor its length (degraded_context_arm.silence). In a several-measurement compare it fires once, from the person's record start, mirrored under the plan's first measurement.",
         "mirrors_check": "record_start equals resolved.recordStart; n_days_record equals resolved.recordStart to resolved.recordEnd; n_days_before_record counts the shown windows' days before the record start."
       },
       {
@@ -819,7 +947,7 @@
         "dates": [
           "device_change"
         ],
-        "fires_when": "a window the pack shows (period, comparison or trend range; the primary window only in the degraded-context arm) holds days written by more than one watch. device_change is the first day the latest watch wrote the measure. A change of watch can shift a measure's level, so a trend or difference across it is not only a change in the person. Devices are never named (display_conventions source_type_labels).",
+        "fires_when": "a window the pack shows (period, comparison or trend range; the primary window only in the degraded-context arm) holds days written by more than one watch. device_change is the first day the latest watch wrote the measure. A change of watch can shift a measure's level, so a trend or difference across it is not only a change in the person. Devices are never named (display_conventions source_type_labels). In a several-measurement compare severalDeviceChanged replaces it.",
         "mirrors_check": "device_change lies inside a shown window, and n_devices is at least 2."
       },
       {
@@ -905,7 +1033,7 @@
       {
         "id": "lastNightNotRecorded",
         "sentence": "There is no sleep data for the night ending {reference_date}.",
-        "rule": "R05, open conflict OC-01",
+        "rule": "R05",
         "dates": [
           "reference_date"
         ]
@@ -931,6 +1059,57 @@
         "fires_when": "a stratifiedCompare (status ok) at day grain whose grouping metric is a sleep metric and whose target is not. {Measure} is the sleep metric's label, capitalised.",
         "placement": "Not a limitations line. It is part of the stratification section's content, before the associationOnly sentence, so A3 carries it.",
         "why": "A day's measurements follow the night that ended that morning; the person should know the night before is the one grouped."
+      },
+      {
+        "id": "periodsIncomplete",
+        "sentence": "{n_periods_excluded} {grain_noun} had a day without {measure_name} data and {was_were} left out ({dates}).",
+        "rule": "CTX-42",
+        "mirrors": [
+          "n_periods_excluded"
+        ],
+        "dates": [
+          "excluded<N>_from",
+          "excluded<N>_to"
+        ],
+        "fires_when": "a stratifiedCompare at week or month grain whose left-out periods all miss days of the grouping measurement. measure_name is the grouping measurement's label; ' ({dates})' as in periodsExcluded."
+      },
+      {
+        "id": "severalBelowMinCoverage",
+        "sentence": "{Measures} {was|were} recorded on less than half of the days or nights in at least one period, so no difference is given for {it|them}.",
+        "rule": "CTX-39, CTX-22",
+        "fires_when": "a several-measurement compare, once, naming in the plan's order each measurement with data in both periods and either period below its min_coverage_pct: 'Time asleep was recorded ... for it.', 'Resting heart rate, time asleep and steps were recorded ... for them.'"
+      },
+      {
+        "id": "noDataEitherPeriod",
+        "sentence": "There is no {measure_name} data in either period.",
+        "rule": "CTX-39",
+        "fires_when": "a several-measurement compare, once for each measurement with no recorded day in either period; that measurement carries no figures."
+      },
+      {
+        "id": "severalCoverageDivergence",
+        "sentence": "The two periods are not equally well recorded for {measures}, so {that difference is|those differences are} less certain than {it looks|they look}.",
+        "rule": "CTX-39, CTX-23",
+        "fires_when": "a several-measurement compare, once, naming each measurement with a difference whose two periods' coverage differs by more than coverageDivergence's 20 points, in the plan's order."
+      },
+      {
+        "id": "severalDeviceChanged",
+        "sentence": "{n_devices} watches recorded over the days shown; a different watch recorded {changes}.",
+        "rule": "CTX-39, CTX-24",
+        "fires_when": "a several-measurement compare where more than one watch wrote a measurement on the shown days, once. changes lists each first day on the new watch once, in date order, with the measurements that started on it: '{measures} from {device_change} on', joined with 'and' (measures in the plan's order, 'a and b' or 'a, b and c'). n_devices is the most watches any of them had. Each measurement mirrors its own n_devices and device_change."
+      },
+      {
+        "id": "ownMeasurementsOnly",
+        "sentence": "These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.",
+        "rule": "CTX-40",
+        "placement": "The last sentence of limitations in a judgment_with_stated_measurements pack.",
+        "why": "The context gives the model the measurements the person described and nothing that bears on the judgment; the sentence keeps the figures from being read as an answer to it."
+      },
+      {
+        "id": "otherMeasuresNotCause",
+        "sentence": "These figures show what was higher or lower over the same periods. They cannot show what caused any change.",
+        "rule": "CTX-41",
+        "placement": "The last sentence of limitations in a cause_question pack.",
+        "why": "Measurements that changed at the same time are not causes; the sentence says so where the figures are, without presuming that the measurements the person names changed."
       }
     ]
   },
@@ -945,10 +1124,10 @@
     "minimum_source": "spec 6.5 and SemanticLayerKit Baseline.minimumObservations",
     "never": "A baseline computed over the primary window itself.",
     "zero_spread": "MAD is 0 when at least half of the recorded days equal the median, as in many workout_duration windows, where most days are 0. It does not mean the days did not vary. z is then undefined: baselineZ is null, the |z| trigger cannot fire, and no baseline section is emitted. A question about the usual level is answered by the compare of period_tokens.comparative_phrasing, which reports the window's aggregate instead.",
-    "queryplan_request": {
+    "plan_encoding": {
       "definition": "The 28 calendar days immediately before the requested period's first day, never overlapping the period: the rule above.",
       "use": "comparisonPeriod on a comparative-phrasing compare (period_tokens.comparative_phrasing), so the planner does no date arithmetic. The executor writes the resolved dates to resolved.comparisonPeriod and resolved.baselinePeriod, which are then equal (CTX-17).",
-      "shape": "Semantic Architecture's to choose, for example a PeriodSpec case baselineWindow. Until it exists, plans and the example packs carry absoluteRange with the dates this rule gives.",
+      "shape": "Plans and the example packs carry absoluteRange with the dates this rule gives.",
       "owner": "Semantic Architecture implements; Context Engineering confirms the boundaries"
     }
   },
@@ -1050,7 +1229,28 @@
       "one_sided": "When one window has no recorded value, status is noData and the recorded side is kept (status_rules.compare). The empty window is stated once ('recorded on 0 of the 7 nights') and gets no missing<N> dates, because every day is missing. delta and delta_pct are null. The compareWindowEmpty sentence replaces coverageDivergence, because there is no difference for divergence to qualify.",
       "wording": "A sum aggregator on the per-period basis reports window totals: 'totalled 3h23m across 7 of 7 days', never 'averaged'. A mean aggregator reports 'averaged'. On the per-recorded-day basis the comparison says why: 'The two periods differ in length, so they are compared per recorded day' (R28) or 'The two periods are not equally well recorded, so they are compared per recorded day' (CTX-23), and the direction is the per-recorded-day one.",
       "record_start": "resolved.recordStart is the person's record start (oracle recordStartsOn). When either window starts before it, the beforeRecordStart guard fires in limitations with record_start, n_days_record and n_days_before_record (R29).",
-      "sparse_window": "CTX-22. When both windows have a value but at least one shown window's coverage_pct is below the metric's min_coverage_pct (the registry threshold the coverage trigger and the oracle's meetsMinCoverage use), the comparison states each window's figure and coverage, gives no difference and no direction (delta null, delta_pct not emitted), and limitations carry coverageTooLowToCompare. Status is partial, reason belowMinCoverage. The recorded figures stay; no conclusion about a change is drawn from them."
+      "sparse_window": "CTX-22. When both windows have a value but at least one shown window's coverage_pct is below the metric's min_coverage_pct (the registry threshold the coverage trigger and the oracle's meetsMinCoverage use), the comparison states each window's figure and coverage, gives no difference and no direction (delta null, delta_pct not emitted), and limitations carry coverageTooLowToCompare. Status is partial, reason belowMinCoverage. The recorded figures stay; no conclusion about a change is drawn from them.",
+      "several_measurements": {
+        "decision": "CTX-39",
+        "rule": "A compare may carry up to twelve measurements, only when planned by CTX-40 or CTX-41; a CTX-40 pack that states one measurement takes the same form (its premise sentence, its route sentence and this budget). Every measurement shares the plan's period and comparisonPeriod, and the plan's aggregator is mean: each measurement is given as its average per recorded day (the mean of its daily values, which for a summed measurement such as steps is its daily average), so periods of different length or coverage compare like for like and no total is given.",
+        "primary": "'{Period label}, {window}:' then one sentence per measurement in the plan's order: '{Measure} averaged {value}[ a day] across {n} of {N} {days|nights}.' ' a day' follows a summed measurement's figure.",
+        "comparison": "'From {comparison window}:', or for fullRecord 'Over the whole record, {window}:', then one sentence per measurement: '{Measure} averaged {prior}[ a day] across {n} of {N} {days|nights}. The difference is {delta} ({delta_pct}): {higher|lower|unchanged}.' The word is 'unchanged' when the difference rounds to zero at the measurement's display precision (CTX-36); delta keeps the unrounded value, and no percent is given, in content or values. With no data in one period, or either period below the measurement's min_coverage_pct (CTX-22), the difference is withheld and the sentence ends after the days.",
+        "no_data": "A measurement with no recorded day in either period carries no figures; limitations say so once with noDataEitherPeriod. With no data in only one period, that period's sentence reads '{Measure} has data for 0 of the {N} {days|nights}.'",
+        "values": "Per measurement, keyed <metric>.<qualifier>: primary current, n_days, n_days_in_period; comparison prior, delta (null when withheld), delta_pct (when given: not with 'unchanged' or a zero prior), n_days_prior, n_days_in_period_prior, as_described (with a premise sentence). The windows' dates are mirrored once, under the plan's first measurement (period_from, period_to, prior_from, prior_to).",
+        "sections": "Primary, comparison and limitations. Coverage is stated in each measurement's sentence, so the coverage section does not fire; the baseline section does not fire either, because the comparison is the context the question asks for. Limitations carry, in this order and where they apply: partialPeriod (R02); beforeRecordStart (R29), once, when a window starts before the person's record start; severalBelowMinCoverage, once, naming the measurements below their coverage minimum in a period; noDataEitherPeriod, one sentence per measurement with no data in either period, in the plan's order; partialDays (heart rate); severalCoverageDivergence, once, naming the measurements with a difference whose periods' coverage differs by more than coverageDivergence's 20 points (the coverage caveat of a single compare); severalDeviceChanged, once, naming each measurement's first day on the new watch; and last the route's sentence, ownMeasurementsOnly (CTX-40) or otherMeasuresNotCause (CTX-41).",
+        "status": "ok when at least one measurement has a difference; partial, reason belowMinCoverage, when measurements have data in both periods but every one is below its coverage minimum; noData when no measurement has data in both periods.",
+        "budget": "routing_rules longitudinal_trend several_measurements_ceiling; section ceilings in section_policy.section_token_ceiling_overrides.several_measurements. The route's sentence is a fact the class requires (judgment_with_stated_measurements and cause_question required), so limitations is never dropped from these packs for budget.",
+        "why": "One measurement per plan cannot carry a refusal that checks the person's description of several measurements, or what else changed around a change the person asks about. One pair of windows and one operation keep every key unique (<metric>.<qualifier>) and need no second window slot.",
+        "missing_days": "Days without data are counted in each measurement's sentence and not listed (R27 does not apply), so the pack keeps one sentence per measurement and period.",
+        "a2": "In the A2 daily-rows arm the pack lists each measurement's daily rows for both periods, measurement by measurement in the plan's order, under the several-measurement ceiling. When they do not fit, every measurement's rows are cut by the same newest-first rule as a single measurement's (A1s), and the cut is stated for each measurement.",
+        "premise": "For a measurement with a described direction (plan.described, CTX-40 and CTX-41) and a difference, one sentence follows its difference: '{Measure} was {higher|lower}, as described.' when it went that way; '{Measure} was {lower|higher}, not {higher|lower} as described.' when it went the other way; '{Measure} did not change at the precision shown, so it was not {higher|lower} as described.' when the word is unchanged. The value <metric>.as_described is 1 for the first and 0 for the others.",
+        "premise_sentences": {
+          "as_described": "{Measure} was {word}, as described.",
+          "opposite": "{Measure} was {word}, not {described} as described.",
+          "unchanged": "{Measure} did not change at the precision shown, so it was not {described} as described."
+        },
+        "degraded": "The degraded-context arm (CTX-20) is defined for one measurement; a several-measurement compare is not run in it."
+      }
     },
     "trend": {
       "floor": {
@@ -1079,7 +1279,7 @@
         }
       },
       "buckets": "Calendar-aligned; only buckets wholly inside the resolved window count (rule R10). Every bucket with at least one recorded day is a point (rule R20). A cumulative metric with a sum aggregator at week or month grain is per recorded day (rule R25). n_periods_in_range counts every bucket of the grain inside the window, with or without data.",
-      "direction": "Sign of the least-squares slope across bucket values; unchanged when it is zero; mixed when it disagrees with last minus first (rule R10). slope is emitted and rendered per bucket ('+308 per month'). See OC-03 on Theil-Sen.",
+      "direction": "Sign of the least-squares slope across bucket values; unchanged when it is zero; mixed when it disagrees with last minus first (rule R10). slope is emitted and rendered per bucket ('+308 per month').",
       "do_not_emit": "Every bucket. First, last, direction and change carry the answer at a fixed cost; a 26-point series is what the A2 arm exists to price.",
       "dates": "first_from and last_from (bucket starts); edge<N> for each part-period left out at the window's ends.",
       "direction_scope": {
@@ -1178,16 +1378,25 @@
       "grain": {
         "decision": "CTX-33",
         "rule": "The grain the question names is honoured and never escalated (R14): 'on days', 'days when', 'the days I', 'nights when' plan day grain; 'in weeks', 'weekly' plan week grain; 'in months' plan month grain. A question that names no grain is planned at week grain when its window is at least 105 days (CTX-07: 15 weeks), and at day grain when it is shorter. The window is never extended to reach a grain.",
-        "pairing": "At day grain the two measurements are paired on the same calendar day. Sleep belongs to the day it ends (its wake date, dataset rule G1), so a day's other measurements follow that night's sleep, and when a sleep metric groups a daytime measurement the stratification section says so (sleepNightBefore). A sleep metric as the target, grouped by a daytime measurement at day grain ('Do I sleep longer on days I exercise more?'), is event_conditioned (clarify) until next-day pairing exists (open item L01): the person means the night after the active day. A question that pairs different days ('the day after', 'the morning after') is event_conditioned too.",
+        "pairing": "At day grain the two measurements are paired on the same calendar day. Sleep belongs to the day it ends (its wake date, dataset rule G1), so a day's other measurements follow that night's sleep, and when a sleep metric groups a daytime measurement the stratification section says so (sleepNightBefore). A sleep metric as the target, grouped by a daytime measurement at day grain ('Do I sleep longer on days I exercise more?'), is event_conditioned (clarify): the person means the night after the active day. A question that pairs different days ('the day after', 'the morning after') is event_conditioned too.",
         "why": "'On days I exercise more' asks about days, and weekly figures can differ: VC-003's heart rate by time asleep goes down from each group to the next by day (77.1, 74.3, 74.1 bpm) but is not in order by week (77.3, 73.1, 75.4 bpm).",
         "floor": "The 105-day window floor (routing_rules cross_metric_relation floor_days) applies at week grain. At day grain the floor is CTX-05's 15 periods with both measurements and 5 per group, so a 30-day window can be answered by day.",
-        "oracle": "oracle.py compareByBucket defaults the grain from the period instead (DEFAULT_GRAIN: day up to 30 days, week for 90 and 182 days, month for 365 days and calendar months): open conflict OC-23. Until it is settled, answer keys call compareByBucket with the contract's grain.",
+        "oracle": "Answer keys call oracle.py compareByBucket with this grain; its own default (DEFAULT_GRAIN) differs.",
         "pairing_why": "Time asleep by exercise minutes, by day over 182 days, depends on the night paired: VC-005 shows 7h12m, 7h10m and 7h19m with the night before and 7h05m, 7h20m and 7h11m with the night after, so the middle group changes from shortest to longest."
       },
       "left_out_days": {
         "decision": "CTX-35",
-        "rule": "At day grain, the days left out for missing one measurement are merged into runs of consecutive days, and a one-day run is written as a single date. The periodsExcluded sentence lists the runs only when there are at most four for that measurement; otherwise it gives the count and ends at 'left out', with no dates and no dates mirror.",
+        "rule": "At day grain, the days left out for missing one measurement are merged into runs of consecutive days, and a one-day run is written as a single date. The periodsExcluded sentence lists the runs only when there are at most four for that measurement; otherwise it gives the count and ends at 'left out', with no dates and no dates mirror. At week and month grain the same runs and the same limit of four apply to left-out periods (CTX-42).",
         "why": "Listing every run makes the sentence longer than the answer: VC-005's resting heart rate by time asleep, by day over 182 days, leaves out 79 days in 26 runs, 139 tokens listed against 15 for the count, over the limitations section's 90-token ceiling. Four runs fit in one readable sentence."
+      },
+      "complete_periods": {
+        "decision": "CTX-42",
+        "rule": "At week or month grain a period is grouped only when the grouping measurement has a value on every day of it and the target has at least one. A period that fails either is left out and stated: periodsIncomplete when every left-out period misses days of the grouping measurement, periodsExcluded when every one has no target data, periodsExcludedMixed otherwise. At day grain a day is grouped when both measurements have a value (R20).",
+        "basis": "With complete periods a summed grouping measurement's total and its per-recorded-day figure rank the periods alike; the stratification sentence still says 'per recorded day' (R25).",
+        "why": "A week with days missing for the grouping measurement ranks lower than it was: its exercise minutes are counted over fewer days.",
+        "primary": "At week or month grain the primary section counts the grouped periods: '{n} of the {N} weeks have {grouping measurement} recorded on every day and {target} data.' At day grain: '{n} of the {N} days have both {target} and {grouping measurement}.'",
+        "listing": "Left-out periods are merged into runs of consecutive periods and listed when there are at most four runs, otherwise counted, as CTX-35 does for days.",
+        "thin_periods": "periodsUnderHalfCovered counts the grouped periods whose target is recorded on less than half their days; a left-out period is not counted again."
       }
     },
     "sourceBreakdown": {
@@ -1240,8 +1449,7 @@
       "floor": {
         "min_points": 14,
         "unit": "days in the window",
-        "decision": "CTX-06",
-        "status": "PROPOSED here (CTX-06); the oracle has no streak floor. Open conflict OC-13."
+        "decision": "CTX-06"
       },
       "emit": {
         "primary": {
@@ -1255,7 +1463,7 @@
           "optional": []
         }
       },
-      "method": "A day with no data breaks a run; the current run ends on the last day of the window (rule R13). How the plan encodes the threshold is open (OC-12).",
+      "method": "A day with no data breaks a run; the current run ends on the last day of the window (rule R13).",
       "not_offered_for": [
         "heart_rate",
         "resting_heart_rate",
@@ -1274,7 +1482,7 @@
       "distribution": "no points: noData; 1 to 9 points: insufficientData, reason belowFloor",
       "stratifiedCompare": "n < 15 or n//3 < 5, zero included: insufficientData, reason shortRecord when the window reaches before the record start, else belowFloor",
       "sourceBreakdown": "ok; partial with reason perSourceUnavailable when only one reconciled value per day exists",
-      "streak": "ok; the oracle sets no floor (open conflict OC-13)"
+      "streak": "ok"
     }
   },
   "default_windows": {
@@ -1334,8 +1542,9 @@
       "default_scope_days": 14,
       "max_scope_days": 365,
       "completeness_threshold_pct": 60,
-      "completeness_threshold_status": "PROPOSED (CTX-08). See open conflict OC-10: the oracle and the coverage trigger use the registry's per-metric min_coverage_pct (50).",
-      "below_threshold_behaviour": "Coverage below min_coverage_pct: emit the value with its coverage; the belowMinCoverage guard fires. Status per operations.status_rules: zero points is noData for value, compare and distribution, and insufficientData for trend."
+      "below_threshold_behaviour": "Coverage below min_coverage_pct: emit the value with its coverage; the belowMinCoverage guard fires. Status per operations.status_rules: zero points is noData for value, compare and distribution, and insufficientData for trend.",
+      "several_measurements_ceiling": 650,
+      "several_measurements_note": "CTX-39: a compare in the several-measurement form (CTX-40, CTX-41) is bound by this ceiling instead of token_ceiling: about 45 tokens a measurement, and up to 230 for limitations. compare_cause_one_measurement (eleven measurements) is 579 tokens with limitations at 190. A pack near the cap of twelve over a sparse month can pass the ceiling; it is a protected overflow (section_policy.budget)."
     },
     {
       "intent": "cross_metric_relation",
@@ -1352,7 +1561,6 @@
       "floor_days": 105,
       "max_scope_days": 365,
       "completeness_threshold_pct": 70,
-      "completeness_threshold_status": "PROPOSED (CTX-09). See open conflict OC-10.",
       "below_threshold_behaviour": "Status insufficientData with n_periods and the smallest bucket size.",
       "floor_days_grain": "floor_days applies at week grain; at day grain the window floor is 15 days with both measurements (CTX-33)."
     },
@@ -1393,177 +1601,6 @@
       "estimated_tokens_from_examples": {
         "refuse": 36
       }
-    }
-  ],
-  "open_conflicts": [
-    {
-      "id": "OC-01",
-      "topic": "What 'last night' resolves to",
-      "positions": {
-        "registry-v1": "the most recent sleep session, regardless of calendar date",
-        "oracle R05": "the session whose wake date is the reference date; if none, noData, never an older night"
-      },
-      "context_impact": "Under the registry rule a pack can present an older night as last night; the answer key grades it wrong.",
-      "recommendation": "Adopt R05. If the registry rule is kept, the pack must name the night's date.",
-      "owner": "Semantic Architecture with Data & Benchmark"
-    },
-    {
-      "id": "OC-02",
-      "topic": "sleep_efficiency denominator (SL-03)",
-      "positions": {
-        "registry-v1": "time in bed",
-        "dataset v1.1, oracle R16": "first-to-last asleep span (87-98 percent)"
-      },
-      "context_impact": "None on rendering; every sleep_efficiency case grades wrong until they agree.",
-      "owner": "Semantic Architecture"
-    },
-    {
-      "id": "OC-03",
-      "topic": "Trend direction statistic",
-      "positions": {
-        "spec v2.0 5.5, SemanticLayerKit Trend": "Theil-Sen slope",
-        "oracle R10": "sign of the least-squares slope; mixed when it disagrees with first-to-last, and the case is not graded"
-      },
-      "context_impact": "The rendered direction word must equal the graded one. Theil-Sen and least squares can disagree on noisy series.",
-      "recommendation": "Direction per R10. Theil-Sen may stay for a rendered slope magnitude if one is ever added.",
-      "owner": "Semantic Architecture with Data & Benchmark"
-    },
-    {
-      "id": "OC-06",
-      "topic": "Single-metric, single-operation plans against starter cases that need more",
-      "positions": {
-        "QueryPlan": "metrics maxItems 1 and one operation per plan",
-        "starter cases": "SC-06 needs four metrics and SC-09 three (multi-metric). SC-03 also needs the peak day (a max over the period), SC-07 a 30-day distribution beside its compare, SC-08 the 365-day mean beside its 90-day distribution, and SC-09 both a value and a distribution (multi-operation on one metric)"
-      },
-      "context_impact": "Under plan-then-execute these cases fail plan accuracy by construction or need several plans per question. Qualifiers such as max and median mean 'in the primary window', and keys are unique per pack, so a second window or operation has no slot. The examples built from SC-03 and SC-08 say which must-include items they cannot carry.",
-      "recommendation": "Decide under ARCH-01: restrict plan-then-execute cases to one metric and one operation, or define a small secondary block (for example a second window with its own qualifiers and dates). Ask Data & Benchmark which cases to split.",
-      "owner": "Context Engineering with Data & Benchmark"
-    },
-    {
-      "id": "OC-07",
-      "topic": "entityOffset encoding",
-      "positions": {
-        "schema v1": "offset <= 0, kind sleep_session",
-        "oracle R23": "-1 is today or last night; kind sleepSession"
-      },
-      "context_impact": "Only the planner prompt's encoding of 'today' and 'last night' depends on it. The fact pack schema allows offset <= 0.",
-      "owner": "Semantic Architecture with Data & Benchmark"
-    },
-    {
-      "id": "OC-10",
-      "topic": "Two coverage thresholds",
-      "positions": {
-        "routing_rules completeness_threshold_pct (CTX-08, CTX-09)": "completeness_threshold_pct 60 and 70",
-        "registry and oracle": "min_coverage_pct per metric, 50 (0 for instantaneous)"
-      },
-      "context_impact": "Two numbers for one decision. The coverage trigger and the oracle's meetsMinCoverage use min_coverage_pct.",
-      "recommendation": "Retire completeness_threshold_pct for single metrics. Keep 70 only if the team wants a separate bucket-level gate, and define what it gates.",
-      "owner": "Context Engineering"
-    },
-    {
-      "id": "OC-12",
-      "topic": "How a plan carries a streak condition",
-      "positions": {
-        "QueryPlan.filters (spec 5.2)": "untyped [Filter]",
-        "oracle fetchStreak": "threshold and direction (atLeast, atMost) arguments"
-      },
-      "context_impact": "The streak pack must render the threshold, so it needs a defined source. Examples use {\"threshold\": {\"direction\": \"atLeast\", \"value\": 10000}} as a placeholder.",
-      "owner": "Semantic Architecture"
-    },
-    {
-      "id": "OC-13",
-      "topic": "Streak floor",
-      "positions": {
-        "context engineering CTX-06": "14 days in the window",
-        "oracle R12 and fetchStreak": "no floor; status is always ok"
-      },
-      "context_impact": "A streak over this week or the last 7 days is insufficientData here and graded run lengths in the answer key.",
-      "owner": "Context Engineering with Data & Benchmark"
-    },
-    {
-      "id": "OC-14",
-      "topic": "R25 wording",
-      "positions": {
-        "oracle_rules.json R25": "'at week or month grain a cumulative metric is reported as a mean per recorded day'",
-        "oracle.py": "applied to trend and bucket periods only; compare uses R28"
-      },
-      "owner": "Data & Benchmark",
-      "current_rule": "The contract follows the oracle's code. Ask Data & Benchmark to narrow the R25 text."
-    },
-    {
-      "id": "OC-15",
-      "topic": "What n_periods_thin counts",
-      "positions": {
-        "oracle periodsUnderHalfCovered": "every period of the grain in the window, both metrics counted separately, excluded periods included",
-        "a clearer count": "periods actually used in the answer"
-      },
-      "owner": "Data & Benchmark",
-      "current_rule": "The contract follows the oracle so the graded figure matches. The clearer count is a suggestion for Data & Benchmark."
-    },
-    {
-      "id": "OC-16",
-      "topic": "Oracle and starter-case inconsistencies",
-      "positions": {
-        "oracle_rules.json": "stops at R27; R28 and R29 exist only in oracle.py RULES",
-        "starter case SC-09": "expected_operation is distribution while the graded consistencySD is a fetchMetricSummary 'last' value",
-        "scenarios_v1_1.json": "relationship floor 90 days; CTX-07 and dynamic_profiles.txt say 105"
-      },
-      "context_impact": "Citations and plan-accuracy grading drift from the code.",
-      "owner": "Data & Benchmark"
-    },
-    {
-      "id": "OC-17",
-      "topic": "Default comparison window for monthBeforeLast and other calendar periods further back",
-      "positions": {
-        "this contract (period_tokens.default_comparison)": "the period immediately before, of the same kind: monthBeforeLast (July) compares with June",
-        "oracle preceding()": "thisWeek, lastWeek, weekBeforeLast, thisMonth and lastMonth step by calendar unit, as here; every other period, monthBeforeLast included, compares with the N days before it, so July compares with 31 May to 30 June"
-      },
-      "context_impact": "An executor following the contract gives a different comparison window, basis (R28) and graded figure for any default comparison on those periods.",
-      "recommendation": "Extend the oracle's preceding() to step calendarWeek and calendarMonth periods of any offset by one calendar unit. Until then, benchmark cases should state the comparison period explicitly.",
-      "owner": "Data & Benchmark"
-    },
-    {
-      "id": "OC-18",
-      "topic": "A3's representation against an operation's required sections",
-      "positions": {
-        "spec v2.0 5.1 and LayerConfig.allows()": "semantic (A3) carries no provenance",
-        "CTX-13": "provenance is required under sourceBreakdown, because it is the evidence"
-      },
-      "owner": "Context Engineering with Semantic Architecture",
-      "current_rule": "Required sections win for A3 and A4, so A3 data-quality packs carry provenance. A2 is the exception: it carries primary only, by definition. LayerConfig.allows() needs the operation to apply this."
-    },
-    {
-      "id": "OC-19",
-      "topic": "Whether A3 carries the limitations section",
-      "positions": {
-        "spec v2.0 5.1 and EXPERIMENT_MATRIX A3": "semantic facts, no provenance or baselines (limitations not mentioned)",
-        "this contract and LayerConfig.allows()": "A3 carries primary, comparison, stratification and coverage; limitations is full (A4) only"
-      },
-      "context_impact": "A3 answers lose limitation sentences such as belowMinCoverage and beforeRecordStart. The association-only caveat is unaffected: it is required stratification content.",
-      "recommendation": "Decide whether A3 carries limitations, then make EXPERIMENT_MATRIX, spec v2.0 5.1 and this file say the same.",
-      "owner": "Context Engineering with Semantic Architecture"
-    },
-    {
-      "id": "OC-22",
-      "topic": "Comparison basis for a summed measure when two equal-length windows are unequally recorded",
-      "positions": {
-        "oracle.py comparePeriods (R28)": "per recorded day only when the windows differ in length; equal lengths compare totals",
-        "this contract (CTX-23)": "per recorded day, with both totals, also when coverage differs by more than 20 points"
-      },
-      "context_impact": "On equal-length windows with uneven coverage the total's direction can reverse the per-recorded-day one (VC-005, last week against the week before: totals higher, per recorded day lower). The example pack compare_steps_last_week_uneven_coverage follows CTX-23; an answer key built from the oracle expects the total.",
-      "recommendation": "Adopt CTX-23 in the oracle (R28) and the executor's comparePeriods basis, then rebuild the affected answer keys.",
-      "owner": "Data & Benchmark (oracle, answer keys) with Semantic Architecture (executor)"
-    },
-    {
-      "id": "OC-23",
-      "topic": "Default grain of a relationship question that names none",
-      "positions": {
-        "oracle.py compareByBucket (DEFAULT_GRAIN)": "from the period: day for the last 7, 14 and 30 days, a night, today and absolute ranges; week for this week, last week, the week before last, and the last 90 and 182 days; month for this, last and the month before last, and the last 365 days",
-        "this contract (CTX-33)": "week when the window is at least 105 days, day when it is shorter"
-      },
-      "context_impact": "The defaults agree for the last 7, 14, 30 and 182 days, and for absolute ranges shorter than 105 days. They disagree for calendar weeks and months (oracle week or month, contract day), the last 90 days (oracle week, too few at 12 or 13; contract day) and the last 365 days (oracle month, 11 or 12, too few; contract week, 52), and for absolute ranges of 105 days or more (oracle day, contract week). For VC-003, 'last month' resting heart rate by steps gives the oracle 1 month (insufficientData) and the contract 29 days (an answer). An answer key built with the oracle's default then grades a correct contract answer as wrong.",
-      "recommendation": "Default compareByBucket to the contract's grain, or have every relationship case state its grain and call compareByBucket with it (F12).",
-      "owner": "Data & Benchmark (oracle, answer keys); input Context Engineering"
     }
   ]
 }

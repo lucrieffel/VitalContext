@@ -1,0 +1,213 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-cause-other-measurements",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "What caused the changes in my sleep, resting heart rate and HRV in late June and early July?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration",
+      "resting_heart_rate",
+      "hrv_sdnn",
+      "steps",
+      "exercise_minutes",
+      "workout_duration",
+      "active_energy",
+      "walking_distance",
+      "heart_rate",
+      "respiratory_rate",
+      "vo2_max"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-06-16",
+        "to": "2026-07-14"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-05-18",
+        "to": "2026-06-15"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-06-16",
+      "to": "2026-07-14",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-05-18",
+      "to": "2026-06-15",
+      "isPartial": false
+    },
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Late June and early July, 16 June to 14 July: Time asleep averaged 7h30m across 29 of 29 nights. Resting heart rate averaged 61.8 bpm across 29 of 29 days. Heart rate variability averaged 42 ms across 29 of 29 days. Steps averaged 6,461 a day across 29 of 29 days. Exercise minutes averaged 30m a day across 29 of 29 days. Workout time averaged 16m a day across 29 of 29 days. Active energy averaged 350 kcal a day across 29 of 29 days. Walking distance averaged 4.7 km a day across 29 of 29 days. Heart rate averaged 75.2 bpm across 29 of 29 days. Breathing rate averaged 15.3 breaths/min across 29 of 29 days. VO2 max averaged 36.5 mL/kg/min across 2 of 29 days.",
+      "values": {
+        "sleep_duration.current": 450.4655172413793,
+        "sleep_duration.n_days": 29,
+        "sleep_duration.n_days_in_period": 29,
+        "resting_heart_rate.current": 61.820689655172416,
+        "resting_heart_rate.n_days": 29,
+        "resting_heart_rate.n_days_in_period": 29,
+        "hrv_sdnn.current": 41.91379310344828,
+        "hrv_sdnn.n_days": 29,
+        "hrv_sdnn.n_days_in_period": 29,
+        "steps.current": 6461.413793103448,
+        "steps.n_days": 29,
+        "steps.n_days_in_period": 29,
+        "exercise_minutes.current": 29.82758620689655,
+        "exercise_minutes.n_days": 29,
+        "exercise_minutes.n_days_in_period": 29,
+        "workout_duration.current": 16.320689655172416,
+        "workout_duration.n_days": 29,
+        "workout_duration.n_days_in_period": 29,
+        "active_energy.current": 350.2068965517241,
+        "active_energy.n_days": 29,
+        "active_energy.n_days_in_period": 29,
+        "walking_distance.current": 4661.189655172414,
+        "walking_distance.n_days": 29,
+        "walking_distance.n_days_in_period": 29,
+        "heart_rate.current": 75.19413793103449,
+        "heart_rate.n_days": 29,
+        "heart_rate.n_days_in_period": 29,
+        "respiratory_rate.current": 15.27655172413793,
+        "respiratory_rate.n_days": 29,
+        "respiratory_rate.n_days_in_period": 29,
+        "vo2_max.current": 36.5,
+        "vo2_max.n_days": 2,
+        "vo2_max.n_days_in_period": 29
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-06-16",
+        "sleep_duration.period_to": "2026-07-14"
+      },
+      "tokenCount": 166,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 18 May to 15 June: Time asleep averaged 7h21m across 29 of 29 nights. The difference is +9m (+2.1%): higher. Resting heart rate averaged 61.4 bpm across 29 of 29 days. The difference is +0.4 bpm (+0.7%): higher. Heart rate variability averaged 43 ms across 29 of 29 days. The difference is -1 ms (-2.9%): lower. Steps averaged 5,624 a day across 29 of 29 days. The difference is +837 (+14.9%): higher. Exercise minutes averaged 38m a day across 24 of 29 days. The difference is -8m (-21.2%): lower. Workout time averaged 21m a day across 24 of 29 days. The difference is -4m (-21.1%): lower. Active energy averaged 364 kcal a day across 24 of 29 days. The difference is -14 kcal (-3.7%): lower. Walking distance averaged 4.1 km a day across 29 of 29 days. The difference is +598 m (+14.7%): higher. Heart rate averaged 72.7 bpm across 29 of 29 days. The difference is +2.5 bpm (+3.5%): higher. Breathing rate averaged 15.3 breaths/min across 29 of 29 days. The difference is -0.1 breaths/min (-0.5%): lower. VO2 max averaged 36.2 mL/kg/min across 4 of 29 days. The difference is +0.3 mL/kg/min (+0.8%): higher.",
+      "values": {
+        "sleep_duration.prior": 441.04137931034484,
+        "sleep_duration.n_days_prior": 29,
+        "sleep_duration.n_days_in_period_prior": 29,
+        "sleep_duration.delta": 9.424137931034466,
+        "sleep_duration.delta_pct": 2.136792231552278,
+        "resting_heart_rate.prior": 61.4,
+        "resting_heart_rate.n_days_prior": 29,
+        "resting_heart_rate.n_days_in_period_prior": 29,
+        "resting_heart_rate.delta": 0.4206896551724171,
+        "resting_heart_rate.delta_pct": 0.6851623048410702,
+        "hrv_sdnn.prior": 43.148275862068964,
+        "hrv_sdnn.n_days_prior": 29,
+        "hrv_sdnn.n_days_in_period_prior": 29,
+        "hrv_sdnn.delta": -1.2344827586206861,
+        "hrv_sdnn.delta_pct": -2.8610245344841285,
+        "steps.prior": 5624.0344827586205,
+        "steps.n_days_prior": 29,
+        "steps.n_days_in_period_prior": 29,
+        "steps.delta": 837.3793103448279,
+        "steps.delta_pct": 14.889299006112932,
+        "exercise_minutes.prior": 37.833333333333336,
+        "exercise_minutes.n_days_prior": 24,
+        "exercise_minutes.n_days_in_period_prior": 29,
+        "exercise_minutes.delta": -8.005747126436784,
+        "exercise_minutes.delta_pct": -21.160565091903393,
+        "workout_duration.prior": 20.6875,
+        "workout_duration.n_days_prior": 24,
+        "workout_duration.n_days_in_period_prior": 29,
+        "workout_duration.delta": -4.366810344827584,
+        "workout_duration.delta_pct": -21.108448796749652,
+        "active_energy.prior": 363.8333333333333,
+        "active_energy.n_days_prior": 24,
+        "active_energy.n_days_in_period_prior": 29,
+        "active_energy.delta": -13.626436781609186,
+        "active_energy.delta_pct": -3.7452414424945086,
+        "walking_distance.prior": 4063.3275862068967,
+        "walking_distance.n_days_prior": 29,
+        "walking_distance.n_days_in_period_prior": 29,
+        "walking_distance.delta": 597.8620689655172,
+        "walking_distance.delta_pct": 14.71360741366215,
+        "heart_rate.prior": 72.66793103448275,
+        "heart_rate.n_days_prior": 29,
+        "heart_rate.n_days_in_period_prior": 29,
+        "heart_rate.delta": 2.5262068965517415,
+        "heart_rate.delta_pct": 3.476371021700058,
+        "respiratory_rate.prior": 15.34896551724138,
+        "respiratory_rate.n_days_prior": 29,
+        "respiratory_rate.n_days_in_period_prior": 29,
+        "respiratory_rate.delta": -0.07241379310345053,
+        "respiratory_rate.delta_pct": -0.47178289000720375,
+        "vo2_max.prior": 36.2,
+        "vo2_max.n_days_prior": 4,
+        "vo2_max.n_days_in_period_prior": 29,
+        "vo2_max.delta": 0.29999999999999716,
+        "vo2_max.delta_pct": 0.8287292817679479
+      },
+      "dates": {
+        "sleep_duration.prior_from": "2026-05-18",
+        "sleep_duration.prior_to": "2026-06-15"
+      },
+      "tokenCount": 279,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone. These figures show what was higher or lower over the same periods. They cannot show what caused any change.",
+      "values": {
+        "heart_rate.n_days_partial": 5
+      },
+      "dates": {
+        "heart_rate.partial1": "2026-06-08",
+        "heart_rate.partial2": "2026-06-09",
+        "heart_rate.partial3": "2026-06-10",
+        "heart_rate.partial4": "2026-06-11",
+        "heart_rate.partial5": "2026-06-12"
+      },
+      "tokenCount": 67,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 512,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

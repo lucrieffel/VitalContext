@@ -20,7 +20,7 @@
     "aggregator": "mean",
     "operation": "stratifiedCompare",
     "stratifyBy": {
-      "metric": "exercise_minutes",
+      "metric": "workout_duration",
       "buckets": 3
     },
     "filters": []
@@ -50,7 +50,7 @@
   "sections": [
     {
       "name": "primary",
-      "content": "Over the past six months, 23 March to 20 September, 25 of the 26 weeks have both time asleep and exercise minutes.",
+      "content": "Over the past six months, 23 March to 20 September, 25 of the 26 weeks have workout time recorded on every day and time asleep data.",
       "values": {
         "sleep_duration.n_periods": 25,
         "sleep_duration.n_periods_in_range": 26
@@ -59,47 +59,46 @@
         "sleep_duration.period_from": "2026-03-23",
         "sleep_duration.period_to": "2026-09-20"
       },
-      "tokenCount": 29,
+      "tokenCount": 33,
       "ablatable": false
     },
     {
       "name": "stratification",
-      "content": "Weeks were split into thirds by exercise minutes per recorded day. Lowest third, 13m to 30m a day, 9 weeks: time asleep averaged 7h27m a night. Middle third, 31m to 40m a day, 8 weeks: time asleep averaged 7h39m a night. Highest third, 40m to 1h08m a day, 8 weeks: time asleep averaged 7h50m a night. Highest minus lowest: +23m, higher in the highest group. Time asleep goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
+      "content": "Weeks were split into thirds by workout time per recorded day. Lowest third, 5m to 24m a day, 9 weeks: time asleep averaged 7h26m a night. Middle third, 24m to 32m a day, 8 weeks: time asleep averaged 7h42m a night. Highest third, 33m to 1h03m a day, 8 weeks: time asleep averaged 7h48m a night. Highest minus lowest: +22m, higher in the highest group. Time asleep goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
       "values": {
-        "sleep_duration.bucket1": 446.95873015873013,
+        "sleep_duration.bucket1": 445.61640211640207,
         "sleep_duration.bucket1.n": 9,
-        "exercise_minutes.bucket1.min": 13.0,
-        "exercise_minutes.bucket1.max": 29.714285714285715,
-        "sleep_duration.bucket2": 458.57946428571427,
+        "workout_duration.bucket1.min": 4.771428571428571,
+        "workout_duration.bucket1.max": 23.685714285714283,
+        "sleep_duration.bucket2": 462.225,
         "sleep_duration.bucket2.n": 8,
-        "exercise_minutes.bucket2.min": 30.571428571428573,
-        "exercise_minutes.bucket2.max": 40.0,
-        "sleep_duration.bucket3": 469.8392857142857,
+        "workout_duration.bucket2.min": 24.114285714285717,
+        "workout_duration.bucket2.max": 32.3,
+        "sleep_duration.bucket3": 467.70386904761904,
         "sleep_duration.bucket3.n": 8,
-        "exercise_minutes.bucket3.min": 40.142857142857146,
-        "exercise_minutes.bucket3.max": 68.42857142857143,
-        "sleep_duration.delta": 22.88055555555559
+        "workout_duration.bucket3.min": 33.1,
+        "workout_duration.bucket3.max": 63.34285714285714,
+        "sleep_duration.delta": 22.087466931216966
       },
       "dates": {},
-      "tokenCount": 124,
+      "tokenCount": 123,
       "ablatable": false
     },
     {
       "name": "limitations",
-      "content": "1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded.",
+      "content": "1 week lacked one or both measurements and was left out (15 June to 21 June).",
       "values": {
-        "sleep_duration.n_periods_excluded": 1,
-        "sleep_duration.n_periods_thin": 1
+        "sleep_duration.n_periods_excluded": 1
       },
       "dates": {
         "sleep_duration.excluded1_from": "2026-06-15",
         "sleep_duration.excluded1_to": "2026-06-21"
       },
-      "tokenCount": 29,
+      "tokenCount": 20,
       "ablatable": true
     }
   ],
-  "totalTokens": 182,
+  "totalTokens": 176,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],

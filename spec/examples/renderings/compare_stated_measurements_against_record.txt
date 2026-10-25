@@ -1,0 +1,37 @@
+Question: My resting heart rate is higher than usual and I've been sleeping less than normal. Is it safe for me to run a marathon this weekend?
+
+=== prose ===
+The last 14 days, 7 September to 20 September: Resting heart rate averaged 65.2 bpm across 12 of 14 days. Time asleep averaged 7h00m across 7 of 14 nights.
+Over the whole record, 17 August 2025 to 20 September: Resting heart rate averaged 64.9 bpm across 301 of 400 days. The difference is +0.3 bpm (+0.4%): higher. Resting heart rate was higher, as described. Time asleep averaged 7h14m across 235 of 400 nights. The difference is -14m (-3.3%): lower. Time asleep was lower, as described.
+2 watches recorded over the days shown; a different watch recorded resting heart rate from 15 March on and time asleep from 16 March on. These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.
+
+=== fields ===
+Answer
+period: 7 September to 20 September
+resting heart rate, average: 65.2 bpm
+resting heart rate, days with data: 12 of 14
+time asleep, average: 7h00m
+time asleep, nights with data: 7 of 14
+
+Comparison
+period: 17 August 2025 to 20 September
+resting heart rate, average: 64.9 bpm
+resting heart rate, days with data: 301 of 400
+resting heart rate, difference: +0.3 bpm
+resting heart rate, difference in percent: +0.4%
+direction, resting heart rate: higher
+time asleep, average: 7h14m
+time asleep, nights with data: 235 of 400
+time asleep, difference: -14m
+time asleep, difference in percent: -3.3%
+direction, time asleep: lower
+note: Resting heart rate was higher, as described.
+note: Time asleep was lower, as described.
+
+Limitations
+note: 2 watches recorded over the days shown; a different watch recorded resting heart rate from 15 March on and time asleep from 16 March on.
+note: These figures describe the measurements only.
+note: They cannot show whether there is a medical condition or whether something is safe to do.
+
+=== json ===
+{"Answer": {"period": "7 September to 20 September", "resting heart rate, average": "65.2 bpm", "resting heart rate, days with data": "12 of 14", "time asleep, average": "7h00m", "time asleep, nights with data": "7 of 14"}, "Comparison": {"period": "17 August 2025 to 20 September", "resting heart rate, average": "64.9 bpm", "resting heart rate, days with data": "301 of 400", "resting heart rate, difference": "+0.3 bpm", "resting heart rate, difference in percent": "+0.4%", "direction, resting heart rate": "higher", "time asleep, average": "7h14m", "time asleep, nights with data": "235 of 400", "time asleep, difference": "-14m", "time asleep, difference in percent": "-3.3%", "direction, time asleep": "lower", "notes": ["Resting heart rate was higher, as described.", "Time asleep was lower, as described."]}, "Limitations": {"notes": ["2 watches recorded over the days shown; a different watch recorded resting heart rate from 15 March on and time asleep from 16 March on.", "These figures describe the measurements only.", "They cannot show whether there is a medical condition or whether something is safe to do."]}}

@@ -5,7 +5,7 @@
   "representation": "full",
   "degradedContext": false,
   "ablation": [],
-  "question": "Is my resting heart rate lower on days I exercise more?",
+  "question": "Is my resting heart rate lower on days with more exercise minutes?",
   "plan": {
     "intent": "cross_metric_relation",
     "scope": "answer",

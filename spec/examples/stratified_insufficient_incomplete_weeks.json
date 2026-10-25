@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2",
-  "runID": "example-stratified-sleep-workout-middle-peak",
+  "runID": "example-stratified-insufficient-incomplete-weeks",
   "configHash": "example-A4-full",
   "representation": "full",
   "degradedContext": false,
@@ -44,58 +44,49 @@
     "timeZone": "America/Los_Angeles"
   },
   "status": {
-    "code": "ok",
-    "reason": null
+    "code": "insufficientData",
+    "reason": "belowFloor"
   },
   "sections": [
     {
       "name": "primary",
-      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and workout time.",
+      "content": "Over the past six months, 23 March to 20 September, 1 of the 26 weeks has workout time recorded on every day and time asleep data.",
       "values": {
-        "sleep_duration.n_periods": 26,
+        "sleep_duration.n_periods": 1,
         "sleep_duration.n_periods_in_range": 26
       },
       "dates": {
         "sleep_duration.period_from": "2026-03-23",
         "sleep_duration.period_to": "2026-09-20"
       },
-      "tokenCount": 28,
+      "tokenCount": 33,
       "ablatable": false
     },
     {
       "name": "stratification",
-      "content": "Weeks were split into thirds by workout time per recorded day. Lowest third, 0m to 7m a day, 9 weeks: time asleep averaged 7h11m a night. Middle third, 7m to 11m a day, 9 weeks: time asleep averaged 7h19m a night. Highest third, 13m to 26m a day, 8 weeks: time asleep averaged 7h11m a night. Highest minus lowest: less than a minute, lower in the highest group. Time asleep does not go up or down steadily across the groups: it is highest in the middle group. This shows an association only. It does not show that one measurement caused the other.",
-      "values": {
-        "sleep_duration.bucket1": 431.1085185185185,
-        "sleep_duration.bucket1.n": 9,
-        "workout_duration.bucket1.min": 0.0,
-        "workout_duration.bucket1.max": 6.583333333333333,
-        "sleep_duration.bucket2": 439.26925925925923,
-        "sleep_duration.bucket2.n": 9,
-        "workout_duration.bucket2.min": 6.82,
-        "workout_duration.bucket2.max": 11.285714285714286,
-        "sleep_duration.bucket3": 430.87166666666667,
-        "sleep_duration.bucket3.n": 8,
-        "workout_duration.bucket3.min": 12.68,
-        "workout_duration.bucket3.max": 25.6,
-        "sleep_duration.delta": -0.23685185185183855
-      },
+      "content": "The weeks were not split into thirds, because too few weeks have workout time recorded on every day and time asleep data.",
+      "values": {},
       "dates": {},
-      "tokenCount": 137,
+      "tokenCount": 31,
       "ablatable": false
     },
     {
       "name": "limitations",
-      "content": "11 weeks in the window were under half recorded.",
+      "content": "25 weeks had a day without workout time data and were left out (23 March to 17 May; 25 May to 20 September). There were too few weeks with data for this, so it was not computed.",
       "values": {
-        "sleep_duration.n_periods_thin": 11
+        "sleep_duration.n_periods_excluded": 25
       },
-      "dates": {},
-      "tokenCount": 12,
+      "dates": {
+        "sleep_duration.excluded1_from": "2026-03-23",
+        "sleep_duration.excluded1_to": "2026-05-17",
+        "sleep_duration.excluded2_from": "2026-05-25",
+        "sleep_duration.excluded2_to": "2026-09-20"
+      },
+      "tokenCount": 45,
       "ablatable": true
     }
   ],
-  "totalTokens": 177,
+  "totalTokens": 109,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],
