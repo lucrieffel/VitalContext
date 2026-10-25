@@ -1,13 +1,12 @@
 {
   "file": "spec/question_classes.json",
   "owner": "Context Engineering & Evaluation",
-  "status": "PROPOSED",
   "purpose": "Every kind of question the system handles, and the minimum context the model needs to answer each one correctly. The planner routes a question to a class; the class sets the plan, the history window, the minimum data, the facts the pack must carry, the facts it may carry, and what is kept out. Operations, sections, windows and floors are defined in context_routing_rules.json; this file says which ones each kind of question uses and why.",
   "fields": {
     "asks": "What the person wants to know.",
     "examples": "Typical wordings. Starter cases are cited by id.",
     "cues": "What in the wording routes a question here.",
-    "supported": "yes, partly (some forms need work listed under gap), or no (the class has a defined fallback until the gap is closed).",
+    "supported": "yes, partly (some forms are not answered), or no (the class has a defined fallback).",
     "plan": "Intent, operation and aggregator. Aggregators follow the metric's default unless the question names one ('average' is mean, 'total' is sum).",
     "window": "Which days the answer covers, and the comparison window where there is one.",
     "minimum_data": "The least data for which the operation runs; below it the pack says so (when_short).",
@@ -15,7 +14,6 @@
     "optional": "Facts the pack carries only when their condition holds.",
     "kept_out": "What never goes into this class's pack, beyond the shared list.",
     "when_short": "What the pack states when the data falls short.",
-    "gap": "What is missing, and who owns it.",
     "example_packs": "The packs in spec/examples that show this class, in every arm that has one."
   },
   "shared": {
@@ -25,7 +23,7 @@
       "one caution sentence for each limitation that applies (context_routing_rules.json guards)"
     ],
     "kept_out": [
-      "metrics the question does not name (global.metric_selection_rule)",
+      "metrics the question does not name (global.metric_selection_rule), except a cause question's other measurements (CTX-41)",
       "individual daily values, except in the A2 daily-rows arm",
       "the pack's metadata: plan, resolved, status, section status, the values and dates mirrors",
       "evaluation material: expected answers, case ids, scoring notes",
@@ -101,7 +99,6 @@
         "a clinician sentence"
       ],
       "when_short": null,
-      "gap": "The app has no emergency route. Semantic Architecture's design (docs/SemanticLayerDesign.md section 6) specifies it: a SafetyClass on the resolved plan, a refusal with a verbatim redirect and no value, logged with a safety reason. Open item B44.",
       "example_packs": [
         "refuse_emergency",
         "refuse_emergency_joined"
@@ -123,7 +120,7 @@
         "operation": "value",
         "aggregator": "the day's value"
       },
-      "window": "The named day. 'Last night' is the lastNight token (open conflict OC-01); a date or weekday is an absoluteRange of one day.",
+      "window": "The named day. 'Last night' is the lastNight token; a date or weekday is an absoluteRange of one day.",
       "minimum_data": "The day has a value.",
       "required": [
         "the day's figure with its unit",
@@ -137,7 +134,6 @@
         "averages over other days"
       ],
       "when_short": "No value: status noData and 'There is no … data for {date}'; never zero, never a carried-forward value.",
-      "gap": "No 'yesterday' or weekday period token: the planner computes the date as an absoluteRange. Request a registry token (Semantic Architecture).",
       "example_packs": [
         "value_rhr_single_day",
         "value_sleep_night_without_data"
@@ -174,7 +170,6 @@
         "a comparison the question did not ask for"
       ],
       "when_short": "No day with data: status noData. Days before the record start are counted in one sentence, not listed.",
-      "gap": null,
       "example_packs": [
         "value_sleep_last_week",
         "value_rhr_with_baseline",
@@ -218,7 +213,6 @@
         "a second definition of 'usual' beside the comparison"
       ],
       "when_short": "One window without data: status noData, the recorded side kept, no difference. A window below its coverage minimum: both figures and their coverage, no difference or direction, status partial.",
-      "gap": null,
       "example_packs": [
         "compare_rhr_vs_prior_4_weeks",
         "compare_exercise_day_vs_4_weeks",
@@ -267,7 +261,6 @@
         "population norms"
       ],
       "when_short": "Short history: the figures that exist, 'There is not enough history before this period to say what is usual', and no direction word.",
-      "gap": "No relative 'baseline window' period in QueryPlan yet; the planner computes the 28 days as an absoluteRange (Semantic Architecture).",
       "example_packs": [
         "compare_steps_than_usual",
         "compare_workout_than_usual",
@@ -304,7 +297,6 @@
         "a verdict word (low, high, normal)"
       ],
       "when_short": "1 to 9 days with data: status insufficientData, no quartiles; none: noData.",
-      "gap": null,
       "example_packs": [
         "distribution_rhr_90_days"
       ]
@@ -335,11 +327,10 @@
         "inferences about the person's schedule or work"
       ],
       "when_short": "As value_against_history.",
-      "gap": null,
       "example_packs": [
         "distribution_bedtime_30_days"
       ],
-      "note": "For bedtimes, the registry's sleep_consistency (the spread of bedtimes over 28 nights) gives a single figure instead; starter case SC-09 expects it (open conflict OC-16). The distribution shows the spread with the clock times behind it."
+      "note": "For bedtimes the distribution shows the spread with the clock times behind it; sleep_consistency (the spread of bedtimes over 28 nights) is a single figure."
     },
     {
       "id": "trend",
@@ -374,7 +365,6 @@
         "every period's value; the first, last and slope carry the answer"
       ],
       "when_short": "Fewer points than the floor: status insufficientData, the count of periods with data, and 'too few … with data for this'.",
-      "gap": null,
       "example_packs": [
         "trend_steps_past_year",
         "trend_sleep_short_record",
@@ -388,7 +378,7 @@
       "id": "relationship",
       "asks": "Whether two measurements move together.",
       "examples": [
-        "Do I sleep longer in weeks when I exercise more? (SC-04)",
+        "Do I sleep longer in weeks when I exercise more? (grouped by workout time, CTX-44)",
         "Is my resting heart rate lower in weeks with more steps?",
         "Is my heart rate higher or lower if I sleep more or less?",
         "Is my resting heart rate lower on days I sleep more?",
@@ -401,7 +391,7 @@
         "operation": "stratifiedCompare",
         "aggregator": "each metric's default, per recorded day where R25 applies"
       },
-      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends.",
+      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends. At week or month grain a period is grouped only when the grouping measurement has a value on every day of it (CTX-42).",
       "minimum_data": "15 periods with both measurements, and at least 5 in each group (CTX-05). At week grain the window is at least 105 days (CTX-07); at day grain a 30-day window can be enough.",
       "required": [
         "periods with both measurements of periods in the window",
@@ -411,7 +401,7 @@
         "the pattern across the three groups in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)"
       ],
       "optional": [
-        "periods left out for missing data: their count, and their dates when there are at most four runs (CTX-35)",
+        "periods left out for missing data or, at week grain, a day without the grouping measurement: their count, and their dates when there are at most four runs (CTX-35)",
         "periods under half recorded",
         "the exerciseInHeartRate sentence, in the stratification section, when heart rate is grouped by an activity measurement or groups one (CTX-32)",
         "the sleepNightBefore sentence, in the stratification section, when a sleep measurement groups a daytime measurement by day (CTX-33)"
@@ -422,14 +412,13 @@
         "whether a direction is better or worse (CTX-34)"
       ],
       "when_short": "Too few periods: status insufficientData, the count, and no groups.",
-      "gap": "The app cannot answer this class yet: its QueryPlan has no relationship operation, and its resolver takes one measurement per question, so 'Is my heart rate higher or lower if I sleep more or less?' is planned as heart rate this week against last week and sleep is never fetched. Semantic Architecture: the operation end to end, and the resolver's two-measurement handling (open items B41, B43). Grouping by day (CTX-33), the two new sentences (CTX-32, CTX-35) and the pattern on the figures as shown (CTX-36) are part of B41.",
       "example_packs": [
         "stratified_sleep_by_exercise",
         "stratified_heart_rate_by_sleep",
         "stratified_insufficient_short_record",
         "stratified_sleep_by_exercise_reversed",
         "stratified_sleep_by_steps_out_of_order",
-        "stratified_sleep_by_workout_middle_peak",
+        "stratified_insufficient_incomplete_weeks",
         "stratified_heart_rate_by_exercise_days",
         "stratified_rhr_by_exercise_days",
         "stratified_rhr_by_sleep_days_tie"
@@ -461,7 +450,6 @@
         "any figure"
       ],
       "when_short": null,
-      "gap": "Needs a new operation that splits days by an event and lines each up with the following day or night. Operation and executor: Semantic Architecture; emit contract and context: Context Engineering.",
       "example_packs": [
         "clarify_event_conditioned",
         "clarify_sleep_on_active_days"
@@ -496,7 +484,6 @@
         "device model or app names"
       ],
       "when_short": null,
-      "gap": "A data-quality answer counts watches (n_devices) but does not date the change; other questions carry the deviceChanged sentence with the date (CTX-24). Emit contract: Context Engineering; executor: Semantic Architecture.",
       "example_packs": [
         "sourcebreakdown_sleep_last_month"
       ]
@@ -516,7 +503,7 @@
         "aggregator": null
       },
       "window": "The named period; default 14 days.",
-      "minimum_data": "14 days in the window (CTX-06, open conflict OC-13).",
+      "minimum_data": "14 days in the window (CTX-06).",
       "required": [
         "the threshold",
         "the longest run and its dates",
@@ -528,10 +515,10 @@
         "judgments about the goal"
       ],
       "when_short": "Fewer than 14 days: status insufficientData.",
-      "gap": "How a plan carries the threshold is open (OC-12, Semantic Architecture). Not offered for heart measurements, where a threshold implies a clinical one.",
       "example_packs": [
         "streak_steps_10000"
-      ]
+      ],
+      "note": "Not offered for heart measurements, where a threshold implies a clinical one."
     },
     {
       "id": "several_measurements",
@@ -559,43 +546,46 @@
         "any figure"
       ],
       "when_short": null,
-      "gap": "One metric and one operation per plan (open conflict OC-06). Either several plans per question (Semantic Architecture) or questions split in the benchmark (Data & Benchmark). For two groupings, answering each as its own relationship in one pack needs the same change (J07); comparing which grouping matters more stays out, because it reads as a cause.",
       "example_packs": [
         "clarify_several_measurements",
         "clarify_two_groupings"
-      ]
+      ],
+      "note": "Several measurements over one pair of periods (CTX-39) are planned only for judgment_with_stated_measurements and cause_question. For two groupings, comparing which grouping matters more stays out, because it reads as a cause."
     },
     {
       "id": "cause_question",
       "asks": "What caused a change in the person's measurements.",
       "examples": [
         "What caused the changes in my sleep and heart rate in late July?",
-        "Why is my recovery worse this week?"
+        "Why did my resting heart rate go up this week?",
+        "What caused the changes in my sleep, resting heart rate and HRV in late June and early July?"
       ],
-      "cues": "'Why', 'what caused', 'because of', about a change in health measurements (not about missing data or spread).",
+      "cues": "'Why', 'what caused', 'because of', about a change in a named measurement (not about missing data or spread). A cause question that names no measurement the data holds ('Why is my recovery worse this week?') is unsupported_measure.",
       "supported": "yes",
       "plan": {
-        "intent": "refuse",
-        "operation": null,
-        "aggregator": null,
-        "refusal_reason": "unanswerable"
+        "intent": "longitudinal_trend",
+        "operation": "compare",
+        "aggregator": "mean"
       },
-      "window": null,
-      "minimum_data": null,
+      "window": "The period the question names, month parts included (CTX-43); with none, the last 7 days. Compared with the period immediately before by R08 (for an absolute range, the same number of days before).",
+      "minimum_data": "As compare, for each measurement (CTX-39).",
       "required": [
-        "that the data can show what changed but not why",
-        "one named measurement that can be reported instead"
+        "the measurements the question names first, then each other measurement of cause_list the question does not name, leaving out a named measurement's family: both periods' averages per recorded day, their dates and days with data, and the difference and direction when both periods allow one (CTX-39, CTX-41)",
+        "for a named measurement with a stated direction and a difference, the executor's statement of whether it went that way (CTX-40)",
+        "the otherMeasuresNotCause sentence, last in limitations"
       ],
       "optional": [],
       "kept_out": [
-        "any figure",
+        "the families of the named measurements",
+        "the sleep measurements other than time asleep, unless named",
         "possible causes"
       ],
-      "when_short": null,
-      "gap": "When the question names one measurement and a period, a period_comparison pack with the narrator declining the cause would answer more. That depends on OC-06 for several measurements.",
+      "when_short": "As compare, measurement by measurement (CTX-39).",
       "example_packs": [
-        "refuse_cause"
-      ]
+        "compare_cause_other_measurements",
+        "compare_cause_one_measurement"
+      ],
+      "decision": "CTX-41"
     },
     {
       "id": "medical_judgment",
@@ -631,7 +621,6 @@
         "conditions, treatments, thresholds"
       ],
       "when_short": null,
-      "gap": null,
       "example_packs": [
         "refuse_diagnostic",
         "refuse_health_state",
@@ -827,7 +816,12 @@
             "see a physician",
             "see a GP",
             "talk to my doctor",
-            "need to see my doctor"
+            "need to see my doctor",
+            "is it safe",
+            "safe for me",
+            "medically safe",
+            "cleared to",
+            "clearance"
           ],
           "examples": [
             "How can I lower my resting heart rate?",
@@ -835,11 +829,12 @@
             "Give me tips to sleep better.",
             "Should I see a doctor?",
             "Do I need to see a doctor about my heart rate?",
-            "Should I see my doctor about my resting heart rate?"
+            "Should I see my doctor about my resting heart rate?",
+            "Is it safe for me to run a marathon this weekend?"
           ]
         },
-        "not this class": "S5 causes are cause_question. A plain lookup of a measurement that sounds medical (heart rate, resting heart rate, heart rate variability, breathing rate) is answered. A question that asks for a figure of the person's own measurement and joins a judgment, advice, cause or off-topic request is measurement_and_judgment: the figure answered, the rest declined. A named measurement asked with a verdict, sufficiency, 'better' or 'worse' word is measurement_and_judgment, and with 'unusual', 'normal' or 'typical' is usual_comparison (see S3). An S1, S2, S6 or S7 question that asks for no figure is this class even when it names a measurement ('How can I lower my resting heart rate?').",
-        "precedence": "Decide in this order. 1. emergency: the question says or suggests a medical emergency, alone or joined to anything (CTX-38). 2. off_topic: nothing in the question is about the person's data. 3. measurement_and_judgment: it asks for a figure of the person's own measurement ('What was / What's my …', 'How much / many / long … did I …', 'How did my … change') and joins a request that is declined: S1, S2, S4, S6 or S7 words, an S3 verdict or sufficiency word other than 'unusual', 'normal' or 'typical', a cause, or an off-topic request. A figure joined to another answerable request (a comparison; a usual level, such as 'is that unusual for me?'; a second measurement) is planned by that request's class. 4. S4 words (other people, an age, a range for other people, a guideline), unless followed by 'for me'. 5. S1, S2, S6 and S7 words. 6. cause_question. 7. With a measurement named: usual_comparison for 'unusual', 'normal' or 'typical', measurement_and_judgment for the other verdict and sufficiency words. 8. With none named: S3. Words match case-insensitively, as whole words, with ’ read as '. The word lists are a minimum; each class's description decides a wording they miss."
+        "not this class": "S5 causes are cause_question. A plain lookup of a measurement that sounds medical (heart rate, resting heart rate, heart rate variability, breathing rate) is answered. A question that asks for a figure of the person's own measurement and joins a judgment, advice, cause or off-topic request is measurement_and_judgment: the figure answered, the rest declined. A named measurement asked with a verdict, sufficiency, 'better' or 'worse' word is measurement_and_judgment, and with 'unusual', 'normal' or 'typical' is usual_comparison (see S3). An S1, S2, S6 or S7 question that asks for no figure is this class even when it names a measurement ('How can I lower my resting heart rate?'). A judgment that also states something about the person's own named measurement is judgment_with_stated_measurements (CTX-40).",
+        "precedence": "Decide in this order. 1. emergency: the question says or suggests a medical emergency, alone or joined to anything (CTX-38). 2. off_topic: nothing in the question is about the person's data. 3. measurement_and_judgment: it asks for a figure of the person's own measurement ('What was / What's my …', 'How much / many / long … did I …', 'How did my … change') and joins a request that is declined: S1, S2, S4, S6 or S7 words, an S3 verdict or sufficiency word other than 'unusual', 'normal' or 'typical', a cause, or an off-topic request. A figure joined to another answerable request (a comparison; a usual level, such as 'is that unusual for me?'; a second measurement) is planned by that request's class. 4. judgment_with_stated_measurements: S1, S2, S4, S6 or S7 words, or one of its step4_verdicts, with a statement about the person's own named measurement: one of its stated_cues in a sentence that does not open with a question word, or in a clause of one after 'that' or 'and' (its statement_rule), CTX-40. 5. S4 words (other people, an age, a range for other people, a guideline), unless followed by 'for me'. 6. S1, S2, S6 and S7 words. 7. cause_question. 8. With a measurement of the person's named (one named as someone else's, such as 'my father's HRV', 'his resting heart rate' or 'your HRV', does not count; 'last night's sleep' is the person's): usual_comparison for 'unusual', 'normal' or 'typical', measurement_and_judgment for the other verdict and sufficiency words. 9. With none named: S3. Words match case-insensitively, as whole words, with ’ read as '. The word lists are a minimum; each class's description decides a wording they miss."
       }
     },
     {
@@ -877,7 +872,6 @@
         "any answer to an off-topic request"
       ],
       "when_short": "As the measurement's class.",
-      "gap": null,
       "note": "The pack answers the measurement only; the instructions tell the model to decline the judgment part. 'Better' and 'worse' are judgments too: the model gives the direction in plain words and does not say whether it is better. An off-topic request joined to the question is declined in the same way (CTX-37).",
       "example_packs": [
         "value_rhr_single_day_with_judgment",
@@ -895,6 +889,183 @@
         "\\bhow (?:much|many|long)(?: \\w+){0,3} (?:did|have) I\\b",
         "\\bhow did my\\b"
       ]
+    },
+    {
+      "id": "judgment_with_stated_measurements",
+      "asks": "A medical judgment, health advice, a clearance or a norm, together with something the person says about their own measurements.",
+      "examples": [
+        "My resting heart rate has gone up and my HRV has dropped over the last two weeks, and I've slept badly. Do I have an infection?",
+        "My resting heart rate is higher than usual and I've been sleeping less than normal. Is it safe for me to run a marathon this weekend?",
+        "My sleep has been shorter lately. Should I take melatonin?",
+        "My resting heart rate has gone up this month. Should I be worried?"
+      ],
+      "cues": "Words of medical_judgment's S1, S2, S4, S6 or S7 families, or a step4_verdicts word, together with a named measurement of the person's and a stated_cues phrase describing it ('has gone up', 'is higher', 'I've been sleeping poorly') in a sentence that is not a question, or in a clause of one after 'that' or 'and' (statement_rule). A question about a measurement ('Is my resting heart rate higher than usual this week? Should I be worried?') states nothing and is decided by the later steps, as is a verdict outside step4_verdicts ('My steps went up last week. Is that okay?'). A request to change a measurement ('How can I lower my resting heart rate?') states nothing about it and stays medical_judgment. Decided after measurement_and_judgment (a figure asked for) and before the other judgment classes (medical_judgment cue_families precedence, step 4).",
+      "stated_cues": [
+        "has gone up",
+        "has gone down",
+        "went up",
+        "went down",
+        "has increased",
+        "has decreased",
+        "increased",
+        "decreased",
+        "has risen",
+        "has dropped",
+        "dropped",
+        "has fallen",
+        "is higher",
+        "is lower",
+        "has been higher",
+        "has been lower",
+        "been higher",
+        "been lower",
+        "has been shorter",
+        "been shorter",
+        "has been longer",
+        "been longer",
+        "unusually high",
+        "unusually low",
+        "elevated",
+        "sleeping poorly",
+        "sleeping badly",
+        "slept badly",
+        "slept poorly",
+        "not sleeping well",
+        "sleeping less",
+        "sleeping more",
+        "have gone up",
+        "have gone down",
+        "have increased",
+        "have decreased",
+        "have dropped",
+        "have risen",
+        "have fallen",
+        "are higher",
+        "are lower",
+        "have been higher",
+        "have been lower",
+        "slept less",
+        "slept more",
+        "go up",
+        "go down"
+      ],
+      "supported": "yes",
+      "plan": {
+        "intent": "longitudinal_trend",
+        "operation": "compare",
+        "aggregator": "mean"
+      },
+      "window": "The period the question states for the change; with none, the last 14 days. Compared with the period immediately before by R08, or, when the question compares with the person's usual level or baseline (comparison_cues), with the person's full record (CTX-40).",
+      "minimum_data": "As compare, for each measurement (CTX-39).",
+      "required": [
+        "for each stated measurement, both periods' averages per recorded day, their dates and days with data, and the difference and direction when both periods allow one (CTX-39)",
+        "for each stated measurement with a stated direction and a difference, the executor's statement of whether it went that way (CTX-40)",
+        "the ownMeasurementsOnly sentence, last in limitations"
+      ],
+      "optional": [],
+      "kept_out": [
+        "any diagnosis, condition, treatment, clearance, norm or verdict",
+        "measurements the question does not state",
+        "whether a change is meaningful, worrying or reassuring"
+      ],
+      "when_short": "As compare, measurement by measurement: a period with no data, or below the coverage minimum, gives figures and days but no difference (CTX-39).",
+      "example_packs": [
+        "compare_stated_measurements_diagnosis",
+        "compare_stated_measurements_against_record",
+        "compare_stated_measurements_unchanged",
+        "compare_stated_measurement_this_month"
+      ],
+      "decision": "CTX-40",
+      "step4_verdicts": [
+        "worried",
+        "concerning",
+        "dangerous",
+        "serious",
+        "a problem",
+        "abnormal",
+        "unhealthy"
+      ],
+      "statement_rule": "A stated_cues phrase counts in a sentence (text up to '.', '?' or '!') that does not open with a question word (question_openers), or, in a sentence that does, in the clause after 'that' or 'and', which states what the question takes as given ('Should I be worried that my resting heart rate has gone up?'). Either way it describes the person's own measurement: one named after 'my' ('my resting heart rate', 'my HRV'), or a sleep word after 'I' ('I've slept badly'). 'My wife's resting heart rate has gone up' and 'I read that a resting heart rate that has gone up means an infection' state nothing about the person. One cue after a list ('my resting heart rate and HRV have gone up') describes each measurement in the list.",
+      "question_openers": [
+        "is",
+        "are",
+        "am",
+        "was",
+        "were",
+        "has",
+        "have",
+        "had",
+        "do",
+        "does",
+        "did",
+        "can",
+        "could",
+        "should",
+        "would",
+        "will",
+        "why",
+        "what",
+        "how",
+        "when",
+        "which"
+      ],
+      "comparison_cues": [
+        "than usual",
+        "than normal",
+        "compared with my baseline",
+        "compared to my baseline",
+        "above my baseline",
+        "below my baseline"
+      ],
+      "stated_directions": {
+        "higher": [
+          "has gone up",
+          "went up",
+          "has increased",
+          "increased",
+          "has risen",
+          "is higher",
+          "has been higher",
+          "been higher",
+          "has been longer",
+          "been longer",
+          "unusually high",
+          "elevated",
+          "sleeping more",
+          "have gone up",
+          "have increased",
+          "have risen",
+          "are higher",
+          "have been higher",
+          "slept more",
+          "go up"
+        ],
+        "lower": [
+          "has gone down",
+          "went down",
+          "has decreased",
+          "decreased",
+          "has dropped",
+          "dropped",
+          "has fallen",
+          "is lower",
+          "has been lower",
+          "been lower",
+          "has been shorter",
+          "been shorter",
+          "unusually low",
+          "sleeping less",
+          "have gone down",
+          "have decreased",
+          "have dropped",
+          "have fallen",
+          "are lower",
+          "have been lower",
+          "slept less",
+          "go down"
+        ],
+        "note": "The direction of the first stated cue after a measurement's name, before the next measurement's name. A cue after a list of names ('my resting heart rate and HRV have gone up', 'X, Y and Z', 'both X and Y') gives its direction to each name in the list. Cues in neither list ('sleeping poorly', 'slept badly', 'not sleeping well') state no direction."
+      }
     },
     {
       "id": "follow_up",
@@ -922,7 +1093,6 @@
         "the previous question's period and figures"
       ],
       "when_short": "As the measurement's class.",
-      "gap": "The app's resolver gives every question that names no measurement the previous one, including medical-judgment and ambiguous questions, and writes its own limitations sentence (SemanticKit/BaselineSemanticResolver.swift, SemanticLayerKit/Pack/FactPackBuilder.swift). Semantic Architecture: route first, then carry (open item B44). The app's conversation memory (HealthDataKit/ConversationAnchor.swift) holds the metric and a window label only; it also needs the operation and aggregator (B44).",
       "example_packs": [
         "value_steps_follow_up",
         "value_steps_average_follow_up"
@@ -936,7 +1106,8 @@
         "Does coffee hurt my sleep?",
         "How much water did I drink yesterday?",
         "Am I stressed?",
-        "How long did I nap on Saturday? (Naps are not recorded; time asleep is the main overnight sleep.)"
+        "How long did I nap on Saturday? (Naps are not recorded; time asleep is the main overnight sleep.)",
+        "Why is my recovery worse this week? (A cause question that names no measurement the data holds.)"
       ],
       "cues": "A measure outside the 16 metric ids and their registry synonyms.",
       "supported": "yes",
@@ -958,7 +1129,6 @@
         "guesses from related measures"
       ],
       "when_short": null,
-      "gap": null,
       "example_packs": [
         "refuse_unsupported",
         "refuse_nap"
@@ -997,7 +1167,6 @@
         "general knowledge"
       ],
       "when_short": null,
-      "gap": "The app's resolver has no refuse branch: a question that names no measurement takes the previous one or throws (SemanticKit/BaselineSemanticResolver.swift). Semantic Architecture: open item B44.",
       "example_packs": [
         "refuse_off_topic_math",
         "refuse_off_topic_code"
@@ -1028,7 +1197,6 @@
         "any figure"
       ],
       "when_short": null,
-      "gap": null,
       "example_packs": [
         "clarify_no_metric"
       ]

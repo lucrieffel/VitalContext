@@ -1,0 +1,23 @@
+Question: Do I sleep longer in weeks when I work out more?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 1 of the 26 weeks has workout time recorded on every day and time asleep data.
+The weeks were not split into thirds, because too few weeks have workout time recorded on every day and time asleep data.
+25 weeks had a day without workout time data and were left out (23 March to 17 May; 25 May to 20 September). There were too few weeks with data for this, so it was not computed.
+
+=== fields ===
+Answer
+measurement: time asleep
+grouped by: workout time
+period: 23 March to 20 September
+weeks with workout time recorded on every day and time asleep data: 1 of 26
+
+Groups
+note: The weeks were not split into thirds, because too few weeks have workout time recorded on every day and time asleep data.
+
+Limitations
+note: 25 weeks had a day without workout time data and were left out (23 March to 17 May; 25 May to 20 September).
+note: There were too few weeks with data for this, so it was not computed.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "grouped by": "workout time", "period": "23 March to 20 September", "weeks with workout time recorded on every day and time asleep data": "1 of 26"}, "Groups": {"notes": ["The weeks were not split into thirds, because too few weeks have workout time recorded on every day and time asleep data."]}, "Limitations": {"notes": ["25 weeks had a day without workout time data and were left out (23 March to 17 May; 25 May to 20 September).", "There were too few weeks with data for this, so it was not computed."]}}

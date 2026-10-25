@@ -5,7 +5,7 @@
   "representation": "full",
   "degradedContext": false,
   "ablation": [],
-  "question": "Is my heart rate better on days I exercise more?",
+  "question": "Is my heart rate better on days with more exercise minutes?",
   "plan": {
     "intent": "cross_metric_relation",
     "scope": "answer",

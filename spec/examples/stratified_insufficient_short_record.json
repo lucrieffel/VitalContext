@@ -20,7 +20,7 @@
     "aggregator": "mean",
     "operation": "stratifiedCompare",
     "stratifyBy": {
-      "metric": "exercise_minutes",
+      "metric": "workout_duration",
       "buckets": 3
     },
     "filters": []
@@ -50,7 +50,7 @@
   "sections": [
     {
       "name": "primary",
-      "content": "Over the past six months, 23 March to 20 September, 3 of the 26 weeks have both time asleep and exercise minutes.",
+      "content": "Over the past six months, 23 March to 20 September, 3 of the 26 weeks have workout time recorded on every day and time asleep data.",
       "values": {
         "sleep_duration.n_periods": 3,
         "sleep_duration.n_periods_in_range": 26
@@ -59,15 +59,15 @@
         "sleep_duration.period_from": "2026-03-23",
         "sleep_duration.period_to": "2026-09-20"
       },
-      "tokenCount": 29,
+      "tokenCount": 33,
       "ablatable": false
     },
     {
       "name": "stratification",
-      "content": "The weeks were not split into thirds, because too few weeks have both measures.",
+      "content": "The weeks were not split into thirds, because too few weeks have workout time recorded on every day and time asleep data.",
       "values": {},
       "dates": {},
-      "tokenCount": 20,
+      "tokenCount": 31,
       "ablatable": false
     },
     {
@@ -84,7 +84,7 @@
       "ablatable": true
     }
   ],
-  "totalTokens": 89,
+  "totalTokens": 104,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],

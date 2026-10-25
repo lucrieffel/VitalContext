@@ -50,7 +50,7 @@
   "sections": [
     {
       "name": "primary",
-      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and steps.",
+      "content": "Over the past six months, 23 March to 20 September, 26 of the 26 weeks have steps recorded on every day and time asleep data.",
       "values": {
         "sleep_duration.n_periods": 26,
         "sleep_duration.n_periods_in_range": 26
@@ -59,7 +59,7 @@
         "sleep_duration.period_from": "2026-03-23",
         "sleep_duration.period_to": "2026-09-20"
       },
-      "tokenCount": 26,
+      "tokenCount": 32,
       "ablatable": false
     },
     {
@@ -85,7 +85,7 @@
       "ablatable": false
     }
   ],
-  "totalTokens": 162,
+  "totalTokens": 168,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],

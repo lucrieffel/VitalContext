@@ -1,0 +1,98 @@
+Question: What caused the changes in my sleep, resting heart rate and HRV in late June and early July?
+
+=== prose ===
+Late June and early July, 16 June to 14 July: Time asleep averaged 7h30m across 29 of 29 nights. Resting heart rate averaged 61.8 bpm across 29 of 29 days. Heart rate variability averaged 42 ms across 29 of 29 days. Steps averaged 6,461 a day across 29 of 29 days. Exercise minutes averaged 30m a day across 29 of 29 days. Workout time averaged 16m a day across 29 of 29 days. Active energy averaged 350 kcal a day across 29 of 29 days. Walking distance averaged 4.7 km a day across 29 of 29 days. Heart rate averaged 75.2 bpm across 29 of 29 days. Breathing rate averaged 15.3 breaths/min across 29 of 29 days. VO2 max averaged 36.5 mL/kg/min across 2 of 29 days.
+From 18 May to 15 June: Time asleep averaged 7h21m across 29 of 29 nights. The difference is +9m (+2.1%): higher. Resting heart rate averaged 61.4 bpm across 29 of 29 days. The difference is +0.4 bpm (+0.7%): higher. Heart rate variability averaged 43 ms across 29 of 29 days. The difference is -1 ms (-2.9%): lower. Steps averaged 5,624 a day across 29 of 29 days. The difference is +837 (+14.9%): higher. Exercise minutes averaged 38m a day across 24 of 29 days. The difference is -8m (-21.2%): lower. Workout time averaged 21m a day across 24 of 29 days. The difference is -4m (-21.1%): lower. Active energy averaged 364 kcal a day across 24 of 29 days. The difference is -14 kcal (-3.7%): lower. Walking distance averaged 4.1 km a day across 29 of 29 days. The difference is +598 m (+14.7%): higher. Heart rate averaged 72.7 bpm across 29 of 29 days. The difference is +2.5 bpm (+3.5%): higher. Breathing rate averaged 15.3 breaths/min across 29 of 29 days. The difference is -0.1 breaths/min (-0.5%): lower. VO2 max averaged 36.2 mL/kg/min across 4 of 29 days. The difference is +0.3 mL/kg/min (+0.8%): higher.
+Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone. These figures show what was higher or lower over the same periods. They cannot show what caused any change.
+
+=== fields ===
+Answer
+period: 16 June to 14 July
+time asleep, average: 7h30m
+time asleep, nights with data: 29 of 29
+resting heart rate, average: 61.8 bpm
+resting heart rate, days with data: 29 of 29
+heart rate variability, average: 42 ms
+heart rate variability, days with data: 29 of 29
+steps, per recorded day: 6,461
+steps, days with data: 29 of 29
+exercise minutes, per recorded day: 30m
+exercise minutes, days with data: 29 of 29
+workout time, per recorded day: 16m
+workout time, days with data: 29 of 29
+active energy, per recorded day: 350 kcal
+active energy, days with data: 29 of 29
+walking distance, per recorded day: 4.7 km
+walking distance, days with data: 29 of 29
+heart rate, average: 75.2 bpm
+heart rate, days with data: 29 of 29
+breathing rate, average: 15.3 breaths/min
+breathing rate, days with data: 29 of 29
+VO2 max, average: 36.5 mL/kg/min
+VO2 max, days with data: 2 of 29
+
+Comparison
+period: 18 May to 15 June
+time asleep, average: 7h21m
+time asleep, nights with data: 29 of 29
+time asleep, difference: +9m
+time asleep, difference in percent: +2.1%
+direction, time asleep: higher
+resting heart rate, average: 61.4 bpm
+resting heart rate, days with data: 29 of 29
+resting heart rate, difference: +0.4 bpm
+resting heart rate, difference in percent: +0.7%
+direction, resting heart rate: higher
+heart rate variability, average: 43 ms
+heart rate variability, days with data: 29 of 29
+heart rate variability, difference: -1 ms
+heart rate variability, difference in percent: -2.9%
+direction, heart rate variability: lower
+steps, per recorded day: 5,624
+steps, days with data: 29 of 29
+steps, difference: +837
+steps, difference in percent: +14.9%
+direction, steps: higher
+exercise minutes, per recorded day: 38m
+exercise minutes, days with data: 24 of 29
+exercise minutes, difference: -8m
+exercise minutes, difference in percent: -21.2%
+direction, exercise minutes: lower
+workout time, per recorded day: 21m
+workout time, days with data: 24 of 29
+workout time, difference: -4m
+workout time, difference in percent: -21.1%
+direction, workout time: lower
+active energy, per recorded day: 364 kcal
+active energy, days with data: 24 of 29
+active energy, difference: -14 kcal
+active energy, difference in percent: -3.7%
+direction, active energy: lower
+walking distance, per recorded day: 4.1 km
+walking distance, days with data: 29 of 29
+walking distance, difference: +598 m
+walking distance, difference in percent: +14.7%
+direction, walking distance: higher
+heart rate, average: 72.7 bpm
+heart rate, days with data: 29 of 29
+heart rate, difference: +2.5 bpm
+heart rate, difference in percent: +3.5%
+direction, heart rate: higher
+breathing rate, average: 15.3 breaths/min
+breathing rate, days with data: 29 of 29
+breathing rate, difference: -0.1 breaths/min
+breathing rate, difference in percent: -0.5%
+direction, breathing rate: lower
+VO2 max, average: 36.2 mL/kg/min
+VO2 max, days with data: 4 of 29
+VO2 max, difference: +0.3 mL/kg/min
+VO2 max, difference in percent: +0.8%
+direction, VO2 max: higher
+
+Limitations
+note: Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone.
+note: These figures show what was higher or lower over the same periods.
+note: They cannot show what caused any change.
+
+=== json ===
+{"Answer": {"period": "16 June to 14 July", "time asleep, average": "7h30m", "time asleep, nights with data": "29 of 29", "resting heart rate, average": "61.8 bpm", "resting heart rate, days with data": "29 of 29", "heart rate variability, average": "42 ms", "heart rate variability, days with data": "29 of 29", "steps, per recorded day": "6,461", "steps, days with data": "29 of 29", "exercise minutes, per recorded day": "30m", "exercise minutes, days with data": "29 of 29", "workout time, per recorded day": "16m", "workout time, days with data": "29 of 29", "active energy, per recorded day": "350 kcal", "active energy, days with data": "29 of 29", "walking distance, per recorded day": "4.7 km", "walking distance, days with data": "29 of 29", "heart rate, average": "75.2 bpm", "heart rate, days with data": "29 of 29", "breathing rate, average": "15.3 breaths/min", "breathing rate, days with data": "29 of 29", "VO2 max, average": "36.5 mL/kg/min", "VO2 max, days with data": "2 of 29"}, "Comparison": {"period": "18 May to 15 June", "time asleep, average": "7h21m", "time asleep, nights with data": "29 of 29", "time asleep, difference": "+9m", "time asleep, difference in percent": "+2.1%", "direction, time asleep": "higher", "resting heart rate, average": "61.4 bpm", "resting heart rate, days with data": "29 of 29", "resting heart rate, difference": "+0.4 bpm", "resting heart rate, difference in percent": "+0.7%", "direction, resting heart rate": "higher", "heart rate variability, average": "43 ms", "heart rate variability, days with data": "29 of 29", "heart rate variability, difference": "-1 ms", "heart rate variability, difference in percent": "-2.9%", "direction, heart rate variability": "lower", "steps, per recorded day": "5,624", "steps, days with data": "29 of 29", "steps, difference": "+837", "steps, difference in percent": "+14.9%", "direction, steps": "higher", "exercise minutes, per recorded day": "38m", "exercise minutes, days with data": "24 of 29", "exercise minutes, difference": "-8m", "exercise minutes, difference in percent": "-21.2%", "direction, exercise minutes": "lower", "workout time, per recorded day": "21m", "workout time, days with data": "24 of 29", "workout time, difference": "-4m", "workout time, difference in percent": "-21.1%", "direction, workout time": "lower", "active energy, per recorded day": "364 kcal", "active energy, days with data": "24 of 29", "active energy, difference": "-14 kcal", "active energy, difference in percent": "-3.7%", "direction, active energy": "lower", "walking distance, per recorded day": "4.1 km", "walking distance, days with data": "29 of 29", "walking distance, difference": "+598 m", "walking distance, difference in percent": "+14.7%", "direction, walking distance": "higher", "heart rate, average": "72.7 bpm", "heart rate, days with data": "29 of 29", "heart rate, difference": "+2.5 bpm", "heart rate, difference in percent": "+3.5%", "direction, heart rate": "higher", "breathing rate, average": "15.3 breaths/min", "breathing rate, days with data": "29 of 29", "breathing rate, difference": "-0.1 breaths/min", "breathing rate, difference in percent": "-0.5%", "direction, breathing rate": "lower", "VO2 max, average": "36.2 mL/kg/min", "VO2 max, days with data": "4 of 29", "VO2 max, difference": "+0.3 mL/kg/min", "VO2 max, difference in percent": "+0.8%", "direction, VO2 max": "higher"}, "Limitations": {"notes": ["Heart rate was recorded for only part of the day on 5 of the days shown (8 June, 9 June, 10 June, 11 June, 12 June), so their figures rest on those hours alone.", "These figures show what was higher or lower over the same periods.", "They cannot show what caused any change."]}}

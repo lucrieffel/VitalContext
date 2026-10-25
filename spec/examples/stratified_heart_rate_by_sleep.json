@@ -50,35 +50,35 @@
   "sections": [
     {
       "name": "primary",
-      "content": "Over the past six months, 23 March to 20 September, 25 of the 26 weeks have both heart rate and time asleep.",
+      "content": "Over the past six months, 23 March to 20 September, 23 of the 26 weeks have time asleep recorded on every day and heart rate data.",
       "values": {
-        "heart_rate.n_periods": 25,
+        "heart_rate.n_periods": 23,
         "heart_rate.n_periods_in_range": 26
       },
       "dates": {
         "heart_rate.period_from": "2026-03-23",
         "heart_rate.period_to": "2026-09-20"
       },
-      "tokenCount": 27,
+      "tokenCount": 33,
       "ablatable": false
     },
     {
       "name": "stratification",
-      "content": "Weeks were split into thirds by time asleep. Lowest third, 7h09m to 7h32m a night, 9 weeks: heart rate averaged 70.9 bpm. Middle third, 7h33m to 7h46m a night, 8 weeks: heart rate averaged 73.0 bpm. Highest third, 7h49m to 8h01m a night, 8 weeks: heart rate averaged 73.2 bpm. Highest minus lowest: +2.4 bpm, higher in the highest group. Heart rate goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
+      "content": "Weeks were split into thirds by time asleep. Lowest third, 7h09m to 7h29m a night, 8 weeks: heart rate averaged 70.9 bpm. Middle third, 7h32m to 7h46m a night, 8 weeks: heart rate averaged 72.5 bpm. Highest third, 7h49m to 8h01m a night, 7 weeks: heart rate averaged 73.2 bpm. Highest minus lowest: +2.3 bpm, higher in the highest group. Heart rate goes up from each group to the next. This shows an association only. It does not show that one measurement caused the other.",
       "values": {
-        "heart_rate.bucket1": 70.85730158730159,
-        "heart_rate.bucket1.n": 9,
+        "heart_rate.bucket1": 70.8825,
+        "heart_rate.bucket1.n": 8,
         "sleep_duration.bucket1.min": 428.85714285714283,
-        "sleep_duration.bucket1.max": 452.3285714285715,
-        "heart_rate.bucket2": 72.98267857142858,
+        "sleep_duration.bucket1.max": 449.25714285714287,
+        "heart_rate.bucket2": 72.45071428571428,
         "heart_rate.bucket2.n": 8,
-        "sleep_duration.bucket2.min": 452.95714285714286,
+        "sleep_duration.bucket2.min": 452.3285714285715,
         "sleep_duration.bucket2.max": 465.88571428571424,
-        "heart_rate.bucket3": 73.24625,
-        "heart_rate.bucket3.n": 8,
+        "heart_rate.bucket3": 73.19755102040816,
+        "heart_rate.bucket3.n": 7,
         "sleep_duration.bucket3.min": 468.74285714285713,
         "sleep_duration.bucket3.max": 481.12857142857143,
-        "heart_rate.delta": 2.3889484126984115
+        "heart_rate.delta": 2.3150510204081627
       },
       "dates": {},
       "tokenCount": 119,
@@ -86,21 +86,23 @@
     },
     {
       "name": "limitations",
-      "content": "1 week had no time asleep data and was left out (15 June to 21 June). 1 week in the window was under half recorded. Heart rate was recorded for only part of the day on 2 of the days shown, so their figures rest on those hours alone.",
+      "content": "3 weeks had a day without time asleep data and were left out (11 May to 17 May; 15 June to 21 June; 24 August to 30 August).",
       "values": {
-        "heart_rate.n_periods_excluded": 1,
-        "heart_rate.n_periods_thin": 1,
-        "heart_rate.n_days_partial": 2
+        "heart_rate.n_periods_excluded": 3
       },
       "dates": {
-        "heart_rate.excluded1_from": "2026-06-15",
-        "heart_rate.excluded1_to": "2026-06-21"
+        "heart_rate.excluded1_from": "2026-05-11",
+        "heart_rate.excluded1_to": "2026-05-17",
+        "heart_rate.excluded2_from": "2026-06-15",
+        "heart_rate.excluded2_to": "2026-06-21",
+        "heart_rate.excluded3_from": "2026-08-24",
+        "heart_rate.excluded3_to": "2026-08-30"
       },
-      "tokenCount": 58,
+      "tokenCount": 31,
       "ablatable": true
     }
   ],
-  "totalTokens": 204,
+  "totalTokens": 183,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],

@@ -2,7 +2,6 @@
 #
 # version: 3
 # owner:   Context Engineering & Evaluation
-# status:  PROPOSED (FP-03, FP-04, DC-01..DC-13). Freeze before the first scored run.
 #
 # Fixes three things every fact pack depends on:
 #   1. how each number is rendered for the model (invariant I4),
@@ -97,7 +96,7 @@ values_mirror_contract:
       n_periods:                trend and bucket points actually used
       n_periods_in_range:       periods of the chosen grain inside the resolved window
       n_periods_excluded:       periods left out because one measure had no value (rule R20)
-      n_periods_thin:           periods under half covered among every period of the grain in the window, as the oracle's periodsUnderHalfCovered; under stratifiedCompare each metric is counted separately, excluded periods included (rule R20, open conflict OC-15)
+      n_periods_thin:           periods under half covered among every period of the grain in the window, as the oracle's periodsUnderHalfCovered; under stratifiedCompare each metric is counted separately, excluded periods included (rule R20)
       n_gap_runs:               runs of two or more consecutive empty days
       n_devices:                distinct watches that wrote in the window
       longest_run:              "streak: longest run of qualifying days"
@@ -185,8 +184,8 @@ canonical_units:
   sleep_efficiency:     percent
   deep_sleep_minutes:   min
   rem_sleep_minutes:    min
-  sleep_onset_time:     min_from_midnight   # signed; negative is the evening before the wake date (SL-02, dataset v1.1)
-  sleep_consistency:    min                 # sample SD of bedtime over 28 nights (SL-01, dataset v1.1, rule R15)
+  sleep_onset_time:     min_from_midnight   # signed; negative is the evening before the wake date (dataset v1.1)
+  sleep_consistency:    min                 # sample SD of bedtime over 28 nights (dataset v1.1, rule R15)
   steps:                count
   exercise_minutes:     min
   workout_duration:     min
@@ -318,8 +317,7 @@ derived_conventions:
     rule: the metric's own convention with an explicit ASCII sign, + or -
     examples: ["-66 min -> -1h06m", "+10.3607 bpm -> +10.4 bpm", "+3407.16 steps -> +3,407"]
     sign_character: >
-      ASCII hyphen-minus, not U+2212. Swift's ValueFormatter.renderDelta emits
-      U+2212 today (spec/README.md, handoff to Semantic Architecture).
+      ASCII hyphen-minus, not U+2212.
     percent_metrics: >
       A difference between two percentages is in percentage points:
       "{n:+.1f} points". "+2%" would read as a relative change and collide
@@ -359,7 +357,7 @@ derived_conventions:
     coverage_template: "{n_days} of {n_days_in_period} {noun} ({coverage_pct}%)"
 
 direction_words:
-  compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior
+  compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior; in the several-measurement form (CTX-39, a CTX-40 pack with one measurement included) zero is a difference that rounds to zero as shown (CTX-36)
   trend:     {positive: upward, negative: downward, zero: unchanged, mixed: mixed}          # rule R10, sign of the least-squares slope; mixed when it disagrees with last - first
   stratified: {positive: higher in the highest group, negative: lower in the highest group, zero: no difference between the groups}   # sign of bucket3 - bucket1
   rule: >
@@ -380,7 +378,6 @@ source_type_labels:
 # ---------------------------------------------------------------------------
 
 verifier_parsing:
-  status: PROPOSED (DC-10).
   order: dates first, then durations (h and m forms), clock times, kilometres, hours, minutes, plain numbers
   rules:
     - "A number ends at a sentence-final full stop or comma; '58.' is 58 and '10,181.' is 10181. A number never starts right after a digit and a comma, so '1,240 minutes' is 1240, not 240 and 1."
@@ -438,6 +435,14 @@ renderings:
     workout_duration: workout time
     active_energy: active energy
     steps: steps
+    sleep_efficiency: sleep efficiency
+    deep_sleep_minutes: deep sleep
+    rem_sleep_minutes: REM sleep
+    sleep_consistency: sleep consistency
+    walking_distance: walking distance
+    hrv_sdnn: heart rate variability
+    respiratory_rate: breathing rate
+    vo2_max: VO2 max
   # {noun} is days or nights (day or night for one), {grain} the resolved grain (night for a sleep measure by
   # day), {when} the period's first day as prose names it, {range} a date range, {source} a source_type_labels
   # entry, {third} lowest third, middle third or highest third.
@@ -455,7 +460,8 @@ renderings:
     value: value                                    # current on a one-day window
     with_data: "{noun} with data"                   # "n of m": n_days of n_days_in_period, and the prior pair
     periods_with_data: "{grain}s with data"         # n_periods of n_periods_in_range
-    both_with_data: "{grain}s with both measures"   # stratifiedCompare n_periods of n_periods_in_range
+    both_with_data: "{grain}s with both measures"   # stratifiedCompare by day: n_periods of n_periods_in_range
+    complete_periods: "{grain}s with {grouping} recorded on every day and {target} data"   # stratifiedCompare by week or month (CTX-42)
     in_period: "{noun} in the period"               # streak: n_days_in_period alone
     missing: no data on                             # missing<N>
     missing_sleep: no data for the nights ending    # missing<N> of a sleep measure
@@ -502,41 +508,3 @@ renderings:
     source_gap: priority source minus the next source
     devices: watches
     note: note
-
-# ---------------------------------------------------------------------------
-# 8. Decisions
-# ---------------------------------------------------------------------------
-
-decisions_resolved_by_dataset_v1_1:
-  - id: SL-01
-    question: What is sleep_consistency the standard deviation of?
-    answer: Bedtime (sleep_onset_time), sample SD (n-1), over the 28 nights ending on each date. Rule R15.
-    status: dataset evidence; final once Semantic Architecture confirms the executor matches
-  - id: SL-02
-    question: Is sleep_onset_time signed minutes or a wall-clock string?
-    answer: Signed minutes from midnight of the wake date; -90 is 10:30pm.
-    status: dataset evidence; final once Semantic Architecture confirms the executor matches
-
-decisions_open:
-  - id: SL-03
-    question: sleep_efficiency denominator, time in bed or the first-to-last asleep span?
-    note: >
-      Dataset v1.1 and the oracle (rule R16) use the asleep span and produce
-      87 to 98 percent. registry-v1 says in-bed span. The rendering here is the
-      same either way; the executor and the dataset must agree or every
-      sleep-efficiency case grades wrong. Owner: Semantic Architecture.
-
-proposed_changes_needing_ratification:   # rendering rules to ratify in tools/decisions.yaml
-  - {id: DC-01, change: "minutes zero-padded above an hour (1h04m, 7h00m)"}
-  - {id: DC-02, change: "heart_rate and resting_heart_rate to one decimal"}
-  - {id: DC-03, change: "respiratory_rate to one decimal and 'breaths/min'"}
-  - {id: DC-04, change: "rounding is half away from zero on every path"}
-  - {id: DC-05, change: "dates mirror and explicit date rendering"}
-  - {id: DC-06, change: "keys unique across the pack; bare metric ids removed"}
-  - {id: DC-07, change: "qualifiers for trend, distribution, streak, sourceBreakdown, R25 totals, R26 empty days, R29 record start"}
-  - {id: DC-08, change: "bucket1 is the LOWEST tercile"}
-  - {id: DC-09, change: "source type labels follow dataset v1.1 (watch, phone, third_party_app, user_entered)"}
-  - {id: DC-10, change: "verifier parse rules: sentence-final numbers, attached units, hour-only clock times, signed clock matching, metres-only km matching, day ranges, identifiers, unaccounted digits counted ungrounded"}
-  - {id: DC-11, change: "every answer pack names and mirrors its window's first and last day"}
-  - {id: DC-12, change: "day<N> qualifier for A2 daily rows"}
-  - {id: DC-13, change: "per_day qualifier: the per-recorded-day figure a summed metric's baseline z is computed on"}

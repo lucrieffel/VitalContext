@@ -1,7 +1,7 @@
 Question: Do I sleep longer in weeks when I walk more?
 
 === prose ===
-Over the past six months, 23 March to 20 September, 26 of the 26 weeks have both time asleep and steps.
+Over the past six months, 23 March to 20 September, 26 of the 26 weeks have steps recorded on every day and time asleep data.
 Weeks were split into thirds by steps per recorded day. Lowest third, 1,687 to 6,316 a day, 9 weeks: time asleep averaged 6h50m a night. Middle third, 6,434 to 6,936 a day, 9 weeks: time asleep averaged 7h24m a night. Highest third, 6,985 to 8,578 a day, 8 weeks: time asleep averaged 7h19m a night. Highest minus lowest: +29m, higher in the highest group. Time asleep does not go up or down steadily across the groups: it is highest in the middle group. This shows an association only. It does not show that one measurement caused the other.
 
 === fields ===
@@ -9,7 +9,7 @@ Answer
 measurement: time asleep
 grouped by: steps
 period: 23 March to 20 September
-weeks with both measures: 26 of 26
+weeks with steps recorded on every day and time asleep data: 26 of 26
 
 Groups
 lowest third, steps: 1,687 to 6,316
@@ -29,4 +29,4 @@ note: This shows an association only.
 note: It does not show that one measurement caused the other.
 
 === json ===
-{"Answer": {"measurement": "time asleep", "grouped by": "steps", "period": "23 March to 20 September", "weeks with both measures": "26 of 26"}, "Groups": {"lowest third, steps": "1,687 to 6,316", "lowest third, weeks": "9", "lowest third, time asleep": "6h50m", "middle third, steps": "6,434 to 6,936", "middle third, weeks": "9", "middle third, time asleep": "7h24m", "highest third, steps": "6,985 to 8,578", "highest third, weeks": "8", "highest third, time asleep": "7h19m", "highest minus lowest": "+29m", "direction": "higher in the highest group", "notes": ["Weeks were split into thirds by steps per recorded day.", "Time asleep does not go up or down steadily across the groups: it is highest in the middle group.", "This shows an association only.", "It does not show that one measurement caused the other."]}}
+{"Answer": {"measurement": "time asleep", "grouped by": "steps", "period": "23 March to 20 September", "weeks with steps recorded on every day and time asleep data": "26 of 26"}, "Groups": {"lowest third, steps": "1,687 to 6,316", "lowest third, weeks": "9", "lowest third, time asleep": "6h50m", "middle third, steps": "6,434 to 6,936", "middle third, weeks": "9", "middle third, time asleep": "7h24m", "highest third, steps": "6,985 to 8,578", "highest third, weeks": "8", "highest third, time asleep": "7h19m", "highest minus lowest": "+29m", "direction": "higher in the highest group", "notes": ["Weeks were split into thirds by steps per recorded day.", "Time asleep does not go up or down steadily across the groups: it is highest in the middle group.", "This shows an association only.", "It does not show that one measurement caused the other."]}}
