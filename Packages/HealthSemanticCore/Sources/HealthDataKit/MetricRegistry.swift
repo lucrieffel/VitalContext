@@ -1,10 +1,10 @@
 import Foundation
 
 // The metric ontology as data. Every `HealthMetric` case has exactly one `MetricDefinition`
-// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the other
-// five (`heartRate`, `activeEnergy`, `sleepEfficiency`, `respiratoryRate`, `sleepOnsetTime`)
-// are registered but marked out of scope so they can still be listed, resolved and queried
-// without widening the generable set. The remaining deferred metrics named in the design doc
+// here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the others
+// (`heartRate`, `activeEnergy`, `sleepEfficiency`, `respiratoryRate`, `sleepOnsetTime`,
+// `workoutDuration`) are registered but marked out of scope so they can still be listed,
+// resolved and queried without widening the generable set. The remaining deferred metrics named in the design doc
 // (time in daylight, walking speed) have no `HealthMetric` case yet and are tracked in
 // docs/SemanticLayerDesign.md §2.3 until promoted.
 public enum MetricRegistry {
@@ -19,7 +19,8 @@ public enum MetricRegistry {
         activeEnergy,
         sleepEfficiency,
         respiratoryRate,
-        sleepOnsetTime
+        sleepOnsetTime,
+        workoutDuration
     ]
 
     private static let byMetric: [HealthMetric: MetricDefinition] =
@@ -242,6 +243,31 @@ public enum MetricRegistry {
         sensitivity: .sensitive,
         domain: .sleep,
         semanticDescription: "Bedtime as signed minutes from midnight: -48 is 11:12 p.m., +72 is 1:12 a.m. Averaging is ordinary arithmetic because the value is already signed.",
+        inScope: false
+    )
+
+    // Workout time, kept separate from Apple exercise minutes. The dataset stores both
+    // (workout_duration vs exercise_minutes) and the benchmark answer keys score "exercise"
+    // and "workout" questions on THIS one; collapsing the two made those questions wrong in
+    // every configuration. (scorecard round 2: "used exercise time instead of workout time")
+    // Served from the dataset's workout_duration variable, so there is no live HealthKit
+    // quantity mapping (workouts are assembled from HKWorkout samples); inScope stays false
+    // for the same guided-decoding reason as the other promoted metrics.
+    static let workoutDuration = MetricDefinition(
+        id: .workoutDuration,
+        displayName: "Workout time",
+        aliases: ["workout time", "workout duration", "workout minutes", "time working out", "time in workouts"],
+        hkTypeIdentifier: "HKWorkoutTypeIdentifier",
+        sampleClass: .workout,
+        kind: .cumulative,
+        canonicalUnit: "min",
+        aggregationSemantics: .cumulativeSum,
+        validStatistics: [.sum, .mean, .min, .max, .dailySeries],
+        plausibleRange: 0...600,
+        expectedRange: 0...180,
+        sensitivity: .routine,
+        domain: .activity,
+        semanticDescription: "Minutes spent in recorded workouts, summed over the window; distinct from Apple exercise minutes.",
         inScope: false
     )
 }

@@ -25,6 +25,7 @@ public enum MetricID {
         case .sleepEfficiency: return "sleep_efficiency"
         case .respiratoryRate: return "respiratory_rate"
         case .sleepOnsetTime: return "sleep_onset_time"
+        case .workoutDuration: return "workout_duration"
         }
     }
 
@@ -48,8 +49,8 @@ public enum MetricID {
         switch metric {
         case .sleepDuration, .sleepEfficiency, .respiratoryRate, .sleepOnsetTime:
             isSleep = true
-        case .stepCount, .activeEnergy, .exerciseTime, .heartRate, .restingHeartRate,
-             .heartRateVariabilitySDNN:
+        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration, .heartRate,
+             .restingHeartRate, .heartRateVariabilitySDNN:
             isSleep = false
         }
         if plural { return isSleep ? "nights" : "days" }

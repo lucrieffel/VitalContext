@@ -93,6 +93,9 @@ public struct SyntheticSource: HealthDataSource {
             value = 200 + r * 800
         case .exerciseTime:
             value = r * 90
+        case .workoutDuration:
+            // Workout minutes per day: many days have none, active days run to ~two hours.
+            value = r < 0.4 ? 0 : r * 120
         case .sleepDuration:
             value = 5 + r * 4
         case .sleepEfficiency:

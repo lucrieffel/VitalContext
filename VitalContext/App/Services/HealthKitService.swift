@@ -243,6 +243,10 @@ final class HealthKitService: HealthDataSource {
             // Sleep-derived: assembled from category samples (or unavailable on device),
             // not read as a simple quantity. Served from the dataset, not live HealthKit.
             return nil
+        case .workoutDuration:
+            // Workout time is summed from HKWorkout samples, not a single quantity type, so
+            // there is no statistics-query mapping. Served from the dataset's workout_duration.
+            return nil
         }
     }
 

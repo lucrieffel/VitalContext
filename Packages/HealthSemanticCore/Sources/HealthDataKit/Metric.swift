@@ -25,6 +25,11 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
     case respiratoryRate
     case sleepOnsetTime
     case sleepEfficiency
+    // Workout time: minutes spent in recorded workouts, summed per day. Distinct from
+    // exerciseTime (Apple exercise minutes): the benchmark answer keys score "exercise" and
+    // "workout" questions on this measure, not on exercise minutes. Appended, not inserted,
+    // for the same index-stability reason as above.
+    case workoutDuration
 
     // Discrete metrics use discreteAverage/min/max; a sum of them is meaningless and
     // returns nil. Cumulative metrics use cumulativeSum. Sleep is an interval that must
@@ -34,7 +39,7 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
         case .restingHeartRate, .heartRate, .heartRateVariabilitySDNN,
              .respiratoryRate, .sleepOnsetTime, .sleepEfficiency:
             return .discrete
-        case .stepCount, .activeEnergy, .exerciseTime:
+        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration:
             return .cumulative
         case .sleepDuration:
             return .interval
@@ -53,7 +58,7 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
             return "count"
         case .activeEnergy:
             return "kcal"
-        case .exerciseTime:
+        case .exerciseTime, .workoutDuration:
             return "min"
         case .sleepDuration:
             return "hr"

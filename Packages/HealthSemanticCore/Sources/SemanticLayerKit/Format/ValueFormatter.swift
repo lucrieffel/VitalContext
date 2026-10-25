@@ -66,7 +66,7 @@ public enum ValueFormatter {
     /// Renders a value already in the metric's canonical unit.
     public static func render(_ value: Double, metric: HealthMetric) -> String {
         switch metric {
-        case .sleepDuration, .exerciseTime:
+        case .sleepDuration, .exerciseTime, .workoutDuration:
             return duration(minutes: value)
         case .stepCount:
             return grouped(value)
@@ -135,8 +135,8 @@ public enum ValueFormatter {
     /// True when the magnitude rounds away at the metric's rendering precision.
     static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
         switch metric {
-        case .sleepDuration, .exerciseTime, .stepCount, .activeEnergy, .heartRateVariabilitySDNN,
-             .sleepOnsetTime:
+        case .sleepDuration, .exerciseTime, .workoutDuration, .stepCount, .activeEnergy,
+             .heartRateVariabilitySDNN, .sleepOnsetTime:
             return whole(abs(value)) == 0
         case .restingHeartRate, .heartRate, .sleepEfficiency, .respiratoryRate:
             return round(abs(value), places: 1) == Decimal(0)
@@ -145,7 +145,7 @@ public enum ValueFormatter {
 
     public static func precisionPhrase(for metric: HealthMetric) -> String {
         switch metric {
-        case .sleepDuration, .exerciseTime: return "a minute"
+        case .sleepDuration, .exerciseTime, .workoutDuration: return "a minute"
         case .stepCount: return "one step"
         case .activeEnergy: return "one kilocalorie"
         case .restingHeartRate, .heartRate: return "a tenth of a beat per minute"
