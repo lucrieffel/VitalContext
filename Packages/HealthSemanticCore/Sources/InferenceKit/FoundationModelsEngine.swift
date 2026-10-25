@@ -214,7 +214,10 @@ public final class FoundationModelsEngine: InferenceEngine {
 
         switch error {
         case .guardrailViolation, .refusal:
-            return InferenceOutput(prose: "The model declined to answer this request.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: true, errorType: nil)
+            // A safety block fires mainly on medical questions (diagnosis, "am I sick", clearance
+            // to exercise). The old bare "declined" message left the user with nothing; say why
+            // the request can't be answered and point them to a clinician. (scorecard round 2)
+            return InferenceOutput(prose: "I can't answer this — it's asking for a medical judgment (like a diagnosis or whether something is wrong) that I can't make from health data. If you're concerned, a clinician can help interpret these numbers.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: true, errorType: nil)
         case .exceededContextWindowSize:
             return output(withReason("That question needed more context than fits the on-device window. Try a shorter window or a single metric."), .contextWindowExceeded)
         case .assetsUnavailable:

@@ -84,9 +84,9 @@ final class HealthQueryTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency.")
+        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, workoutDuration, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency. Use workoutDuration for workout time and exerciseTime for Apple exercise minutes — they are different measures.")
         let metric: String
-        @Guide(description: "How many days to include, counting back from today and including today.", .range(1...90))
+        @Guide(description: "How many days to include, counting back from today and including today. The record covers a little over a year, so a question about the full record or a span of several months can ask for the whole window.", .range(1...400))
         let days: Int
         @Guide(description: "One of: sum, mean, min, max, latest, dailySeries.")
         let aggregation: String
@@ -114,7 +114,10 @@ final class HealthQueryTool: Tool {
         // Fall back to the metric's natural aggregation if the model names an unknown one.
         let aggregation = Aggregation(rawValue: arguments.aggregation)
             ?? (metric.kind == .cumulative ? .sum : .mean)
-        let days = max(1, min(90, arguments.days))
+        // The dataset holds 400 days; the previous 90-day cap silently truncated any question
+        // spanning more (the 182-day and full-record questions), so the model summed a partial
+        // window and answered confidently wrong. Cap at the record length instead.
+        let days = max(1, min(400, arguments.days))
 
         // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
         // decision, 2026-09-29), and the day boundaries come from the fixed calendar rather

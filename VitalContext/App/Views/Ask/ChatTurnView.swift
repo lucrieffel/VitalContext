@@ -46,7 +46,14 @@ struct ChatTurnView: View {
     }
 
     private var answerText: String {
-        if record.refused { return "The model declined to answer this request." }
+        // A refusal now carries an authored explanation in answerText (why it can't answer and
+        // that a clinician can help); show it rather than a bare "declined" line. Older logged
+        // rows with no prose fall back to the same message.
+        if record.refused {
+            return record.answerText.isEmpty
+                ? "I can't answer this — it's asking for a medical judgment that I can't make from health data. If you're concerned, a clinician can help interpret these numbers."
+                : record.answerText
+        }
         // Prefer the model's explanation (now populated on failures); fall back to the raw type.
         if !record.answerText.isEmpty { return record.answerText }
         if isError { return "Couldn't answer: \(record.errorType ?? "error")." }
