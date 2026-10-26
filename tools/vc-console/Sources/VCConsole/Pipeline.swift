@@ -20,6 +20,8 @@ struct TurnArtifacts: Sendable {
     /// The second measurement's series, for a grouped question. The groups are formed from it
     /// and the answer is about `primary`.
     var grouping: HealthResult?
+    /// Every measurement over both periods, for a cause or stated-measurement question.
+    var measurements: [FactPackBuilder.Measurement] = []
     var pack: FactPack?
     var context: BuiltContext?
     var output: InferenceOutput?
@@ -112,6 +114,30 @@ enum ConsolePipeline {
             // A grouped question needs the second measurement over the same window: the groups
             // are formed from it and the answer is about the first. The plan names it rather
             // than carrying a second query, because the window is always the primary's.
+            // A cause or stated-measurement question is one pair of periods across several
+            // measurements, so each one is read over both. Eleven measurements is 22 reads for
+            // a single question; acceptable for a benchmark run, and the reason a cause
+            // question is noticeably slower than anything else.
+            if let metrics = plan.metrics, metrics.count > 1, plan.stratifyBy == nil {
+                for metric in metrics {
+                    var current = plan.primary
+                    current.metric = metric
+                    current.aggregation = .dailySeries
+                    var prior: HealthResult?
+                    if var priorQuery = plan.comparison {
+                        priorQuery.metric = metric
+                        priorQuery.aggregation = .dailySeries
+                        prior = try await source.query(priorQuery, flags: flags)
+                    }
+                    artifacts.measurements.append(
+                        .init(
+                            metric: metric,
+                            current: try await source.query(current, flags: flags),
+                            prior: prior
+                        )
+                    )
+                }
+            }
             if let spec = plan.stratifyBy {
                 var groupingQuery = plan.primary
                 groupingQuery.metric = spec.metric
@@ -144,7 +170,8 @@ enum ConsolePipeline {
                     plan: plan,
                     primary: primary,
                     comparison: artifacts.comparison,
-                    grouping: artifacts.grouping
+                    grouping: artifacts.grouping,
+                    measurements: artifacts.measurements
                 )
             artifacts.pack = pack
             artifacts.context = BuiltContext(

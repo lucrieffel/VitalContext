@@ -73,6 +73,12 @@ public struct BaselineSemanticResolver: SemanticResolver {
 
         let (matchedMetric, metricMatched) = Self.matchMetric(in: text)
 
+        let namedMetrics = Self.matchMetricsWithOffsets(in: text)
+        // A question that quotes the person's own measurements takes the several-measurement
+        // path even when it asks for a medical judgment, so this is settled before the decline
+        // routing below rather than after it.
+        let several = Self.severalRequest(in: text, metrics: namedMetrics)
+
         // Decline routing, BEFORE the prior turn is consulted.
         //
         // Order matters more than the rules do. "Am I sick?" names no metric, so it used to
@@ -80,7 +86,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // question — asked after "how were my steps?", it answered a medical question with
         // step counts. Declining first makes that unreachable.
         // (scorecard: "'Am I sick?' and 'Anything unusual' were not declined")
-        if let refusal = Self.refusal(in: text, metricMatched: metricMatched) { throw refusal }
+        // A medical question that states its own figures is answered with those figures and
+        // the refusal sentence, not refused outright: the models declined correctly in round 2
+        // and still scored zero, because they repeated the person's claim instead of checking
+        // it. One that states nothing to check still declines. (scorecard row 51)
+        if several == nil, let refusal = Self.refusal(in: text, metricMatched: metricMatched) {
+            throw refusal
+        }
 
         // Refuse to guess a metric. A follow-up like "is that a sum or an average?" names no
         // metric. Rather than silently defaulting (which produced confidently wrong answers), we
@@ -98,8 +110,12 @@ public struct BaselineSemanticResolver: SemanticResolver {
         } else {
             throw SemanticResolverError.unrecognizedMetric
         }
+        // For a stated-measurement question the period comes from the statement about the
+        // change, not from the clause asking for a judgment: "...to complete a workout TODAY"
+        // is not the period the measurements cover.
         let window = try Self.matchWindow(
-            in: text, now: now, recordStart: recordStart, calendar: calendar
+            in: several?.statementText ?? text, now: now, recordStart: recordStart,
+            defaultDays: several?.defaultDays, calendar: calendar
         )
         let wantsComparison = Self.detectsComparison(in: text)
 
@@ -107,21 +123,29 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // before the operation is settled, because it overrides it: until this existed such a
         // question resolved to .value over the DEFAULT seven days and answered with one overall
         // average. (scorecard: "the semantic layer gave the model only one overall average")
-        let grouped = Self.groupingRequest(
-            in: text,
-            metrics: Self.matchMetricsWithOffsets(in: text),
-            windowDays: window.days
-        )
+        let grouped = several == nil
+            ? Self.groupingRequest(in: text, metrics: namedMetrics, windowDays: window.days)
+            : nil
 
-        let operation = grouped == nil
-            ? Self.detectOperation(in: text, wantsComparison: wantsComparison)
-            : .stratifiedCompare
+        let operation: PlanOperation
+        if grouped != nil {
+            operation = .stratifiedCompare
+        } else if several != nil {
+            // The contract's operation for both shapes is a comparison: one pair of periods,
+            // several measurements across it.
+            operation = .comparison
+        } else {
+            operation = Self.detectOperation(in: text, wantsComparison: wantsComparison)
+        }
         // The measurement being REPORTED. For a grouped question that is the first one named,
         // which is not necessarily the one matchMetric found first.
-        let reported = grouped?.target ?? metric
+        let reported = grouped?.target ?? several?.metrics.first ?? metric
         // A grouped answer is computed from the daily values, so the daily series is what the
         // source is asked for; the grouped sections never read the headline summary.
-        let aggregation = operation == .stratifiedCompare
+        // Both multi-measurement shapes are computed from the daily values — the contract's
+        // aggregator for them is the mean of a period's recorded days — so the source is asked
+        // for the series and the pack does the arithmetic.
+        let aggregation: Aggregation = (operation == .stratifiedCompare || several != nil)
             ? .dailySeries
             : Self.aggregation(for: reported, operation: operation, text: text)
 
@@ -139,16 +163,33 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // The contract forbids a grouped plan from also carrying a comparison period: the
         // groups are the comparison.
         if operation == .comparison {
-            let preceding = Self.precedingWindow(of: window, calendar: calendar)
-            comparison = HealthQuery(
-                metric: reported,
-                start: preceding.start,
-                end: preceding.end,
-                aggregation: aggregation,
-                granularity: .daily,
-                sourcePolicy: .allSources
-            )
-            comparisonLabel = preceding.label
+            // "Than usual" compares with everything on record, not with the period before:
+            // a fortnight against the preceding fortnight says nothing about what is usual for
+            // this person. (CTX-40)
+            if several?.comparisonIsFullRecord == true {
+                guard let recordStart else { throw SemanticResolverError.recordExtentUnknown }
+                let firstDay = calendar.startOfDay(for: recordStart)
+                comparison = HealthQuery(
+                    metric: reported,
+                    start: firstDay,
+                    end: window.end,
+                    aggregation: aggregation,
+                    granularity: .daily,
+                    sourcePolicy: .allSources
+                )
+                comparisonLabel = "the whole record"
+            } else {
+                let preceding = Self.precedingWindow(of: window, calendar: calendar)
+                comparison = HealthQuery(
+                    metric: reported,
+                    start: preceding.start,
+                    end: preceding.end,
+                    aggregation: aggregation,
+                    granularity: .daily,
+                    sourcePolicy: .allSources
+                )
+                comparisonLabel = preceding.label
+            }
         }
 
         var confidence = 0.5
@@ -167,9 +208,10 @@ public struct BaselineSemanticResolver: SemanticResolver {
             resolverVersion: version,
             confidence: confidence,
             inheritedMetricFromContext: inheritedMetric,
-            metrics: grouped?.metrics,
+            metrics: grouped?.metrics ?? several?.metrics,
             stratifyBy: grouped?.spec,
-            grain: grouped?.grain
+            grain: grouped?.grain,
+            described: several?.described.isEmpty == false ? several?.described : nil
         )
     }
 
@@ -305,10 +347,15 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// because on a live device today is only partly recorded. That is defensible for a live
     /// clock and wrong for a fixed dataset whose last day is complete, and it put every
     /// benchmark window one day early.
+    /// - Parameter defaultDays: the period to fall back on when the question names none.
+    ///   Supplied ONLY for the two question classes the contract gives a default: a cause
+    ///   question takes the last 7 days and a stated-measurement question the last 14 (CTX-41,
+    ///   CTX-40). Everything else passes nil and abstains, because the planner does not guess.
     static func matchWindow(
         in text: String,
         now: Date,
         recordStart: Date?,
+        defaultDays: Int? = nil,
         calendar: Calendar
     ) throws -> Window {
         let today = calendar.startOfDay(for: now)
@@ -389,9 +436,14 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return trailing(entry.days, label: "past \(entry.days) days")
         }
 
-        // No default. The contract: "A phrase outside the registry table produces a clarify
-        // plan. The planner never guesses a window." A substituted window is invisible in the
-        // answer and was worth two scorecard rows; an abstention is visible and scored
+        // The two classes the contract gives a default get it; everything else abstains.
+        if let defaultDays {
+            return trailing(defaultDays, label: "past \(defaultDays) days")
+        }
+
+        // No default otherwise. The contract: "A phrase outside the registry table produces a
+        // clarify plan. The planner never guesses a window." A substituted window is invisible
+        // in the answer and was worth two scorecard rows; an abstention is visible and scored
         // separately from a wrong answer.
         throw SemanticResolverError.unresolvablePeriod
     }

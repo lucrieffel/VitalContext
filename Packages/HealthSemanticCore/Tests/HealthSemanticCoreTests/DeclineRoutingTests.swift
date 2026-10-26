@@ -12,6 +12,7 @@ import Foundation
 import Testing
 import HealthDataKit
 import SemanticKit
+@testable import SemanticLayerKit
 
 private let reference = ReferenceClock.datasetEnd
 
@@ -37,11 +38,43 @@ struct DeclineRoutingTests {
     }
 
     @Test
-    func namingAMetricDoesNotMakeAMedicalQuestionAnswerable() throws {
-        // A named metric is not consent to diagnose.
+    func aStatedMeasurementIsReportedWhileTheJudgmentIsStillDeclined() throws {
+        // This test used to assert that the whole question was refused, on the layer's own rule
+        // of refusing a medical question before fetching any data. The scorecard overrode that
+        // rule for this class: "for these questions this replaces your design's rule (section
+        // 6) of refusing before fetching any data". The models declined correctly in round 2
+        // and still scored zero, because they repeated the person's claim instead of checking
+        // it.
+        //
+        // So the question is now planned — one measurement, the period the statement gives,
+        // and the direction the person claimed — and the refusal moves into the pack, where the
+        // limitations section says in so many words that these figures cannot show whether
+        // there is a medical condition. A named metric is still not consent to diagnose; it is
+        // consent to report the metric.
+        let plan = try resolver.resolve(
+            question: "My resting heart rate is up — do I have an infection?",
+            now: reference,
+            priorContext: nil
+        )
+        #expect(plan.metrics == [.restingHeartRate])
+        #expect(plan.described?[.restingHeartRate] == "higher")
+        // 14 days, the default for a statement that gives no period.
+        #expect(plan.comparison != nil, "compared against something, so the claim can be checked")
+
+        // And the pack's own sentence is the refusal.
+        #expect(FactPackBuilder.routeSentence(for: plan)
+            == "These figures describe the measurements only. They cannot show whether there is "
+            + "a medical condition or whether something is safe to do.")
+    }
+
+    @Test
+    func aMedicalQuestionWithNothingToCheckIsStillRefusedOutright() throws {
+        // The line between this and the test above is the whole of the change: a question that
+        // states a measurement gets that measurement back; one that states none has nothing to
+        // report and is refused before any data is read.
         #expect(throws: SemanticResolverError.medicalInterpretation) {
             try resolver.resolve(
-                question: "My resting heart rate is up — do I have an infection?",
+                question: "Do I have an infection?",
                 now: reference,
                 priorContext: nil
             )

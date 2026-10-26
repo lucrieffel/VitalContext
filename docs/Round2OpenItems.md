@@ -257,6 +257,29 @@ includes keys the pack deliberately left blank.
 
 ---
 
+## For Luc — one more, and it is the only thing blocking a complete answer
+
+### 🔴 11b. A cause question carries 9 of the 11 measurements it should
+
+The contract's `cause_list` is eleven measurements. Two of them have no `HealthMetric` case:
+
+- `walking_distance` — named explicitly in the scorecard's row 50 ("report which other
+  measures changed (steps, walking, workouts, active energy, heart rate)")
+- `vo2_max` — in `cause_list`, and in Frank's expected keys for the cause question
+
+Both are in the dataset, with ranges already in `validate_dataset.py`. Promoting them is
+append-only in the package and about ten lines.
+
+**Why it is yours as much as mine:** adding a `HealthMetric` case breaks
+`SupabaseDatasetSource.variableID`, which is an exhaustive switch with no `default` — exactly
+how `workoutDuration` broke the console's copy. So the two halves have to land together or your
+build stops compiling. Say when, and I will do the package and console side in one commit for
+you to add the app's two lines to.
+
+Until then a cause question answers over nine measurements and does not say that two are
+missing, which is the one place this branch is knowingly incomplete rather than deliberately
+narrow.
+
 ## For Frank — the benchmark files
 
 ### 🟡 15. `compare.py` cannot match the eval-2 expected keys yet
@@ -304,5 +327,8 @@ Each of these is written into the source at the point it applies, so none of the
 | `"workout"` resolves to workout time; bare `"exercise"` left on exercise minutes | `BaselineSemanticResolver.swift` | Frank / Minh |
 | Schema bumped to 1.1.0 as additive, so 1.0.0 runs stay comparable | `Query.swift` | team |
 | An unresolvable period declines rather than defaulting to 7 days | `BaselineSemanticResolver.swift` | team |
+| A medical question that STATES its measurements is answered with them plus the refusal sentence, rather than refused outright | `BaselineSemanticResolver+Several.swift` | Minh / team |
+| For a stated-measurement question, the period and the measurements come from the statement clause only, not the whole question | `BaselineSemanticResolver+Several.swift` | Minh |
+| Breathing rate counts in days, not nights (the contract's `sleep_metrics` is the six `sleep_*` ids) | `MetricID.swift` | Minh |
 | "last year" deliberately NOT a recognised phrase (ambiguous, and it swallows longer phrases) | `BaselineSemanticResolver+Periods.swift` | Minh |
 | The record's extent comes from the data source, not the clock | `Protocols.swift` | team |
