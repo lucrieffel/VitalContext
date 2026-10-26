@@ -129,10 +129,17 @@ public struct FactPackBuilder: Sendable {
             note(.provenance, config.ablation.contains(.provenance) ? .configOff : .notTriggered)
         }
 
-        if config.allows(.limitations, operation: operation),
-           let section = grouped?.limitations
-               ?? several?.limitations
-               ?? limitationsSection(plan: plan, result: primary, comparison: comparison) {
+        // A grouped or several pack's limitations section is not an optional extra: it carries
+        // the cause or medical refusal, the sentence saying the periods were not split, the
+        // periods left out and the out-of-band count. `config.allows(.limitations)` requires the
+        // FULL representation, so gating it there silently removed the refusal from every A3 and
+        // A2 run — the arms the study is about. It is part of the answer, so it appears whatever
+        // the arm says, exactly as a required section does.
+        if let section = grouped?.limitations ?? several?.limitations {
+            sections.append(section)
+            note(.limitations, .included)
+        } else if config.allows(.limitations, operation: operation),
+                  let section = limitationsSection(plan: plan, result: primary, comparison: comparison) {
             sections.append(section)
             note(.limitations, .included)
         } else {
@@ -170,21 +177,16 @@ public struct FactPackBuilder: Sendable {
         var values: [String: Double?] = [:]
         var dates: [String: String] = periodDates(id: id, prefix: "period", from: plan.primary.start, to: plan.primary.end)
 
+        // True when the section ends in the daily rows rather than in one figure, which changes
+        // what the tail of this method has left to say.
+        var renderedRows = false
+
         switch config.representation {
         case .daily:
             // A2: the daily series and nothing derived. The model reads and counts it itself.
             lines.append("\(name) \(window), by \(MetricID.countNoun(for: metric, plural: false)):")
-            for (index, bucket) in result.buckets.enumerated() {
-                let key = "\(id).day\(index + 1)"
-                dates[key] = ValueFormatter.isoDate(bucket.start, calendar: calendar)
-                guard let value = bucket.value else {
-                    lines.append("  \(dayPhrase(bucket.start)): no data")
-                    continue
-                }
-                let canonical = MetricID.canonical(value, for: metric)
-                values[key] = canonical
-                lines.append("  \(dayPhrase(bucket.start)): \(ValueFormatter.render(canonical, metric: metric))")
-            }
+            dailyRows(of: result, id: id, lines: &lines, values: &values, dates: &dates)
+            renderedRows = true
 
         case .semantic, .full:
             let observed = result.coverage.observedBuckets
@@ -192,7 +194,8 @@ public struct FactPackBuilder: Sendable {
             values["\(id).n_days"] = Double(observed)
             values["\(id).n_days_in_period"] = Double(expected)
 
-            guard let headline = headlineValue(plan: plan, result: result) else {
+            let headline = headlineValue(plan: plan, result: result)
+            guard headline != nil || observed > 0 else {
                 // No data is stated plainly and never given a reason: an app cannot tell a
                 // denied permission from a day the watch was not worn.
                 lines.append("There is no \(name.lowercased()) data for \(window).")
@@ -205,12 +208,23 @@ public struct FactPackBuilder: Sendable {
                 )
             }
 
-            let canonical = MetricID.canonical(headline, for: metric)
-            values["\(id).current"] = canonical
-            lines.append(
-                "\(name) \(window) \(Self.aggregateVerb(plan.primary.aggregation)) "
-                + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
-            )
+            if let headline {
+                let canonical = MetricID.canonical(headline, for: metric)
+                values["\(id).current"] = canonical
+                lines.append(
+                    "\(name) \(window) \(Self.aggregateVerb(plan.primary.aggregation)) "
+                    + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
+                )
+            } else {
+                // Data, but no single figure to reduce it to. A `.dailySeries` plan asked for
+                // the days themselves — "what were my steps each day last week?" — and
+                // headlineValue is nil for every aggregation but `.mean`, so this fell into the
+                // no-data sentence above and reported a full window as empty in A3 and A4. The
+                // rows ARE the answer to a series question.
+                lines.append("\(name) \(window), by \(MetricID.countNoun(for: metric, plural: false)):")
+                dailyRows(of: result, id: id, lines: &lines, values: &values, dates: &dates)
+                renderedRows = true
+            }
 
             // A recorded zero against a missing day. Coverage cannot answer this: it counts
             // absences, and a recorded 0m is present data that happens to be zero. The contract
@@ -258,7 +272,9 @@ public struct FactPackBuilder: Sendable {
             let emptyCount = max(0, expected - observed)
             values["\(id).n_days_empty"] = Double(emptyCount)
 
-            if emptyCount > 0 {
+            // The rows name every empty day already, so the summary sentence would be the same
+            // fact twice and its date keys would duplicate the rows' own.
+            if emptyCount > 0, !renderedRows {
                 let noun = MetricID.countNoun(for: metric, plural: emptyCount != 1)
                 let missing = result.coverage.missingDates
                 // Name every empty day when the window is short enough to list them.
@@ -276,6 +292,31 @@ public struct FactPackBuilder: Sendable {
 
         let content = lines.joined(separator: "\n")
         return FactSection(name: .primary, content: content, values: values, dates: dates, tokenCount: counter.count(content))
+    }
+
+    /// One line per day, with every stated figure in the values mirror and every day's date in
+    /// the dates mirror.
+    ///
+    /// A2 is nothing but these, and a `.dailySeries` plan in A3 or A4 ends with them too, so the
+    /// two arms render the same rows from the same code rather than from two copies of it.
+    private func dailyRows(
+        of result: HealthResult,
+        id: String,
+        lines: inout [String],
+        values: inout [String: Double?],
+        dates: inout [String: String]
+    ) {
+        for (index, bucket) in result.buckets.enumerated() {
+            let key = "\(id).day\(index + 1)"
+            dates[key] = ValueFormatter.isoDate(bucket.start, calendar: calendar)
+            guard let value = bucket.value else {
+                lines.append("  \(dayPhrase(bucket.start)): no data")
+                continue
+            }
+            let canonical = MetricID.canonical(value, for: result.metric)
+            values[key] = canonical
+            lines.append("  \(dayPhrase(bucket.start)): \(ValueFormatter.render(canonical, metric: result.metric))")
+        }
     }
 
     private func comparisonSection(plan: QueryPlan, primary: HealthResult, comparison: HealthResult) -> FactSection? {
@@ -466,8 +507,13 @@ public struct FactPackBuilder: Sendable {
         func total() -> Int { kept.reduce(0) { $0 + $1.tokenCount } }
 
         for candidate in Self.dropOrder where total() > config.tokenBudget {
+            // `ablatable: false` on the section itself protects it too, which this used to
+            // ignore: .limitations is first in the drop order, so a cause pack carrying nine
+            // measurements over its 300-token ceiling dropped the refusal sentence — the one
+            // section built with `ablatable: false` and a comment saying it must never be cut.
             guard !protected.contains(candidate),
-                  let index = kept.firstIndex(where: { $0.name == candidate }) else { continue }
+                  let index = kept.firstIndex(where: { $0.name == candidate }),
+                  kept[index].ablatable else { continue }
             kept.remove(at: index)
             dropped.append(candidate)
         }

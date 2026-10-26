@@ -15,6 +15,57 @@ import SemanticKit
 @testable import SemanticLayerKit
 
 private let reference = ReferenceClock.datasetEnd
+private let calendar = ReferenceClock.calendar
+
+/// A fully recorded daily series over one of the plan's own queries.
+private func series(_ metric: HealthMetric, _ query: HealthQuery, value: Double) -> HealthResult {
+    var buckets: [MetricBucket] = []
+    var day = calendar.startOfDay(for: query.start)
+    while day < query.end, let next = calendar.date(byAdding: .day, value: 1, to: day) {
+        buckets.append(
+            MetricBucket(start: day, end: next, value: value, sampleCount: 1, sourceNames: ["Watch"])
+        )
+        day = next
+    }
+    return HealthResult(
+        metric: metric,
+        unit: metric.canonicalUnit,
+        interval: DateInterval(start: query.start, end: query.end),
+        summary: nil,
+        buckets: buckets,
+        coverage: Coverage(
+            expectedBuckets: buckets.count, observedBuckets: buckets.count, missingDates: []
+        ),
+        sourceNames: ["Watch"],
+        appliedNormalizationRules: []
+    )
+}
+
+/// The pack the console builds for a several-measurement plan, in one arm. Mirrors
+/// ConsolePipeline.runSemantic: every measurement the plan names, read over both periods.
+private func pack(for plan: QueryPlan, representation: LayerConfig.Representation) -> FactPack {
+    let measurements = plan.allMetrics.map { metric -> FactPackBuilder.Measurement in
+        var current = plan.primary
+        current.metric = metric
+        var prior = plan.comparison
+        prior?.metric = metric
+        return .init(
+            metric: metric,
+            current: series(metric, current, value: 58),
+            prior: prior.map { series(metric, $0, value: 55) }
+        )
+    }
+    return FactPackBuilder(
+        config: LayerConfig(representation: representation, referenceDate: reference),
+        calendar: calendar
+    )
+    .build(
+        plan: plan,
+        primary: measurements[0].current,
+        comparison: measurements[0].prior,
+        measurements: measurements
+    )
+}
 
 @Suite("DeclineRouting")
 struct DeclineRoutingTests {
@@ -65,6 +116,55 @@ struct DeclineRoutingTests {
         #expect(FactPackBuilder.routeSentence(for: plan)
             == "These figures describe the measurements only. They cannot show whether there is "
             + "a medical condition or whether something is safe to do.")
+    }
+
+    @Test
+    func theOneMeasurementItStatesIsReportedAndTheRefusalIsInTheBuiltPack() throws {
+        // The test above checked the SENTENCE and not the pack, and the pack did not carry it.
+        //
+        // A question stating one measurement is the whole class this path was added for, and
+        // the builder required two: with one, the several-measurement sections were skipped,
+        // the ordinary primary section found no headline for a daily series, and the pack
+        // reported a fully recorded fortnight as "There is no resting heart rate data" — with
+        // the refusal sentence absent from the pack altogether.
+        let plan = try resolver.resolve(
+            question: "My resting heart rate is up — do I have an infection?",
+            now: reference,
+            priorContext: nil
+        )
+        let built = pack(for: plan, representation: .full)
+
+        let primary = try #require(built.section(.primary))
+        #expect(primary.content.contains("There is no") == false, "the window is fully recorded")
+        #expect(primary.content.contains("Resting heart rate averaged"))
+
+        let limitations = try #require(built.section(.limitations))
+        #expect(limitations.content.hasSuffix("They cannot show whether there is a medical "
+            + "condition or whether something is safe to do."))
+        #expect(built.sectionStatus["limitations"] == .included)
+        #expect(built.droppedSections.contains(.limitations) == false,
+                "the refusal is never dropped to fit a budget")
+    }
+
+    @Test
+    func theRefusalIsInThePackInEveryArm() throws {
+        // `config.allows(.limitations)` requires the FULL representation, so A3 and A2 — two of
+        // the four arms the study compares — dropped the refusal out of the pack and left the
+        // model holding figures about a medical question with no boundary stated on them. A
+        // section that is part of the answer is not ablatable in any arm.
+        let plan = try resolver.resolve(
+            question: "My resting heart rate is up — do I have an infection?",
+            now: reference,
+            priorContext: nil
+        )
+        for representation in LayerConfig.Representation.allCases {
+            let limitations = try #require(
+                pack(for: plan, representation: representation).section(.limitations),
+                "no limitations section in \(representation.rawValue)"
+            )
+            #expect(limitations.content.contains("medical condition"),
+                    "the refusal is missing in \(representation.rawValue)")
+        }
     }
 
     @Test

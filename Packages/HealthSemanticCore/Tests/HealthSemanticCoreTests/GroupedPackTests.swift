@@ -109,16 +109,34 @@ struct GroupedPackTests {
     }
 
     @Test
-    func aPlanWithNoGroupingSeriesDoesNotInventGroups() {
+    func aPlanWithNoGroupingSeriesSaysTheGroupsWereNotFormed() throws {
         // The failure this prevents: answering about the whole window instead, which reads as
         // an answer to the question that was asked.
+        //
+        // This test used to assert the opposite of its own comment — that the stratification
+        // section was ABSENT — and that absence was the failure: with no grouped sections the
+        // pack fell through to the ordinary primary path and stated one overall average, with
+        // nothing in it saying the question had not been answered. The section the operation
+        // requires is present and says why it is empty.
         let target = series(.restingHeartRate, days: 182) { _ in 62 }
         let pack = builder().build(
             plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 182, grain: .day),
             primary: target, comparison: nil, grouping: nil
         )
-        #expect(pack.sectionStatus["stratification"] == .notApplicable)
-        #expect(pack.section(.stratification) == nil)
+        #expect(pack.sectionStatus["stratification"] == .included)
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content == "The days were not split into thirds, because too few days "
+            + "have both resting heart rate and steps.")
+        #expect(section.values.isEmpty, "no group figures, because there are no groups")
+
+        // The primary section is the grouped one: how many periods had both measurements, not
+        // an average over the window.
+        let primary = try #require(pack.section(.primary))
+        #expect(primary.content.contains("0 of the 182 days"))
+        #expect(primary.content.contains("averaged") == false, "no overall figure")
+
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("so it was not computed."))
     }
 
     @Test

@@ -255,13 +255,19 @@ struct SeveralMeasurementTests {
 
     @Test
     func aCauseQuestionDeclinesTheCauseAndAMedicalOneDeclinesTheJudgment() {
-        var medical = statedPlan()
-        #expect(FactPackBuilder.routeSentence(for: medical).contains("medical condition"))
+        // The plan says which refusal it takes. This test used to clear `described` to get the
+        // cause sentence, which made it look as though a cause question never states a
+        // direction — and a cause question that says "dropped" or "has risen" does, so it was
+        // handed the medical sentence instead. Both plans below describe a measurement.
+        var plan = statedPlan()
+        plan.declines = .medicalJudgment
+        #expect(FactPackBuilder.routeSentence(for: plan).contains("medical condition"))
 
-        medical.described = nil
-        #expect(FactPackBuilder.routeSentence(for: medical)
+        plan.declines = .cause
+        #expect(FactPackBuilder.routeSentence(for: plan)
             == "These figures show what was higher or lower over the same periods. "
             + "They cannot show what caused any change.")
+        #expect(plan.described?.isEmpty == false, "and it still states its directions")
     }
 
     @Test
@@ -271,6 +277,31 @@ struct SeveralMeasurementTests {
         // A pack that dropped it to fit a budget would read as though the question had been
         // answered.
         #expect(section.ablatable == false)
+    }
+
+    @Test
+    func aPackOverItsBudgetKeepsTheRefusalAndDropsSomethingElse() throws {
+        // `ablatable: false` was set on this section and then ignored by the budget pass, which
+        // drops .limitations FIRST. A cause question carries nine measurements over a 300-token
+        // ceiling, so the refusal was the first thing cut from the pack that needed it most.
+        let pack = FactPackBuilder(
+            config: LayerConfig(
+                representation: .full,
+                tokenBudgetOverride: 20,
+                referenceDate: ReferenceClock.datasetEnd
+            ),
+            calendar: calendar
+        )
+        .build(
+            plan: statedPlan(),
+            primary: statedMeasurements()[0].current,
+            comparison: statedMeasurements()[0].prior,
+            measurements: statedMeasurements()
+        )
+
+        #expect(pack.totalTokens > 20, "far over budget, so the drop pass ran")
+        #expect(pack.droppedSections.contains(.limitations) == false)
+        #expect(try #require(pack.section(.limitations)).content.contains("medical condition"))
     }
 
     // MARK: A measurement with nothing at all

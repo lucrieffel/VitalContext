@@ -215,6 +215,10 @@ public struct BaselineSemanticResolver: SemanticResolver {
             stratifyBy: grouped?.spec,
             grain: grouped?.grain,
             described: several?.described.isEmpty == false ? several?.described : nil,
+            // Which refusal the pack carries, decided here rather than in the pack. A cause
+            // question has no statement clause; a question quoting its own figures is read from
+            // one. Both fill `described`, so this is the only place that still knows them apart.
+            declines: several.map { $0.statementText == nil ? .cause : .medicalJudgment },
             reportsZeroAndMissing: zeroAndMissing ? true : nil
         )
     }

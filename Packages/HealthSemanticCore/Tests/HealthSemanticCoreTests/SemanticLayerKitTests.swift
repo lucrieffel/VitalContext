@@ -390,6 +390,44 @@ struct FactPackTests {
         #expect(!pack.rendered.contains("There is no"))
     }
 
+    @Test("a daily-series plan with data states its days, not that there is no data")
+    func dailySeriesIsNotReportedAsNoData() throws {
+        // "What were my steps each day last week?" plans `.dailySeries`, and headlineValue is
+        // nil for every aggregation but `.mean`. A nil headline was taken for an empty window,
+        // so in A3 and A4 a fully recorded window came back as "There is no time asleep data"
+        // — the days the question asked for, reported as missing.
+        var data = result(buckets: buckets(days: 20) { 7.0 + Double($0 % 3) * 0.5 })
+        data.summary = nil
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(operation: .series, aggregation: .dailySeries),
+            primary: data,
+            comparison: nil
+        )
+
+        let primary = try #require(pack.section(.primary))
+        #expect(primary.content.contains("There is no") == false)
+        #expect(primary.values["sleep_duration.day1"] != nil)
+        #expect(primary.values["sleep_duration.day20"] != nil)
+        #expect(primary.dates["sleep_duration.day1"] != nil, "every row's date is mirrored")
+        // The rows carry twenty figures, so grounding has to cover all of them.
+        let report = GroundingVerifier().verify(text: primary.content, against: pack)
+        #expect(report.ungrounded.isEmpty, "ungrounded: \(report.ungrounded)")
+    }
+
+    @Test("a window with nothing recorded still says so plainly")
+    func anEmptyWindowStillSaysThereIsNoData() throws {
+        var data = result(buckets: buckets(days: 20) { _ in nil })
+        data.summary = nil
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(operation: .series, aggregation: .dailySeries),
+            primary: data,
+            comparison: nil
+        )
+        let primary = try #require(pack.section(.primary))
+        #expect(primary.content.hasPrefix("There is no"))
+        #expect(primary.content.contains("data for past 20 days"))
+    }
+
     @Test("every date stated has an entry in the dates mirror")
     func datesAreMirrored() {
         let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)

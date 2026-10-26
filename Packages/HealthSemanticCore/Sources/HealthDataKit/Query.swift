@@ -3,9 +3,11 @@ import Foundation
 // Bumping this string invalidates comparability of runs logged under the old schema, so it
 // is frozen at the end of phase 1 and changed only deliberately. (brief section 6)
 //
-// 1.1.0 is ADDITIVE: it adds `metrics`, `stratifyBy`, `grain` and `described` to QueryPlan,
-// all optional. A 1.0.0 plan decodes under 1.1.0 unchanged and means exactly what it meant,
-// so runs either side of the bump stay comparable for every question that names one metric.
+// 1.1.0 is ADDITIVE: it adds `metrics`, `stratifyBy`, `grain`, `described`,
+// `reportsZeroAndMissing` and `declines` to QueryPlan, all optional. A 1.0.0 plan decodes
+// under 1.1.0 unchanged and means exactly what it meant, so runs either side of the bump stay
+// comparable for every question that names one metric. Each later optional field is additive
+// in the same way, which is why the version has not moved again.
 public enum QuerySchema {
     public static let version = "1.1.0"
 }
@@ -131,6 +133,20 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     public var isBandBased: Bool { !bands.isEmpty }
 }
 
+/// What a several-measurement pack says it cannot do. (contract CTX-40, CTX-41)
+///
+/// The plan carries this rather than letting the pack work it out, because the two shapes look
+/// alike from the outside. A cause question that uses a direction word — "why has my sleep
+/// dropped this week?" — fills `described` exactly as a question quoting its own figures does,
+/// so deciding on `described` gave a cause question the MEDICAL refusal and left it never
+/// saying the thing it exists to say: that these figures cannot show a cause.
+public enum DeclineRoute: String, Codable, Sendable, Equatable {
+    /// "They cannot show what caused any change."
+    case cause
+    /// "They cannot show whether there is a medical condition or whether something is safe to do."
+    case medicalJudgment
+}
+
 // The comparison query is first class so "was X higher last week than the week before" is a
 // single object, not two queries the caller must remember to correlate. (brief section 6)
 public struct QueryPlan: Codable, Sendable, Equatable {
@@ -168,6 +184,11 @@ public struct QueryPlan: Codable, Sendable, Equatable {
     /// (contract CTX-40)
     public var described: [HealthMetric: String]?
 
+    /// Which refusal a several-measurement pack carries. Nil for every other plan, and nil on a
+    /// row logged before this field existed — the pack then falls back to reading `described`,
+    /// which is what it used to do.
+    public var declines: DeclineRoute?
+
     /// True when the question asks whether a recorded zero is the same as a missing day.
     ///
     /// "In the last 28 days, is a zero workout duration the same as a missing workout
@@ -190,6 +211,7 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         stratifyBy: StratificationSpec? = nil,
         grain: PeriodGrain? = nil,
         described: [HealthMetric: String]? = nil,
+        declines: DeclineRoute? = nil,
         reportsZeroAndMissing: Bool? = nil
     ) {
         self.question = question
@@ -205,6 +227,7 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         self.stratifyBy = stratifyBy
         self.grain = grain
         self.described = described
+        self.declines = declines
         self.reportsZeroAndMissing = reportsZeroAndMissing
     }
 

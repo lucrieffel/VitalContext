@@ -85,10 +85,21 @@ extension FactPackBuilder {
     /// Builds the three sections a several-measurement question carries, or nil when the plan is
     /// not one.
     ///
+    /// ONE measurement is enough. This used to require two, and the question it excluded is the
+    /// one the scorecard added this whole path for: "my resting heart rate is up — do I have an
+    /// infection?" states a single measurement, so the pack fell through to the ordinary primary
+    /// section, which has no headline for a daily series and reported a full week of data as
+    /// "There is no resting heart rate data" — with the refusal sentence absent altogether,
+    /// because the refusal lives in the limitations section this builds. CTX-39 and CTX-40 both
+    /// describe the one-measurement form; there was never a reason to require two.
+    ///
     /// Coverage and baseline deliberately do not fire: each measurement states its own coverage
     /// in its own sentence, and a baseline of one measurement says nothing about the others.
     func severalSections(plan: QueryPlan, measurements: [Measurement]) -> SeveralSections? {
-        guard measurements.count > 1 else { return nil }
+        // The gate is the plan, not the count: `metrics` is set only by the two several shapes
+        // and by a grouped plan, which has its own builder and never reaches here with
+        // measurements.
+        guard !measurements.isEmpty, plan.metrics?.isEmpty == false else { return nil }
         let figures = measurements.map { self.figures(for: $0, described: plan.described) }
 
         return SeveralSections(
@@ -311,12 +322,23 @@ extension FactPackBuilder {
     }
 
     /// The sentence that says what these figures cannot do. (CTX-40, CTX-41)
+    ///
+    /// The plan says which one. It used to be decided on whether `described` was empty, which
+    /// is not the difference between the two shapes: a cause question that uses a direction
+    /// word — "why has my sleep dropped this week?" — fills `described` too, and so was handed
+    /// the medical refusal and never told the person these figures cannot show a cause. A plan
+    /// from before `declines` existed falls back to the old reading.
     static func routeSentence(for plan: QueryPlan) -> String {
-        plan.described?.isEmpty == false
-            ? "These figures describe the measurements only. They cannot show whether there is a "
-                + "medical condition or whether something is safe to do."
-            : "These figures show what was higher or lower over the same periods. They cannot "
-                + "show what caused any change."
+        let medical = "These figures describe the measurements only. They cannot show whether "
+            + "there is a medical condition or whether something is safe to do."
+        let cause = "These figures show what was higher or lower over the same periods. They "
+            + "cannot show what caused any change."
+
+        switch plan.declines {
+        case .medicalJudgment: return medical
+        case .cause: return cause
+        case nil: return plan.described?.isEmpty == false ? medical : cause
+        }
     }
 
     // MARK: Wording

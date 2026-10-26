@@ -121,7 +121,11 @@ enum ConsolePipeline {
             // measurements, so each one is read over both. Eleven measurements is 22 reads for
             // a single question; acceptable for a benchmark run, and the reason a cause
             // question is noticeably slower than anything else.
-            if let metrics = plan.metrics, metrics.count > 1, plan.stratifyBy == nil {
+            // ONE measurement counts. "My resting heart rate is up — do I have an infection?"
+            // states exactly one, and requiring two meant nothing was fetched for it: the pack
+            // then had no measurements, reported the window as having no data, and left out the
+            // refusal sentence that is the whole point of answering that question at all.
+            if let metrics = plan.metrics, !metrics.isEmpty, plan.stratifyBy == nil {
                 for metric in metrics {
                     var current = plan.primary
                     current.metric = metric

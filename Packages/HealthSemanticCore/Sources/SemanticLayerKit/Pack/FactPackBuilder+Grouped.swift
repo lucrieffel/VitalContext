@@ -37,14 +37,30 @@ extension FactPackBuilder {
         primary: HealthResult,
         grouping: HealthResult?
     ) -> GroupedSections? {
-        guard plan.operation == .stratifiedCompare,
-              let spec = plan.stratifyBy,
-              let grouping else { return nil }
+        guard plan.operation == .stratifiedCompare, let spec = plan.stratifyBy else { return nil }
+
+        // A grouped plan whose grouping series was never fetched still reports the absence.
+        // Returning nil here sent the pack down the ordinary primary path instead, which
+        // answered a grouped question with one overall average over the whole window — the
+        // exact failure the scorecard raised, and "silently answering about the whole window
+        // would look like an answer to the question asked" is this function's own contract. A
+        // caller that cannot supply the second measurement now gets a pack that says the groups
+        // were not formed.
+        let groupingSeries = grouping ?? HealthResult(
+            metric: spec.metric,
+            unit: spec.metric.canonicalUnit,
+            interval: primary.interval,
+            summary: nil,
+            buckets: [],
+            coverage: Coverage(expectedBuckets: 0, observedBuckets: 0, missingDates: []),
+            sourceNames: [],
+            appliedNormalizationRules: []
+        )
 
         let grain = plan.grain ?? Self.defaultGrain(forDays: plan.primary.interval.dayCount(calendar: calendar))
         let periods = GroupedPeriods.build(
             target: primary,
-            grouping: grouping,
+            grouping: groupingSeries,
             grain: grain,
             lagDays: spec.lagDays,
             calendar: calendar
@@ -58,15 +74,15 @@ extension FactPackBuilder {
         let excluded = periods.filter { !$0.isGroupable }
         return GroupedSections(
             primary: groupedPrimarySection(
-                plan: plan, target: primary.metric, groupingMetric: grouping.metric,
+                plan: plan, target: primary.metric, groupingMetric: groupingSeries.metric,
                 grain: grain, grouped: periods.count - excluded.count, inRange: periods.count
             ),
             stratification: stratificationSection(
-                target: primary.metric, groupingMetric: grouping.metric,
+                target: primary.metric, groupingMetric: groupingSeries.metric,
                 grain: grain, stratification: built
             ),
             limitations: groupedLimitationsSection(
-                target: primary.metric, groupingMetric: grouping.metric,
+                target: primary.metric, groupingMetric: groupingSeries.metric,
                 grain: grain, excluded: excluded, grouped: built != nil,
                 outsideBands: built?.outsideBandsCount
             )

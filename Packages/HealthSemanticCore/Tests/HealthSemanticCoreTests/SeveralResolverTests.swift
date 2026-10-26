@@ -14,6 +14,7 @@ import Foundation
 import Testing
 import HealthDataKit
 @testable import SemanticKit
+@testable import SemanticLayerKit
 
 private let reference = ReferenceClock.datasetEnd
 private let calendar = ReferenceClock.calendar
@@ -58,6 +59,27 @@ struct SeveralResolverTests {
         #expect(metrics.count <= 12, "at most twelve measurements in one pack")
         // It names no direction, so nothing is reported as having gone a particular way.
         #expect(built.described == nil)
+    }
+
+    @Test
+    func aCauseQuestionUsingADirectionWordStillDeclinesTheCauseAndNotTheDiagnosis() throws {
+        // "dropped" is one of the phrases that states a direction, so this question fills
+        // `described` exactly as a question quoting its own figures does. The pack used to pick
+        // its refusal on whether `described` was empty, and so handed this the MEDICAL sentence
+        // — a question whose whole subject is a cause was never told the figures cannot show
+        // one. The plan now carries which refusal it takes, so the two cannot be confused.
+        let built = try plan("Why has my sleep dropped over the last two weeks?")
+        #expect(built.declines == .cause)
+        #expect(built.described?[.sleepDuration] == "lower", "the direction is still read")
+        #expect(FactPackBuilder.routeSentence(for: built)
+            == "These figures show what was higher or lower over the same periods. "
+            + "They cannot show what caused any change.")
+
+        // And a question that quotes its own figures to ask for a judgment still gets the other.
+        let medical = try plan("My resting heart rate has increased over the last two weeks — "
+                               + "do I have an infection?")
+        #expect(medical.declines == .medicalJudgment)
+        #expect(FactPackBuilder.routeSentence(for: medical).contains("medical condition"))
     }
 
     @Test
