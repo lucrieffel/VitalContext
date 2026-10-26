@@ -15,8 +15,17 @@ public enum OnDeviceModel {
     /// number measured against this is an estimate and is labelled as one.
     public static let contextWindowTokens = 4_096
 
-    /// InferenceInstructions.text, measured with the same chars-over-4 heuristic.
-    public static let reservedForInstructions = 120
+    /// The instruction text, measured with the same chars-over-4 heuristic.
+    ///
+    /// Was 120, which measured the short string the repo used to send. The contract's narrator
+    /// instructions are about 2,653 tokens, so this rose twentyfold and the pack ceiling below
+    /// fell from roughly 3,646 to 1,113. The contract's own largest pack ceiling is 650, so
+    /// nothing overflows -- but this ceiling is a figure the study reports, and the on-device
+    /// arms have far less headroom than they appear to.
+    ///
+    /// Stated rather than computed because this module does not depend on InferenceKit.
+    /// `theInstructionReserveMatchesTheRealText` fails if the two drift apart.
+    public static let reservedForInstructions = 2_653
     /// A long natural-language question.
     public static let reservedForQuestion = 80
     /// Guided generation still spends the window on what it emits.

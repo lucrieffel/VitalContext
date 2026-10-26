@@ -214,20 +214,47 @@ Pinned by a test, so it is stated rather than rediscovered as a mystery.
 
 ## For Luc — the app
 
-### 🔴 11. Nothing in the repo reads `spec/instructions/` at all
+### ✅ 11. The instruction files are loaded — and this closes your three entries too
 
-Scorecard rows 47, 50 and 51 each say *"load Minh's baseline instructions (`baseline_tool.txt`)
-in place of the old short text"*. Verified: **no Swift, Python or PowerShell file in the repo
-references `spec/instructions/` in any form.** Both arms use the hard-coded strings in
-`InferenceKit/InferenceInstructions.swift`.
+Three scorecard rows asked you to "load Minh's baseline instructions (`baseline_tool.txt`) in
+place of the old short text". **Nothing needs doing on the app side.**
+`InferenceInstructions.baselineText` now IS `baseline_tool.txt`, embedded from the file, and
+`FoundationModelsEngine` already reads that constant — so the on-device tool arm runs the
+contract's text with no change from you. Please rebuild and confirm.
 
-This is not only a missed fix — it means no configuration currently runs on the instructions the
-contract defines, so C1/C2/C4 are not testing the specified prompt.
+Two things to know about it:
 
-I am wiring the loading in Phase 4 of my branch, for the package and the console. The app picks
-it up for free through the package, **but please confirm** once it lands.
+- The texts are generated into Swift by `tools/generate-instructions.py` rather than bundled
+  as a resource, because `InferenceInstructions.text` is read at three non-throwing
+  `LanguageModelSession` call sites that cannot fail today and `Bundle.module` would add a
+  failure mode at each. A test hashes the files on disk and compares, so a stale copy fails the
+  suite instead of reaching a scored run.
+- Everything is normalised to LF first. The contract says "UTF-8, LF line endings, sent byte for
+  byte" and records a sha256 per file; on Windows git's autocrlf gives the working tree CRLF, so
+  the bytes on disk hash to something else entirely. Embedding them as found would have sent the
+  model CRLF text and produced different embedded text on your Mac than on mine.
 
-### 🔴 12. Heads-up: the on-device token ceiling moves a long way
+### 🔴 11c. A2's results are not valid, and were not before this branch either
+
+This is the one worth reading twice.
+
+`spec/README.md`: "**A2 has its own instructions**, which let it count and average its rows.
+The other arms' instructions forbid arithmetic, because every figure is already computed."
+
+The repo had **no daily instruction text at all**. A2 was sent the fact-pack instructions, whose
+first lines were:
+
+> You are given precomputed statistics in the context. Use ONLY those numbers. Never compute,
+> estimate, or infer values yourself; everything you need is already provided.
+
+A2 is the arm that is handed daily rows and has to count and average them. It was being told not
+to do the one thing it exists to measure, in round 1 and in round 2.
+
+`narrator_daily.txt` is now wired to the daily representation, so this is fixed going forward —
+but **any A2 figure already collected measures an arm under the wrong instructions** and should
+not be compared with the others. Flagging to whoever owns the results, not just to Minh.
+
+### ✅ 12. The on-device token ceiling has moved — please read before re-running
 
 `spec/instructions/*.txt` are ~2,700 tokens each. The Swift strings they replace are ~124 and
 ~292. `OnDeviceModel.reservedForInstructions` is **120**, so loading the real text drops
@@ -235,7 +262,7 @@ it up for free through the package, **but please confirm** once it lands.
 
 The contract's own largest pack ceiling is 650, so nothing overflows — but that ceiling is a
 number the study reports, and it affects the on-device arms (C1 and C3) far more than the
-console ones. Flagging before anyone re-runs on it.
+console ones. Done: `OnDeviceModel.reservedForInstructions` is 2,653 and the ceiling is now about 1,113, with a test that fails if the two drift. Nothing overflows, but the on-device arms have a fifth of the headroom they appeared to, and the ceiling is a figure the study reports.
 
 ### 🔴 13. Does the TestFlight build on Frank's phone have the date fixes?
 

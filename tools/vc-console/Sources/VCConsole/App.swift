@@ -576,6 +576,16 @@ struct Settings {
 
     // v2 / LayerConfig
     var representation: LayerConfig.Representation = .full
+
+    /// Which of the contract's three instruction texts this run is given.
+    ///
+    /// A2 reads daily rows and has its own instructions - the only ones that let the model do
+    /// arithmetic - and the no-layer arms drive the tool, so each reads a different document.
+    /// Derived rather than configured, so a run cannot be given the wrong one by accident.
+    var instructionsArm: InferenceInstructions.Arm {
+        if condition == .baseline { return .baselineTool }
+        return representation == .daily ? .daily : .semantic
+    }
     var includeBaselines = true
     var includeProvenance = true
     var includeCoverage = true

@@ -76,7 +76,10 @@ enum ConsolePipeline {
         let usageSink = UsageBox()
         let engine: InferenceEngine = settings.useEcho
             ? EchoEngine()
-            : ClaudeBridgeEngine(endpoint: settings.bridgeURL, modelName: settings.model, usageSink: usageSink)
+            : ClaudeBridgeEngine(
+                endpoint: settings.bridgeURL, modelName: settings.model,
+                arm: settings.instructionsArm, usageSink: usageSink
+            )
         artifacts.modelIdentifier = engine.modelIdentifier
 
         // --- resolve ---
@@ -209,7 +212,8 @@ enum ConsolePipeline {
     /// The model drives the health tool itself: no plan, no pack, no precomputed figures.
     private static func runBaseline(question: String, settings: Settings) async -> TurnArtifacts {
         var artifacts = TurnArtifacts()
-        artifacts.modelIdentifier = "claude-cli-bridge/\(settings.model)+tool"
+        artifacts.modelIdentifier =
+            "claude-cli-bridge/\(settings.model)+tool+\(InferenceInstructions.baselineVersion)"
 
         guard !settings.useEcho else {
             artifacts.error = "the baseline arm needs a model; use :engine claude"

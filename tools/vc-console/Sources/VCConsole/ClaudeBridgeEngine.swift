@@ -17,6 +17,10 @@ import InferenceKit
 struct ClaudeBridgeEngine: InferenceEngine {
     let endpoint: URL
     let modelName: String
+    /// Which instruction text this run is given. A2 reads daily rows and has its own
+    /// instructions, which are the only ones that let the model do arithmetic; sending it the
+    /// fact-pack text would forbid the very thing A2 exists to require.
+    var arm: InferenceInstructions.Arm = .semantic
     /// The protocol's `answer` returns an InferenceOutput, which carries no usage field, so the
     /// model's own token accounting comes back through here when a caller wants it.
     var usageSink: UsageBox? = nil
@@ -25,7 +29,12 @@ struct ClaudeBridgeEngine: InferenceEngine {
 
     // Deliberately distinctive, exactly like EchoEngine's "echo-noop-v0", so a row produced
     // here could never be mistaken for an on-device Foundation Models row.
-    var modelIdentifier: String { "claude-cli-bridge/\(modelName)" }
+    ///
+    /// The instruction version is part of it, so a row can be traced to the text that produced
+    /// it. Device rows have carried this since the beginning; console rows carried nothing.
+    var modelIdentifier: String {
+        "claude-cli-bridge/\(modelName)+\(InferenceInstructions.version(for: arm))"
+    }
 
     func availability() async -> ModelAvailabilityState {
         await client.post("/health", body: ["ping": "1"]) == nil
@@ -40,7 +49,7 @@ struct ClaudeBridgeEngine: InferenceEngine {
         // The app's real instruction text, verbatim from the package, plus a JSON envelope
         // standing in for Foundation Models' guided generation (@Generable).
         let payload: [String: String] = [
-            "instructions": InferenceInstructions.text,
+            "instructions": InferenceInstructions.text(for: arm),
             "question": question,
             "context": context,
             "model": modelName

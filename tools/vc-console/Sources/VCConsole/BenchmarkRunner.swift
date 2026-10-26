@@ -16,6 +16,7 @@
 
 import Foundation
 import HealthDataKit
+import InferenceKit
 import SemanticLayerKit
 
 struct BenchmarkCase {
@@ -303,6 +304,12 @@ enum BenchmarkRunner {
             "rendering": settings.layerConfig.rendering.rawValue,
             "config_hash": settings.layerConfig.hash,
             "model_identifier": artifacts.modelIdentifier,
+            // Which instruction text produced this row. Both columns were added in migration
+            // 0005 with the comment "the hash is what proves a run used the approved text",
+            // and neither had ever been written: every row the console has produced carries
+            // NULL for both.
+            "instructions_version": InferenceInstructions.version(for: settings.instructionsArm),
+            "instructions_sha256": InferenceInstructions.sha256(for: settings.instructionsArm),
             "data_source": settings.source.rawValue,
             "resolve_ms": artifacts.resolveMs,
             "query_ms": artifacts.queryMs,
