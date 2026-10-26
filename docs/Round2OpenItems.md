@@ -8,6 +8,11 @@ Nothing in this file is a complaint about anyone's work. Every item is either a 
 contract does not yet say what to do, or a place where two parts of the repo disagree and I
 had to pick one to keep going.
 
+Items 17 onwards came from a pass over the whole repo on 2026-10-26, after the fixes were in.
+Anything that pass found in vc-console or the semantic layer and that produced a wrong answer
+or a crash is **fixed on this branch**; items 17–26 are what I deliberately did not touch —
+the app, the database, and questions for the contract. **Item 17 is the one to read first.**
+
 **Status key:** 🔴 blocks a benchmark question · 🟡 affects results but not blocking · ⚪️ tidy-up
 
 ---
@@ -270,17 +275,20 @@ Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Ei
 predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
 Neither is checkable from this side.
 
-### ⚪️ 14. My changes do not break your build — verified, not assumed
+### ⚪️ 14. My changes do not break your build — but they do change what the app ANSWERS
 
-`QueryPlan` gained four optional fields and a new `PlanOperation` case, and
+`QueryPlan` gained five optional fields and a new `PlanOperation` case, and
 `FactSection.values` became `[String: Double?]`. I checked the app:
 
 - it reads `plan.operation.rawValue` only, and has **no exhaustive switch** over `PlanOperation`
 - it never references `FactPack`, `FactSection`, `allValues` or any pack type
 
-So nothing needs changing on your side. If you later read pack values, use
-`FactPack.statedValues` (the subset that carries a number) rather than `allValues`, which now
-includes keys the pack deliberately left blank.
+So nothing needs changing for it to **compile**. I originally wrote "nothing needs changing on
+your side", and that was too strong: it is true of the build and false of the behaviour. The app
+now resolves grouped and several-measurement plans and then cannot fetch what they ask for —
+see item 17 below, which is the single most serious thing in this file. If you later read pack
+values, use `FactPack.statedValues` (the subset that carries a number) rather than `allValues`,
+which now includes keys the pack deliberately left blank.
 
 ---
 
@@ -309,7 +317,7 @@ narrow.
 
 ## For Frank — the benchmark files
 
-### 🟡 15. `compare.py` cannot match the eval-2 expected keys yet
+### ✅ 15. `compare.py` now matches the eval-2 expected keys — one thing still to check
 
 Of 81 distinct `expected_values` keys in the VC-003 eval-2 file, exactly one
 (`workout_duration.n_days_in_period`) is a name the fact pack emits. The rest are bespoke per
@@ -321,12 +329,18 @@ That is not a defect in the keys; they describe exactly what each question asks.
 `compare.py` prints 80 yellow "not emitted" lines per case however well the models do.
 
 **Nothing needed from you, and it is done.** compare.py now maps your key names to the ones
-the pack emits, keyed on the `capability` tag already in your files, so the grouped and
-several-measurement questions are auto-checkable without you renaming anything.
+the pack emits, keyed on each case's `capability` tag, so the grouped and several-measurement
+questions are auto-checkable without you renaming anything.
 
-Two things it handles that are worth knowing. The pack keys a group'"'"'s SIZE on the target
+**One thing to confirm, though:** that tag is in the eval-2 files you sent, and **no YAML
+checked into the repo carries one** — not the terminal file and not either per-person file. So
+the alias table is inert against anything in the repo and only takes effect on your files. If
+the tag is not in the copies you actually run, the mapping does nothing and you will see the 80
+"not emitted" lines again. Worth a quick grep for `capability:` before the next pass.
+
+Two things it handles that are worth knowing. The pack keys a group's SIZE on the target
 metric while your keys often key it on the grouping metric, so some aliases change the metric
-as well as the qualifier. And some differences run the other way round: the pack'"'"'s delta is
+as well as the qualifier. And some differences run the other way round: the pack's delta is
 always the upper group minus the lower, while `delta_short_minus_long_bpm` is the lower minus
 the upper — those carry a sign flip, and the output says so when it applies one, because
 getting it wrong would turn a correct answer into a failing one with the right magnitude.
@@ -342,6 +356,179 @@ structural reason.
 trailing comma from a copied table cell, and 5 are still `null`. `compare.py` now parses and
 reports these rather than raising on them, so they are visible in the output — but they are
 worth fixing at source.
+
+---
+
+## From the full-repo audit (2026-10-26)
+
+A pass over the whole repo looking for bugs and for places where two parts of it disagree.
+Everything in vc-console or the semantic layer that produced a wrong answer or a crash is
+**fixed** on this branch. What is below is what I did not touch — the app, the database, and
+contract questions — plus two corrections to this file itself. Every claim here I checked by
+reading the code, not by inference; file and line are given so you can disagree with me.
+
+### 🔴 17. For Luc — the app answers every grouped question with the wrong thing
+
+This is the most serious item in this file, and it is new because the layer moved, not because
+anything in the app broke.
+
+`PipelineRunner.swift:83-91` resolves the question and then queries **exactly two** things: the
+primary window and the comparison window. The resolver now also produces:
+
+- `plan.stratifyBy` — a grouped question ("how did my sleep differ between the thirds of weeks
+  I exercised most and least") needs the SECOND measurement's daily series
+- `plan.metrics` with several entries — a cause or stated-measurement question needs each
+  measurement over both periods
+
+Neither is fetched. The pack is then built with `grouping: nil` and `measurements: []`, so
+before this branch it fell through to the ordinary primary section and the app answered a
+grouped question **with one overall average over the whole window** — no groups, no mention
+that the question had not been answered.
+
+I fixed the layer half: `FactPackBuilder.groupedSections` no longer returns nil for a grouped
+plan with no grouping series. It now emits the stratification section saying *"The days were not
+split into thirds, because too few days have both X and Y"*, so the app's answer is at least
+honest about what it did not do. **It is still not an answer to the question**, and that part is
+yours: the app has to query `plan.stratifyBy.metric` over the primary window (with
+`spec.lagDays` applied to the start) and pass it as `grouping:`, and loop `plan.metrics` for the
+several-measurement case. `ConsolePipeline.runSemantic` (`tools/vc-console/Sources/VCConsole/Pipeline.swift:109-156`)
+is the working version — about 30 lines, and it is deliberately written to mirror yours.
+
+### 🔴 18. For Luc — "across my full record" abstains in the app and answers in the console
+
+`HealthDataSource.recordExtent()` has a protocol default of `nil` (`Protocols.swift:23`), and
+the **only** implementation in the repo is the console's (`BridgeDatasetSource.swift:76`). The
+app's sources do not override it, and `PipelineRunner.swift:83` calls the three-argument
+`resolve(question:now:priorContext:)`, which passes no `recordStart` at all.
+
+So every "whole record" question throws `recordExtentUnknown` on device and abstains. That is
+the SAFE failure — it was designed to abstain rather than answer about some other window — but
+it means the app and the console give different answers to the same question, which makes any
+comparison between an app run and a console run unsound for those cases. Implementing it on
+`SupabaseDatasetSource` is a `dataset_person` read of `record_start`/`record_days`, which the
+bridge already does.
+
+### 🔴 19. For Luc — A2 on device is still on the wrong instructions (extends item 11c)
+
+Item 11c said A2's results were invalid because the arm was given the fact-pack instructions,
+which say *"never compute, estimate, or infer values yourself"*, while A2 exists precisely to
+make the model count daily rows. I fixed that **in the console only** —
+`InferenceInstructions.text(for:)` exists and `ClaudeBridgeEngine` uses it.
+
+`FoundationModelsEngine` does not. Lines 43 and 64 both read `InferenceInstructions.text`
+unconditionally, so an A2 run on device still gets the semantic text. My note said this was
+fixed; it is fixed for console rows and not for device rows, and I should have been clearer.
+The change is to thread the arm into the engine and call `text(for:)`.
+
+### 🟡 20. For Luc — the app's fact pack is pinned to the real clock and the host calendar
+
+`makeContextBuilder(.factPack)` builds `LayerConfig(representation: .full, referenceDate: Date())`
+(`ContextBuilders.swift:141`), and `FactPackBuilder`'s calendar defaults to `.current`. Against a
+dataset fixed at 2026-09-20 in America/Los_Angeles, that renders every window's dates in the
+device's zone and prices the pack against today's date. The console passes
+`settings.resolveNow` and `ReferenceClock.calendar` for exactly this reason. The comment two
+lines above already says individual callers should construct `FactPackContextBuilder` with their
+own config, so this may just be the app taking the convenience path.
+
+### ⚪️ 21. For Luc — the Inspector measures the pack against 4,096 tokens, not 1,113
+
+`ModelLimits.contextWindowTokens` is 4,096 (`VitalContext/App/Utils/ModelLimits.swift:8`), and
+the package's own `OnDeviceModel.defaultContextBudget` is **1,200** with a measured ceiling well
+below the window. A pack that the Inspector shows as comfortably inside the window can still not
+fit on device. See item 12 for the measured figure.
+
+### 🔴 22. For whoever owns the database — migration 0005 cannot complete
+
+`backend/migrations/0005_benchmark_runs.sql:124` ends with:
+
+```sql
+join public.benchmark_questions q on q.id = r.benchmark_id;
+```
+
+`supabase/migrations/20260929_benchmark_eval.sql:16-19` does `drop table if exists
+public.benchmark_questions cascade` and recreates it with `question_id text primary key` — there
+is **no `id` column any more**. So `create or replace view public.benchmark_summary` fails with
+"column q.id does not exist", and that view does not exist in the live database. If the file is
+run as one transaction, none of 0005's `alter table ... add column` statements landed either,
+and `0006_model_usage.sql` selects several of those columns (`reported_output_tokens`,
+`model_calls`, `reported_api_ms`). 0006's own join is correct — it joins on
+`person_id + question_norm`, the same join the team's view uses.
+
+Two related things while I was in there:
+
+- **`condition_summary.accuracy` has been NULL for every row ever written.** `0003_views.sql:10`
+  computes `avg((is_correct)::int)`, and **nothing in the repo writes `is_correct`** — not the
+  app, not the console, not the bridge. I grepped all three.
+- **There are two migration directories with no shared ordering**: `backend/migrations/`
+  (0001–0006) and `supabase/migrations/` (dated). The dated file drops and rebuilds a table the
+  numbered ones depend on, so which was applied when is not recoverable from the filenames.
+
+### 🟡 23. For the team — console-pushed rows are mostly blank in `v_benchmark_results`
+
+The view selects eleven flat columns from `query_runs`: `metric`, `answer_value`,
+`answer_direction`, `result_summary`, `result_unit`, `coverage_observed`, `coverage_expected`,
+`coverage_missing`, `prompt_tokens`, `completion_tokens`, `total_tokens`
+(`20260929_benchmark_eval.sql:140-158`).
+
+The console writes none of them. `BenchmarkRunner.record()` writes the same facts as **nested
+JSON** — `query_plan`, `health_result`, `structured_answer` — and `push_runs` upserts the record
+through unchanged, so a pushed run appears in the view with its `answer_text` and `expected_answer`
+side by side and every flat field null. The data is in the row, under a different shape.
+
+I have not flattened them, because which shape the team wants is the team's call: either the
+console flattens on push, or the view reads the JSON (`r.structured_answer->>'value'`). Say
+which and it is a short change either way.
+
+Also: `push_runs` strips `status` (the column does not exist), and an **abstained** run then
+looks like an answered one — its `answer_text` is the abstain message and it carries no
+`error_type`. An errored run is still identifiable by `error_type`. Fixing that needs somewhere
+to put it, which is a schema decision rather than a bug I can fix alone.
+
+### 🟡 24. For Minh — four more contract disagreements the code has to pick a side on
+
+Each of these is a place where the code and `spec/` do not agree. I kept the code as it is and
+flagged it in the source; none is a guess about what you meant.
+
+| | Where | The disagreement |
+|---|---|---|
+| Qualifiers outside the closed list | `FactPackBuilder.swift` (zero-vs-missing), `+Several.swift` | `recorded_zero_days`, `recorded_positive_days`, `missing_days` and `as_described` are emitted and are not in `display_conventions`' qualifier list, so a pack that answers SET-11-Q2 or a stated-measurement question fails its own schema. Items 7 and 6 cover two of these; the zero/missing three are new. |
+| Enum raw values | `FactPack.swift`, `Query.swift` | `SectionStatus.dropped` against the schema's `droppedForBudget`; `PlanOperation.comparison` against `compare`; the schema has `notInRepresentation` and we have no case for it. A consumer validating our JSON against `fact_pack.schema.json` rejects it. |
+| `metrics_allowed` | `fact_pack.schema.json` | The cause pack emits nine metric ids in one pack; the schema's `metrics_allowed` for that question class does not admit them all. |
+| The sleep unit on the wire | `HealthResult.unit` | The pipeline carries sleep in **hours** and the contract's canonical unit is minutes. The pack canonicalises before emitting, so the pack is right — but `result_unit` reaches `query_runs` and the view as `"hr"`, beside figures in minutes. |
+
+### ⚪️ 25. Dead code and switches that cannot be reached
+
+Not bugs, but each one is a thing a reader will assume is live:
+
+- **The baseline section is unreachable from every production caller.** `FactPackBuilder.build`
+  takes a `baseline:` window, and `FactPackContextBuilder` (the only path the app uses) cannot
+  pass one — the `ContextBuilder` protocol has no parameter for it, which its own doc comment
+  says. So A4 and A3 differ by provenance and limitations only, not by the baseline, and
+  SET-07-Q2 is blocked for exactly this reason (see `blocked.yaml`).
+- `PackIntent.forOperation` and `LayerConfig.allows(.stratification)` are never called.
+- `tokenBudgetOverride` is always set by the console (`Settings.tokenBudget`), so the contract's
+  per-intent ceilings never apply to a console run — including the relationship budget that
+  `PackIntent.forOperation` exists to grant.
+- `LayerConfig.ablation` and `rendering` are never varied by any runner; `degradedContext` was
+  unsettable until this branch.
+- `MetricRegistry.aliases` is dead, and now contradicts the resolver on "workout"/"exercise".
+- `/answer_key` in the bridge is called by nothing (`compare.py` reads the YAML directly), and
+  `blocked_conditions`, `case_ids`, `record_days` and `BenchmarkCase.metrics` are plumbed and
+  unread.
+
+### ⚪️ 26. Test gaps worth knowing about
+
+Four tests are named for behaviour they do not check, which is worse than no test because the
+name reads as coverage:
+
+- `theGroupedPackGetsTheWiderRelationshipBudget` — asserts the budget constant, not that a
+  grouped pack is built with it (it is not; see item 25).
+- `aGroupOfFewerThanFiveDoesNotGroup` — passes because the window is below the 15-period floor,
+  so the per-bucket floor it names is never reached.
+- `theNarratorInstructionsForbidArithmeticAndTheDailyOnesDoNot` — checks the two texts differ,
+  not which one any arm is given (item 19 is why that matters).
+- `aPlanWithNoGroupingSeriesDoesNotInventGroups` — **asserted the opposite of its own comment**
+  and so pinned the bug in item 17. Fixed and renamed on this branch.
 
 ---
 
@@ -366,3 +553,9 @@ Each of these is written into the source at the point it applies, so none of the
 | Breathing rate counts in days, not nights (the contract's `sleep_metrics` is the six `sleep_*` ids) | `MetricID.swift` | Minh |
 | "last year" deliberately NOT a recognised phrase (ambiguous, and it swallows longer phrases) | `BaselineSemanticResolver+Periods.swift` | Minh |
 | The record's extent comes from the data source, not the clock | `Protocols.swift` | team |
+| A grouped or several-measurement pack's limitations section is REQUIRED, not ablatable, so the refusal survives A3 and A2 | `FactPackBuilder.swift` | Minh |
+| `declines` on the plan decides the refusal sentence, rather than inferring it from `described` | `Query.swift` | Minh |
+| No `delta_pct` for a bedtime: a percentage of a time of day has no zero to be a proportion of | `FactPackBuilder.swift` | Minh |
+| Three or more named bands are "groups", never "thirds", and are numbered rather than ranked | `FactPackBuilder+Grouped.swift` | Minh |
+| `blocked.yaml` is the only authority on skipping, for a Supabase run and a YAML run alike, with the person prefix stripped | `blocked.yaml`, `vc_bridge.py` | Frank / team |
+| A baseline run records no pack configuration and no `config_hash`, rather than the semantic arm's | `BenchmarkRunner.swift` | team |
