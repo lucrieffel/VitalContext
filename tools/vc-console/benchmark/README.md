@@ -90,17 +90,26 @@ Every record carries a `config_hash`. Group by it for the ablation matrix.
 with the reason. Those are **skipped, not scored zero** — a metric the layer does not
 implement is a gap in the implementation, not a wrong answer, and a zero hides that.
 
+As of 2026-10-26, verified case by case against each question's own text with the bridge
+running:
+
 ```
-semantic      6 of 24
-baseline     12 of 24
-intersection  6
+semantic     15 of 24
+baseline     21 of 24
+intersection 15
 ```
 
 **Accuracy Recovery must be computed over the intersection.** The arms do not share a runnable
 set, so the extra baseline cases are diagnostics, not formula inputs.
 
 That file is about *our code*, not the benchmark, which is why it is here and not in
-`benchmark_questions`. Our coverage gaps should never look like benchmark content.
+`benchmark_questions`. Our coverage gaps should never look like benchmark content — and for the
+same reason the three YAML files in this folder no longer carry `blocked:` markers of their own.
+They did, written in October and never revised, so a run against a YAML file skipped six cases
+that a `-Cases db` run executed. `blocked.yaml` is the only authority for both routes; for a
+per-person file the bridge strips the `VC003-` prefix, because whether an arm can express a
+question does not depend on whose data it is. A case the file judges neither way fails the run
+rather than defaulting to unblocked.
 
 ## Reading the output
 
@@ -145,14 +154,23 @@ express. `spec/OPEN_ITEMS.md` used to track this and no longer exists. As of 202
 
 - `deep_sleep_minutes` and `rem_sleep_minutes` have no `HealthMetric` case. The other dataset
   measures all do, including `workout_duration`, which is DISTINCT from `exercise_minutes` and
-  is what the answer keys score "exercise" and "workout" questions on.
-- `BaselineSemanticResolver` still maps "workout" to `.exerciseTime`, so the semantic arm would
-  answer those questions about the wrong measure. Pending.
-- `stratifiedCompare` and `sourceBreakdown` are not implemented, which is what blocks the
-  grouping questions for the semantic arm.
-- One question resolves to one metric in the semantic arm (J07).
-- No "six months" or "full record" period token in the resolver; absolute calendar dates DO
-  parse now.
+  is what the answer keys score "exercise" and "workout" questions on. `walking_distance` and
+  `vo2_max` have no case either, so a cause question carries nine of the contract's eleven
+  measurements.
+- `sourceBreakdown` is not implemented, and `HealthResult` carries source names with no
+  per-period first-seen dates, so neither arm can say when a device changed (SET-11-Q1, B24).
+- A plan can carry several measurements, but only to REPORT each over one pair of periods.
+  Intersecting them — the days on which all three are absent at once — is a different operation
+  and is not implemented (J07, SET-05-Q1).
+- Grouping by a second measurement IS implemented, in thirds or at the question's own cut-offs,
+  at day or week grain. A calendar-categorical split (weekday against weekend) is not a form
+  the contract has, which is what still blocks SET-04 (raised with Minh).
+- Periods: relative phrases, absolute calendar dates, month parts, "six months" and the whole
+  record all resolve. A phrase outside the table ABSTAINS rather than silently becoming the
+  default seven days. The whole record is not yet available as a COMPARISON window, which is
+  what blocks SET-07-Q1.
+- `BaselineSemanticResolver` maps "workout" to `.workoutDuration` and the bare word "exercise"
+  to it as well, which is what the answer keys score. Fixed 2026-10-26.
 - The baseline tool reaches 400 days, the whole record. It capped at 90 until 2026-10-26, which
   is why round-2 runs show the model declining for a limit of the tool rather than of the data.
 - Means are the equal-weight mean of daily values by default, matching the oracle.

@@ -43,6 +43,40 @@
 # being edited on inference, and an unblocked case that then fails to resolve scores zero
 # instead of being skipped.
 # Accuracy Recovery must be computed over the INTERSECTION, or the arms are not comparable.
+#
+# THIS FILE IS THE ONLY AUTHORITY ON BLOCKING, for a Supabase run and a YAML-file run alike.
+# The three benchmark YAMLs used to carry `blocked:` markers of their own, written in October
+# and never revised — they still said sleep_efficiency had no HealthMetric case and that the
+# tool capped at 90 days — so a default bench.ps1 run skipped six cases that work while
+# `-Cases db` ran them. Those markers are gone; the bridge reads this file for both routes.
+#
+# A per-person file asks the same question of another person (VC003-SET-01-Q1 is SET-01-Q1
+# for VC-003), and whether an arm can EXPRESS a question does not depend on whose data it is,
+# which those files say in their own headers. So the person prefix is stripped and the
+# judgement below applies.
+#
+# `runs` is the other half of the judgement and is not decoration: a case in neither map is a
+# case nobody has judged, and the bridge refuses the run rather than letting it default to
+# unblocked. `cases` and `runs` together are the 24 official questions, 9 + 15.
+
+# Judged to run in both arms. The comments against each one in `cases` below say what was
+# checked; these are the ids, so the check is machine-readable rather than prose.
+runs:
+  - SET-01-Q1
+  - SET-01-Q2
+  - SET-02-Q1
+  - SET-02-Q2
+  - SET-03-Q1
+  - SET-03-Q2
+  - SET-05-Q2
+  - SET-06-Q1
+  - SET-06-Q2
+  - SET-08-Q1
+  - SET-08-Q2
+  - SET-09-Q1
+  - SET-09-Q2
+  - SET-10-Q1
+  - SET-11-Q2
 
 cases:
 

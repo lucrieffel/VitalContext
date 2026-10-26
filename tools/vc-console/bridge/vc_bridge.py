@@ -375,6 +375,12 @@ def fetch_benchmark_cases(blocked_path=None):
     express is a property of THIS implementation, not of the benchmark. Keeping them out of
     the shared table means our coverage gaps never look like benchmark content.
     """
+    # Read before the network call: a missing or broken blocked.yaml fails the run here rather
+    # than after 24 questions have been answered against the wrong set of skips.
+    blocked, runs, blocked_error = _read_blocked(blocked_path)
+    if blocked_error:
+        return {"error": blocked_error}
+
     rows, error = supabase_select("benchmark_questions", [
         # Note the absent column: expected_answer.
         ("select", "question_id,set_id,question_no,person_id,split,metrics,critical,question_text,max_score"),
@@ -383,11 +389,20 @@ def fetch_benchmark_cases(blocked_path=None):
     if error:
         return {"error": error}
 
-    blocked = _read_blocked(blocked_path)
+    # A question in neither map has not been judged by anyone. Defaulting it to unblocked is
+    # the silent failure above in another guise, so it is named and the run refused.
+    unjudged = [
+        row.get("question_id") for row in rows or []
+        if blocking_marker(row.get("question_id"), blocked, runs) is None
+    ]
+    if unjudged:
+        return {"error": "blocked.yaml judges neither way on " + ", ".join(sorted(unjudged))
+                         + "; add each to `cases` or to `runs`"}
+
     cases = []
     for row in rows or []:
         question_id = row.get("question_id")
-        marker = blocked.get(question_id, {})
+        marker = blocking_marker(question_id, blocked, runs) or {}
         cases.append({
             "case_id": question_id,
             "set_id": row.get("set_id"),
@@ -413,23 +428,63 @@ def fetch_benchmark_cases(blocked_path=None):
     }
 
 
+#: A case id with an optional person prefix: VC003-SET-01-Q1 is SET-01-Q1 asked of VC-003.
+OFFICIAL_CASE_ID = re.compile(r"^(?:VC\d{3}-)?(SET-\d{2}-Q\d+)$")
+
+
 def _read_blocked(path=None):
-    """{question_id: {blocked: {...}, blocked_reason: {...}}} from benchmark/blocked.yaml."""
+    """The blocking judgements: ({case_id: marker}, {case_id judged to run}, error).
+
+    An ERROR, never an empty dict. Every failure here used to return {}, and an empty map
+    UNBLOCKS all 24 cases: the nine the semantic arm cannot express would then run, fail to
+    resolve, and score zero instead of being skipped — which this file's own header calls worse
+    than leaving them skipped, and which quietly moves the Accuracy Recovery denominator. A
+    missing PyYAML did it silently, and so did a missing file, a wrong path and a parse error.
+    load_benchmark already refuses loudly for exactly these; this now matches it.
+    """
     try:
         import yaml
     except ImportError:
-        return {}
+        return None, None, "PyYAML is not installed, so blocked.yaml cannot be read: pip install pyyaml"
+
     resolved = path or os.path.join(WORKDIR, "benchmark", "blocked.yaml")
     if not os.path.isabs(resolved):
         resolved = os.path.join(WORKDIR, resolved)
     try:
         with open(resolved, "r", encoding="utf-8") as handle:
-            return (yaml.safe_load(handle) or {}).get("cases", {}) or {}
-    except OSError:
+            document = yaml.safe_load(handle) or {}
+    except OSError as error:
+        return None, None, f"blocked.yaml could not be read ({resolved}): {error}"
+    except Exception as error:  # yaml.YAMLError and friends
+        return None, None, f"blocked.yaml could not be parsed ({resolved}): {error}"
+
+    if not isinstance(document, dict) or "cases" not in document:
+        return None, None, f"blocked.yaml has no top-level `cases` ({resolved})"
+    cases = document.get("cases") or {}
+    runs = document.get("runs") or []
+    if not isinstance(cases, dict) or not isinstance(runs, list):
+        return None, None, f"blocked.yaml: `cases` must be a map and `runs` a list ({resolved})"
+
+    runs = set(runs)
+    both = sorted(runs & set(cases))
+    if both:
+        return None, None, f"blocked.yaml contradicts itself: {', '.join(both)} is in cases AND runs"
+    return cases, runs, None
+
+
+def blocking_marker(case_id, blocked, runs, fallback=None):
+    """One case's marker, from blocked.yaml, with the person prefix stripped.
+
+    A case blocked.yaml has never heard of falls back to whatever the caller has — which is
+    nothing for the Supabase route, where an unjudged case is refused outright.
+    """
+    match = OFFICIAL_CASE_ID.match(case_id or "")
+    key = match.group(1) if match else case_id
+    if key in blocked:
+        return blocked[key]
+    if key in runs:
         return {}
-    except Exception as error:
-        print(f"  blocked.yaml could not be parsed: {error}", flush=True)
-        return {}
+    return fallback
 
 
 def push_runs(records, case_ids=None):
@@ -614,6 +669,16 @@ def load_benchmark(path):
     if not isinstance(document, dict) or "cases" not in document:
         return {"error": "not a benchmark file: no top-level 'cases'"}
 
+    # Blocking comes from blocked.yaml here too, so a file run and a Supabase run skip the same
+    # cases. These files carried their own `blocked:` markers, written in October and never
+    # revised — still claiming sleep_efficiency has no HealthMetric case and that the tool caps
+    # at 90 days — so the default bench.ps1 run skipped six cases that work while `-Cases db`
+    # ran them. The markers are gone from the files; a case blocked.yaml has not judged (the
+    # per-person refusal questions) keeps whatever the file says, which is now nothing.
+    blocked, runs, blocked_error = _read_blocked()
+    if blocked_error:
+        return {"error": blocked_error}
+
     meta = document.get("benchmark", {}) or {}
     cases = []
     for raw in document.get("cases") or []:
@@ -622,6 +687,10 @@ def load_benchmark(path):
         # process must not touch it. load_answer_key is the only reader, and only the scorer
         # calls that. (Team rule, 2026-10-26.)
         model_input = raw.get("model_input", {}) or {}
+        marker = blocking_marker(
+            raw.get("case_id"), blocked, runs,
+            fallback={"blocked": raw.get("blocked"), "blocked_reason": raw.get("blocked_reason")},
+        ) or {}
         cases.append({
             "case_id": raw.get("case_id"),
             "set_id": raw.get("set_id"),
@@ -638,8 +707,8 @@ def load_benchmark(path):
             # arms have different capabilities: the baseline arm does not use the resolver at
             # all, so "the resolver cannot parse absolute dates" is not a reason to skip a case
             # for it. The runner resolves this against the condition it is running.
-            "blocked": raw.get("blocked"),
-            "blocked_reason": raw.get("blocked_reason"),
+            "blocked": marker.get("blocked"),
+            "blocked_reason": marker.get("blocked_reason"),
             # Which conditions the block applies to, e.g. ["semantic"]. Absent means every
             # condition. Skip metadata, not an answer and not a hint — the model never sees it.
             "blocked_conditions": raw.get("blocked_conditions"),

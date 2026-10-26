@@ -464,9 +464,11 @@ public struct FactPackBuilder: Sendable {
     /// point of the switch.
     ///
     /// The pack does NOT defer to `result.summary` for a mean. That figure carries whatever
-    /// weighting the source applied, and the source weights each day by how many readings the
-    /// watch took, so fully worn days count more than partly worn ones (NormalizationFlags
-    /// .dailyWeightedMean, off by default). It is a real difference, not a rounding one:
+    /// weighting the source applied: with `NormalizationFlags.dailyWeightedMean` OFF, the source
+    /// returns a sample-weighted mean over the interval, so fully worn days count for more than
+    /// partly worn ones. The flag is ON by default and ON is the equal-weight mean — this
+    /// comment used to say the opposite — but the pack has to be right whichever way a run sets
+    /// it, so the headline is computed here. It is a real difference, not a rounding one:
     /// VC-005's 28-day steps came out 5,746 sample-weighted against 5,245 equal-weight, and
     /// the benchmark key is the latter. Computing the headline here keeps the pack right
     /// whichever way that flag is set. (scorecard: "the wrong kind of average")
