@@ -157,6 +157,39 @@ def parse_json_object(text):
         return None
 
 
+#: A number written with thousands separators and nothing else: "5,245" or "-1,234.5".
+#: Deliberately strict, so a decimal comma ("7,5") is never read as seventy-five.
+THOUSANDS = re.compile(r"^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
+
+
+def as_number(value):
+    """The model's headline figure as a float, however it wrote it, or None.
+
+    Two ways this used to lose a figure that the model got right.
+
+    A numeric STRING was dropped. `isinstance(value, (int, float))` is False for "5245", so a
+    model answering `"value": "5245"` had its headline recorded as null and the row scored as
+    having produced no number — while the comment beside that check said numeric strings were
+    being coerced.
+
+    A boolean was kept. `bool` is a subclass of `int` in Python, so `"value": true` passed that
+    same check and was stored as the number 1.0, which is a figure the model never gave.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if THOUSANDS.match(text):
+            text = text.replace(",", "")
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    return None
+
+
 def call_claude(instructions, question, context, model):
     prompt = (
         f"{instructions}\n\n"
@@ -177,16 +210,29 @@ def call_claude(instructions, question, context, model):
         return {"prose": raw["text"], "value": None, "unit": None,
                 "direction": "notApplicable", "insufficientData": False, "usage": usage}
 
-    value = answer.get("value")
-    return {
-        "prose": str(answer.get("prose", "")),
-        # Swift reads this as Double; ints and numeric strings both need coercing.
-        "value": float(value) if isinstance(value, (int, float)) else None,
+    raw_prose = answer.get("prose")
+    # Not str(): a null prose became the literal string "None", which is then scored as the
+    # model's answer. The baseline path has always done this correctly.
+    prose = raw_prose.strip() if isinstance(raw_prose, str) else ""
+
+    reply = {
+        "prose": prose,
+        "value": as_number(answer.get("value")),
         "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
         "direction": answer.get("direction", "notApplicable"),
         "insufficientData": bool(answer.get("insufficientData", False)),
         "refused": False,
+        # The model's own accounting. This was returned only when the reply failed to parse, so
+        # the semantic arm recorded usage on no run that worked: results.json carries
+        # reported_usage on 0 of 10 rows where the baseline file carries it on 12 of 12, and the
+        # cost half of the research question was unmeasured for the arm the study is about.
+        "usage": usage,
     }
+    # An answer with no prose is a defective run, not an empty answer: reported, never patched,
+    # because writing a sentence here would score text the model never produced.
+    if not prose:
+        reply["warning"] = "model returned an answer object with no prose"
+    return reply
 
 
 # ---------------------------------------------------------------------------
@@ -514,7 +560,7 @@ def call_claude_baseline(request):
         prose = raw_prose.strip() if isinstance(raw_prose, str) else ""
         reply = {"usage": usage, "answer": {
             "prose": prose,
-            "value": float(value) if isinstance(value, (int, float)) else None,
+            "value": as_number(value),
             "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
             "direction": answer.get("direction", "notApplicable"),
             "insufficientData": bool(answer.get("insufficientData", False)),
@@ -525,9 +571,18 @@ def call_claude_baseline(request):
         if not prose:
             reply["warning"] = "model returned an answer object with no prose"
         return reply
-    # Neither shape: treat whatever came back as prose rather than failing the turn.
-    return {"answer": {"prose": raw["text"][:400], "value": None, "unit": None,
-                       "direction": "notApplicable", "insufficientData": False}}
+    # Neither shape: treat whatever came back as prose rather than failing the turn, and say so.
+    #
+    # The forced round reaches here whenever the model answers with a tool call — its budget is
+    # spent, so the call is not honoured and the object is not an answer. Without the warning
+    # the row stored a line of raw JSON as the model's prose and scored as an ordinary answer,
+    # and without the usage the round's tokens went unaccounted for.
+    return {
+        "usage": usage,
+        "warning": "model replied in neither shape; raw text stored as prose",
+        "answer": {"prose": raw["text"][:400], "value": None, "unit": None,
+                   "direction": "notApplicable", "insufficientData": False},
+    }
 
 
 # ---------------------------------------------------------------------------

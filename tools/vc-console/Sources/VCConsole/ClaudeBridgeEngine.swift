@@ -24,6 +24,9 @@ struct ClaudeBridgeEngine: InferenceEngine {
     /// The protocol's `answer` returns an InferenceOutput, which carries no usage field, so the
     /// model's own token accounting comes back through here when a caller wants it.
     var usageSink: UsageBox? = nil
+    /// The bridge's own report that a run was defective, by the same route and for the same
+    /// reason: InferenceOutput has nowhere to put it.
+    var warningSink: WarningBox? = nil
 
     private var client: BridgeClient { BridgeClient(endpoint: endpoint) }
 
@@ -68,6 +71,7 @@ struct ClaudeBridgeEngine: InferenceEngine {
 
         let latency = start.duration(to: clock.now)
         usageSink?.set(ModelUsage.from(reply["usage"] as? [String: Any]))
+        warningSink?.add(reply["warning"] as? String)
 
         if let error = reply["error"] as? String {
             return InferenceOutput(

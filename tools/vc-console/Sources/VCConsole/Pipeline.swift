@@ -74,11 +74,12 @@ enum ConsolePipeline {
         let clock = ContinuousClock()
         let flags = settings.flags
         let usageSink = UsageBox()
+        let warningSink = WarningBox()
         let engine: InferenceEngine = settings.useEcho
             ? EchoEngine()
             : ClaudeBridgeEngine(
                 endpoint: settings.bridgeURL, modelName: settings.model,
-                arm: settings.instructionsArm, usageSink: usageSink
+                arm: settings.instructionsArm, usageSink: usageSink, warningSink: warningSink
             )
         artifacts.modelIdentifier = engine.modelIdentifier
 
@@ -201,6 +202,7 @@ enum ConsolePipeline {
         artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
         artifacts.output = output
         artifacts.modelUsage = usageSink.take()
+        artifacts.warnings += warningSink.take()
 
         // Measurement mode only: the grounding rate has to reflect unmodified model
         // behaviour, so nothing is regenerated or replaced on a failure.
