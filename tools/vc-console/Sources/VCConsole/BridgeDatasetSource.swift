@@ -43,11 +43,13 @@ struct BridgeDatasetSource: HealthDataSource {
 
     private var calendar: Calendar { ReferenceClock.calendar }
 
-    /// The ten measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
-    /// The other six dataset measures have no enum case yet.
+    /// The eleven measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
+    /// The other five dataset measures have no enum case yet.
     ///
-    /// The app's SupabaseDatasetSource.variableID is the same map and still has the original
-    /// seven; adding the three below there is Luc's half of the missing-metrics fix.
+    /// The same map as the app's SupabaseDatasetSource.variableID, which Luc keeps in step.
+    /// Both switches are exhaustive on purpose: a metric added to the enum breaks this file
+    /// until it is mapped, rather than silently reporting the measure as absent from the
+    /// dataset. workoutDuration arrived that way and did exactly that.
     static func variableID(for metric: HealthMetric) -> String? {
         switch metric {
         case .stepCount: return "steps"
@@ -60,6 +62,10 @@ struct BridgeDatasetSource: HealthDataSource {
         case .sleepEfficiency: return "sleep_efficiency"
         case .respiratoryRate: return "respiratory_rate"
         case .sleepOnsetTime: return "sleep_onset_time"
+        // Time in recorded workouts, NOT Apple exercise minutes (.exerciseTime -> the separate
+        // exercise_minutes variable). The benchmark keys score "exercise" and "workout"
+        // questions on this one. (scorecard round 2)
+        case .workoutDuration: return "workout_duration"
         }
     }
 

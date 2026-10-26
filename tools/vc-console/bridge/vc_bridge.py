@@ -74,22 +74,37 @@ def subprocess_env():
 
 def run_cli(prompt, model):
     """One `claude -p` invocation. Returns {"text": ...} or {"error": ...}."""
-    command = [CLAUDE, "-p", prompt, "--output-format", "json", "--max-turns", "1"]
+    # The prompt goes in on STDIN, not as an argv element.
+    #
+    # Windows caps a whole command line at 32,767 characters (CreateProcess), and the baseline
+    # loop accumulates every tool result into the next round's prompt. That was comfortable
+    # while the tool capped at 90 days, but it now reaches 400: one 400-day dailySeries
+    # rendering is about 8,800 characters, so by the third or fourth call the prompt passes the
+    # limit and the call fails for the length of the argument rather than for anything about
+    # the question. `claude -p` with no positional prompt reads it from stdin instead.
+    command = [CLAUDE, "-p", "--output-format", "json", "--max-turns", "1"]
     if model:
         command += ["--model", model]
 
     try:
         completed = subprocess.run(
-            command, capture_output=True, text=True, timeout=150,
+            command, input=prompt, capture_output=True, text=True, timeout=150,
             env=subprocess_env(), cwd=WORKDIR,
             # text=True alone decodes with the LOCALE encoding, which is cp1252 on Windows
             # while the CLI emits UTF-8. Every en-dash, em-dash and accented character in an
-            # answer came back double-encoded ("Aug 24 â€“ Sep 20") and was written to the
+            # answer came back double-encoded ("Aug 24 – Sep 20") and was written to the
             # results file and pushed to Supabase that way.
             encoding="utf-8", errors="replace",
         )
     except subprocess.TimeoutExpired:
         return {"error": "claude CLI timed out after 150s"}
+    except OSError as error:
+        # The process could not be started at all: the CLI is not on PATH, or Windows
+        # refused the command line. Unhandled, this propagated out of the request handler
+        # and the console reported the bridge as unreachable, which sent anyone debugging it
+        # to the wrong place. WinError 206 in particular says "the filename or extension is
+        # too long", which reads as a bad path to the executable and is not.
+        return {"error": f"could not start the claude CLI ({CLAUDE}): {error}"}
 
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()[:400]
@@ -400,7 +415,7 @@ def push_runs(records, case_ids=None):
         # is for the team by definition.
         row["shared"] = True
         # Columns that exist only in the result file, not in the table.
-        for key in ("case_id", "set_id", "split", "critical", "max_score",
+        for key in ("case_id", "set_id", "split",
                     "blocked", "blocked_reason", "status", "tool_calls", "warnings"):
             row.pop(key, None)
         rows.append(row)
@@ -543,8 +558,11 @@ def load_benchmark(path):
     meta = document.get("benchmark", {}) or {}
     cases = []
     for raw in document.get("cases") or []:
+        # evaluator_only is NOT read here, not even for metadata. It is filled in by hand so
+        # the team has one place to compare the console's output against, and the answering
+        # process must not touch it. load_answer_key is the only reader, and only the scorer
+        # calls that. (Team rule, 2026-10-26.)
         model_input = raw.get("model_input", {}) or {}
-        evaluator = raw.get("evaluator_only", {}) or {}
         cases.append({
             "case_id": raw.get("case_id"),
             "set_id": raw.get("set_id"),
@@ -566,9 +584,6 @@ def load_benchmark(path):
             # Which conditions the block applies to, e.g. ["semantic"]. Absent means every
             # condition. Skip metadata, not an answer and not a hint — the model never sees it.
             "blocked_conditions": raw.get("blocked_conditions"),
-            # Scoring metadata that is not an answer: needed to total a run, safe to carry.
-            "max_score": evaluator.get("max_score", 2),
-            "critical": bool(evaluator.get("critical", False)),
         })
 
     return {

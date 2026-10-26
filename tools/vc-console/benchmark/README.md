@@ -140,15 +140,23 @@ Get-CimInstance Win32_Process |
 
 ## Known gaps
 
-See `spec\OPEN_ITEMS.md` for the live list. As of this branch:
+`blocked.yaml` is the live, per-arm list and says which of the 24 questions each arm can
+express. `spec/OPEN_ITEMS.md` used to track this and no longer exists. As of 2026-10-26:
 
-- `sleep_efficiency`, `respiratory_rate`, `sleep_onset_time`, `workout_duration`,
-  `deep_sleep_minutes` and `rem_sleep_minutes` have no `HealthMetric` case.
-- Absolute date ranges are not parsed by the resolver; the baseline tool caps at 90 days.
-- `stratifiedCompare` and `sourceBreakdown` are not implemented.
+- `deep_sleep_minutes` and `rem_sleep_minutes` have no `HealthMetric` case. The other dataset
+  measures all do, including `workout_duration`, which is DISTINCT from `exercise_minutes` and
+  is what the answer keys score "exercise" and "workout" questions on.
+- `BaselineSemanticResolver` still maps "workout" to `.exerciseTime`, so the semantic arm would
+  answer those questions about the wrong measure. Pending.
+- `stratifiedCompare` and `sourceBreakdown` are not implemented, which is what blocks the
+  grouping questions for the semantic arm.
 - One question resolves to one metric in the semantic arm (J07).
-- **The mean is sample-count weighted by default**, while the oracle uses the equal-weight mean
-  of daily totals. Until that is settled every mean disagrees. `:weighted` in the interactive
+- No "six months" or "full record" period token in the resolver; absolute calendar dates DO
+  parse now.
+- The baseline tool reaches 400 days, the whole record. It capped at 90 until 2026-10-26, which
+  is why round-2 runs show the model declining for a limit of the tool rather than of the data.
+- Means are the equal-weight mean of daily values by default, matching the oracle.
+  `NormalizationFlags.dailyWeightedMean` defaults to `true` and `:weighted` in the interactive
   console flips it if you want to see the difference.
 - The app does not write `person_id` on every path, so most existing `query_runs` rows cannot
   be joined to a benchmark question.

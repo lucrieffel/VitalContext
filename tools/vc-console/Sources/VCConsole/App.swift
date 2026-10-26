@@ -567,8 +567,9 @@ struct Settings {
     /// The fact pack computes its own headline mean and so is already correct either way,
     /// but the BASELINE arm has no pack — it renders `result.summary` straight into the tool
     /// output the model reasons over. Without this the model is handed the wrong mean and
-    /// its arithmetic is then faithful to it. Flipping the package default is Luc's half of
-    /// this fix (NormalizationFlags.dailyWeightedMean); this makes the console right now.
+    /// its arithmetic is then faithful to it. The package default is now `true` as well, so
+    /// this no longer changes behaviour; it stays explicit so the console's arm cannot be
+    /// moved by a change to NormalizationFlags, and so `:weighted` has something to toggle.
     var dailyWeightedMean = true
     var model = "claude-haiku-4-5-20251001"
     var bridgeURL = URL(string: "http://host.docker.internal:8765")!

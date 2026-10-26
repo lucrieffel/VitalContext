@@ -129,10 +129,15 @@ extension VCConsole {
     static let toolSpec = """
     queryHealthData(metric, days, aggregation)
       metric:      one of stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, \
-    activeEnergy, exerciseTime, sleepDuration, sleepEfficiency, respiratoryRate, sleepOnsetTime
+    activeEnergy, exerciseTime, workoutDuration, sleepDuration, sleepEfficiency, \
+    respiratoryRate, sleepOnsetTime
+                   workoutDuration is time spent in recorded workouts; exerciseTime is \
+    Apple exercise minutes. They are different measures, so use the one the question asks about.
                    sleepEfficiency is a percentage; respiratoryRate is breaths per minute; \
     sleepOnsetTime is SIGNED minutes from midnight, so -48 means 11:12 p.m. and +72 means 1:12 a.m.
-      days:        how many days to include, counting back from today and INCLUDING today, 1-90
+      days:        how many days to include, counting back from today and INCLUDING today, \
+    1-400. The record covers a little over a year, so a question about the full record or a \
+    span of several months can ask for the whole window.
       aggregation: one of sum, mean, min, max, latest, dailySeries
     """
 
@@ -160,7 +165,11 @@ extension VCConsole {
         let aggregation = Aggregation(rawValue: call["aggregation"] as? String ?? "")
             ?? (metric.kind == .cumulative ? .sum : .mean)
         let requested = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 7)
-        let days = max(1, min(90, requested))
+        // The dataset holds 400 days, and HealthQueryTool's own range is 1...400. The old
+        // 90-day cap silently truncated anything longer: asked about the full record or 182
+        // days, the model either answered over a window it had not asked for or declined for
+        // a limit of the tool rather than of the data. Six round-2 cases failed this way.
+        let days = max(1, min(400, requested))
 
         // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
         // decision, 2026-09-29). This used to be [today - days, now), which both excluded the
@@ -183,8 +192,15 @@ extension VCConsole {
 
     static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
         var lines = ["queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))"]
-        let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
-        lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        // A dailySeries has no single summary value (result.summary is nil by design), so the
+        // old line read "dailySeries: no data" and the model reported gaps that were not
+        // there. Point at the per-day values instead; coverage below states the real gaps.
+        if aggregation == .dailySeries {
+            lines.append("daily series: see the daily values below")
+        } else {
+            let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
+            lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+        }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let daily = result.buckets.map { bucket -> String in
             let value = bucket.value.map { String(format: "%.2f", $0) } ?? "no data"

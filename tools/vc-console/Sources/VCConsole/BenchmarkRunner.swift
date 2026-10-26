@@ -6,9 +6,10 @@
 // never `evaluator_only` — not in prompts, context, logs the model sees, or retries.
 //
 // That is enforced by construction rather than by discipline: this process fetches cases from
-// the bridge's `/benchmark` route, which strips the answer keys before they cross the wire.
-// The keys are only reachable through `/answer_key`, which nothing here calls. Scoring is a
-// separate pass over the written results.
+// the bridge's `/benchmark` route, which does not read `evaluator_only` at all — not the
+// answers and not the scoring metadata either, so there is no partial exception to argue
+// about. The keys are reachable only through `/answer_key`, which nothing here calls. Scoring
+// is a separate pass over the written results, against the YAML the team fills in by hand.
 //
 // Each case runs in its own chat, so no conversation anchor leaks from one case into the next
 // and a metric-less question cannot silently inherit the previous case's metric.
@@ -24,8 +25,6 @@ struct BenchmarkCase {
     let personID: String
     let question: String
     let metrics: [String]
-    let maxScore: Int
-    let critical: Bool
     /// `blocked`/`blocked_reason` from the YAML: either a plain string, meaning every arm, or a
     /// mapping of condition name to reason.
     private let blockedRaw: Any?
@@ -33,8 +32,7 @@ struct BenchmarkCase {
 
     init(
         caseID: String, setID: String, split: String, personID: String, question: String,
-        metrics: [String], maxScore: Int, critical: Bool,
-        blocked: Any?, blockedReason: Any?
+        metrics: [String], blocked: Any?, blockedReason: Any?
     ) {
         self.caseID = caseID
         self.setID = setID
@@ -42,8 +40,6 @@ struct BenchmarkCase {
         self.personID = personID
         self.question = question
         self.metrics = metrics
-        self.maxScore = maxScore
-        self.critical = critical
         self.blockedRaw = blocked
         self.blockedReasonRaw = blockedReason
     }
@@ -122,8 +118,6 @@ enum BenchmarkRunner {
                 personID: row["person_id"] as? String ?? settings.personID,
                 question: row["question"] as? String ?? "",
                 metrics: row["metrics"] as? [String] ?? [],
-                maxScore: row["max_score"] as? Int ?? 2,
-                critical: row["critical"] as? Bool ?? false,
                 blocked: row["blocked"],
                 blockedReason: row["blocked_reason"]
             )
@@ -288,8 +282,6 @@ enum BenchmarkRunner {
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
             "split": benchmarkCase.split,
-            "critical": benchmarkCase.critical,
-            "max_score": benchmarkCase.maxScore,
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "condition": settings.condition.rawValue,
@@ -391,8 +383,6 @@ enum BenchmarkRunner {
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
             "split": benchmarkCase.split,
-            "critical": benchmarkCase.critical,
-            "max_score": benchmarkCase.maxScore,
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "status": "skipped",
