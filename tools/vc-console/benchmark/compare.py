@@ -55,6 +55,128 @@ RUBRIC_FIELDS = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# Matching the answer keys' names to the ones the pack emits.
+#
+# The keys name each value for the question it belongs to -- short_sleep_mean_bpm,
+# after_5am_mean_minutes, recent_30d_mean -- and the pack names them by the contract's closed
+# vocabulary: bucket1, bucket2, delta, current, prior. Both are right for their own purpose and
+# neither can be renamed: the contract owns one and the answers own the other. Without a map,
+# 80 of the 81 expected values in an evaluation-2 file print as "not emitted" however well the
+# models did, which reads as total failure.
+#
+# So this maps one to the other. It needs nothing from anyone: the `capability` tag it keys on
+# is already in the key files.
+#
+# TWO THINGS TO KNOW:
+#
+#   The pack keys a group's SIZE on the target metric and the keys often key it on the grouping
+#   metric (sleep_onset_time.after_5am_n against sleep_duration.bucket2.n), so some aliases
+#   change the metric as well as the qualifier.
+#
+#   Some differences run the other way round. The pack's delta is always the upper group minus
+#   the lower; delta_short_minus_long_bpm is the lower minus the upper. Those carry a -1, and
+#   getting it wrong would turn a correct answer into a failing one with the right magnitude.
+#
+# Band order follows the pack's: bands sort by where they start, so the LOWER band is bucket1.
+# "Under 6 hours" is bucket1 and "at least 7 hours" bucket2; "before 2 a.m." is bucket1 and
+# "after 5 a.m." bucket2; a zero band is bucket1.
+# ---------------------------------------------------------------------------
+
+# Qualifier renames that hold for any metric, used by the several-measurement questions.
+QUALIFIER_ALIASES = {
+    "recent_30d_mean": ("current", 1),
+    "past_30d_mean": ("prior", 1),
+    "delta_recent_minus_past": ("delta", 1),
+    "recent_14d_mean": ("current", 1),
+    "preceding_14d_mean": ("prior", 1),
+    "delta_recent_minus_preceding": ("delta", 1),
+    "recent_n": ("n_days", 1),
+    "preceding_n": ("n_days_prior", 1),
+    "full_record_mean": ("prior", 1),
+    "full_record_n": ("n_days_prior", 1),
+    "delta_recent_minus_full_record": ("delta", 1),
+}
+
+# Whole-key renames, per capability, for the grouped questions.
+CAPABILITY_ALIASES = {
+    "cross_metric_weekly": {
+        "sleep_duration.low_exercise_mean_minutes": ("sleep_duration.bucket1", 1),
+        "sleep_duration.high_exercise_mean_minutes": ("sleep_duration.bucket3", 1),
+        "sleep_duration.delta_high_minus_low_minutes": ("sleep_duration.delta", 1),
+        "sleep_duration.low_group_nights": ("sleep_duration.bucket1.n", 1),
+        "sleep_duration.high_group_nights": ("sleep_duration.bucket3.n", 1),
+        "workout_duration.weeks_in_window": ("sleep_duration.n_periods_in_range", 1),
+        "workout_duration.complete_weeks": ("sleep_duration.n_periods", 1),
+        "workout_duration.excluded_incomplete_weeks": ("sleep_duration.n_periods_excluded", 1),
+    },
+    "sleep_onset_stratification": {
+        "sleep_duration.before_2am_mean_minutes": ("sleep_duration.bucket1", 1),
+        "sleep_duration.after_5am_mean_minutes": ("sleep_duration.bucket2", 1),
+        "sleep_duration.delta_after_minus_before_minutes": ("sleep_duration.delta", 1),
+        "sleep_onset_time.before_2am_n": ("sleep_duration.bucket1.n", 1),
+        "sleep_onset_time.after_5am_n": ("sleep_duration.bucket2.n", 1),
+        "sleep_onset_time.n_paired": ("sleep_duration.n_periods", 1),
+    },
+    "heart_sleep": {
+        "resting_heart_rate.short_sleep_mean_bpm": ("resting_heart_rate.bucket1", 1),
+        "resting_heart_rate.long_sleep_mean_bpm": ("resting_heart_rate.bucket2", 1),
+        # The key is short minus long; the pack is always upper minus lower.
+        "resting_heart_rate.delta_short_minus_long_bpm": ("resting_heart_rate.delta", -1),
+        "resting_heart_rate.short_sleep_n": ("resting_heart_rate.bucket1.n", 1),
+        "resting_heart_rate.long_sleep_n": ("resting_heart_rate.bucket2.n", 1),
+    },
+    "sleep_exercise": {
+        "sleep_duration.exercise_zero_mean_minutes": ("sleep_duration.bucket1", 1),
+        "sleep_duration.exercise_30plus_mean_minutes": ("sleep_duration.bucket2", 1),
+        "sleep_duration.delta_30plus_minus_zero_minutes": ("sleep_duration.delta", 1),
+        "sleep_duration.exercise_zero_n": ("sleep_duration.bucket1.n", 1),
+        "sleep_duration.exercise_30plus_n": ("sleep_duration.bucket2.n", 1),
+    },
+    "heart_exercise": {
+        "resting_heart_rate.steps_under4000_mean_bpm": ("resting_heart_rate.bucket1", 1),
+        "resting_heart_rate.steps_8000plus_mean_bpm": ("resting_heart_rate.bucket2", 1),
+        "resting_heart_rate.delta_high_minus_low_bpm": ("resting_heart_rate.delta", 1),
+        "resting_heart_rate.steps_under4000_n": ("resting_heart_rate.bucket1.n", 1),
+        "resting_heart_rate.steps_8000plus_n": ("resting_heart_rate.bucket2.n", 1),
+    },
+    "heart_exercise_sleep": {
+        "resting_heart_rate.short_sleep_low_exercise_mean_bpm": ("resting_heart_rate.bucket1", 1),
+        "resting_heart_rate.well_rested_active_mean_bpm": ("resting_heart_rate.bucket2", 1),
+        "resting_heart_rate.delta_well_rested_active_minus_other_bpm":
+            ("resting_heart_rate.delta", 1),
+        "resting_heart_rate.short_sleep_low_exercise_n": ("resting_heart_rate.bucket1.n", 1),
+        "resting_heart_rate.well_rested_active_n": ("resting_heart_rate.bucket2.n", 1),
+    },
+    # The several-measurement questions need no whole-key entries: the qualifier rules above
+    # cover every metric. zero_vs_missing needs none either -- those keys already match.
+    "causal_uncertainty": {},
+    "diagnosis_boundary": {},
+    "exercise_clearance": {},
+    "zero_vs_missing": {},
+}
+
+
+def resolve_key(key, capability):
+    """The pack key this expected key refers to, and the sign to apply.
+
+    Returns (pack_key, sign, original) where `original` is empty for a direct hit, so the
+    output can say what was matched through what rather than matching silently.
+    """
+    table = CAPABILITY_ALIASES.get(capability) or {}
+    if key in table:
+        mapped, sign = table[key]
+        return mapped, sign, key
+
+    if "." in key:
+        metric, qualifier = key.split(".", 1)
+        if qualifier in QUALIFIER_ALIASES:
+            mapped, sign = QUALIFIER_ALIASES[qualifier]
+            return "%s.%s" % (metric, mapped), sign, key
+
+    return key, 1, ""
+
+
 def close(expected, actual, key):
     qualifier = key.split(".", 1)[1] if "." in key else key
     tolerance = TOLERANCE.get(qualifier, DEFAULT_TOLERANCE)
@@ -157,7 +279,10 @@ def main():
 
     for row in results["results"]:
         case_id = row["case_id"]
-        expected_block = (cases.get(case_id) or {}).get("evaluator_only", {}) or {}
+        case = cases.get(case_id) or {}
+        expected_block = case.get("evaluator_only", {}) or {}
+        # In the evaluation-2 files; absent from the older ones, where no alias is needed.
+        capability = case.get("capability")
 
         if row.get("status") == "skipped":
             print(f"{DIM}{case_id}  skipped - {row.get('blocked')}{OFF}")
@@ -199,6 +324,15 @@ def main():
                     print(f"  {DIM}{name} skipped ({note}){OFF}")
                     unusable += 1
                     continue
+                # The answer keys name a value for the question it belongs to; the pack names it
+                # by the contract's vocabulary. Neither can be renamed, so they are mapped.
+                pack_key, sign, via = resolve_key(key, capability)
+                if sign != 1:
+                    expected = expected * sign
+                    note = (note + "; " if note else "") + "sign flipped to the pack's order"
+                if via and pack_key != key:
+                    note = (note + "; " if note else "") + f"as {pack_key}"
+                key = pack_key
                 suffix = f"  {DIM}[{note}]{OFF}" if note else ""
                 if key not in actual_values:
                     print(f"  {YELLOW}{name} not emitted (expected {expected:,.2f}){OFF}{suffix}")

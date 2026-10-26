@@ -320,9 +320,16 @@ vocabulary nor each other.
 That is not a defect in the keys; they describe exactly what each question asks. But it means
 `compare.py` prints 80 yellow "not emitted" lines per case however well the models do.
 
-**Nothing needed from you.** I am adding a per-`capability` alias map to `compare.py` in Phase 4,
-keyed on the `capability` tag already in your files, so the grouped questions become
-auto-checkable without you renaming anything.
+**Nothing needed from you, and it is done.** compare.py now maps your key names to the ones
+the pack emits, keyed on the `capability` tag already in your files, so the grouped and
+several-measurement questions are auto-checkable without you renaming anything.
+
+Two things it handles that are worth knowing. The pack keys a group'"'"'s SIZE on the target
+metric while your keys often key it on the grouping metric, so some aliases change the metric
+as well as the qualifier. And some differences run the other way round: the pack'"'"'s delta is
+always the upper group minus the lower, while `delta_short_minus_long_bpm` is the lower minus
+the upper — those carry a sign flip, and the output says so when it applies one, because
+getting it wrong would turn a correct answer into a failing one with the right magnitude.
 
 Also note `compare.py` now reports three things separately instead of lumping them: values that
 mismatched, values the pack did not emit, and values that have **no pack to compare against at
