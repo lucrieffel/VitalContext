@@ -33,7 +33,11 @@ public enum PackIntent: String, Codable, Sendable, CaseIterable {
 
     /// The intent a plan implies, for callers that only have an operation.
     public static func forOperation(_ operation: PlanOperation) -> PackIntent {
-        operation == .series ? .measurement : .measurement
+        // A grouped answer carries three group lines with their edges and counts, a difference
+        // and a pattern sentence, so it needs more room than a single measurement. The wider
+        // budget was defined with the intent and has been unreachable until now, because every
+        // operation mapped to .measurement.
+        operation == .stratifiedCompare ? .relationship : .measurement
     }
 }
 

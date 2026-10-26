@@ -86,10 +86,20 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     /// With one threshold there are two groups: below it, and at or above it.
     public var thresholds: [Double]
 
-    public init(metric: HealthMetric, buckets: Int = 3, thresholds: [Double] = []) {
+    /// How far the grouping measurement is offset from the target, in days.
+    ///
+    /// 0 pairs them on the same calendar day, which is right for most questions because sleep
+    /// is dated by the morning it ends: "resting heart rate on days following nights with less
+    /// than 6 hours" is a heart rate dated D against the sleep dated D. A question that pairs
+    /// different days needs an offset: "sleep on nights following days with exercise" is the
+    /// sleep dated D against the workout dated D-1, so -1.
+    public var lagDays: Int
+
+    public init(metric: HealthMetric, buckets: Int = 3, thresholds: [Double] = [], lagDays: Int = 0) {
         self.metric = metric
         self.buckets = buckets
         self.thresholds = thresholds
+        self.lagDays = lagDays
     }
 
     /// True when the groups come from the question's own numbers rather than from ranking.

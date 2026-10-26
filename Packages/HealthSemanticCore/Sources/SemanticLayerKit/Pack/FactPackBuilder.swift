@@ -36,16 +36,22 @@ public struct FactPackBuilder: Sendable {
     ///   starts. Omit it and the baseline section is omitted: a baseline computed from the
     ///   period's own days cannot show whether the period was unusual, so no baseline is
     ///   better than a misleading one.
+    /// - Parameter grouping: the second measurement's daily series, for a grouped plan. The
+    ///   groups are formed from it and the answer is about `primary`. Omit it for every other
+    ///   operation; a grouped plan without it reports the absence rather than answering about
+    ///   the window as a whole, which would look like an answer to the question asked.
     public func build(
         plan: QueryPlan,
         primary: HealthResult,
         comparison: HealthResult?,
         baseline baselineWindow: HealthResult? = nil,
+        grouping: HealthResult? = nil,
         runID: String = UUID().uuidString
     ) -> FactPack {
         let operation = plan.operation
         var sections: [FactSection] = []
         var status: [String: SectionStatus] = [:]
+        let grouped = groupedSections(plan: plan, primary: primary, grouping: grouping)
 
         func note(_ name: SectionName, _ value: SectionStatus) {
             status[name.rawValue] = value
@@ -54,7 +60,7 @@ public struct FactPackBuilder: Sendable {
         // --- render order: primary, comparison, stratification, coverage, baseline,
         //     provenance, limitations ---
 
-        sections.append(primarySection(plan: plan, result: primary))
+        sections.append(grouped?.primary ?? primarySection(plan: plan, result: primary))
         note(.primary, .included)
 
         if let comparison, plan.comparison != nil {
@@ -69,9 +75,15 @@ public struct FactPackBuilder: Sendable {
             note(.comparison, .notApplicable)
         }
 
-        // stratifiedCompare is not implemented yet; the section is declared so its status is
-        // explicit rather than silently absent.
-        note(.stratification, .notApplicable)
+        if let grouped {
+            // Required by the operation, so never ablatable and never dropped for budget.
+            sections.append(grouped.stratification)
+            note(.stratification, .included)
+        } else {
+            // Not an omission: every other operation answers a question the groups do not
+            // bear on, and the contract marks it notApplicable rather than silently absent.
+            note(.stratification, .notApplicable)
+        }
 
         if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
             sections.append(section)
@@ -97,7 +109,8 @@ public struct FactPackBuilder: Sendable {
         }
 
         if config.allows(.limitations, operation: operation),
-           let section = limitationsSection(plan: plan, result: primary, comparison: comparison) {
+           let section = grouped?.limitations
+               ?? limitationsSection(plan: plan, result: primary, comparison: comparison) {
             sections.append(section)
             note(.limitations, .included)
         } else {
@@ -415,17 +428,17 @@ public struct FactPackBuilder: Sendable {
 
     /// "last week, 7 September to 13 September" — the registry phrase, then the resolved dates,
     /// so the narrator never has to work a date out.
-    private func windowPhrase(_ label: String, from: Date, to: Date) -> String {
+    func windowPhrase(_ label: String, from: Date, to: Date) -> String {
         let cleaned = label.replacingOccurrences(of: " (default)", with: "")
         let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
         return "\(cleaned), \(ValueFormatter.range(from: from, to: lastDay, calendar: calendar, referenceYear: referenceYear))"
     }
 
-    private func dayPhrase(_ date: Date) -> String {
+    func dayPhrase(_ date: Date) -> String {
         ValueFormatter.day(date, calendar: calendar, referenceYear: referenceYear)
     }
 
-    private func periodDates(id: String, prefix: String, from: Date, to: Date) -> [String: String] {
+    func periodDates(id: String, prefix: String, from: Date, to: Date) -> [String: String] {
         let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
         return [
             "\(id).\(prefix)_from": ValueFormatter.isoDate(from, calendar: calendar),
@@ -433,7 +446,7 @@ public struct FactPackBuilder: Sendable {
         ]
     }
 
-    private var referenceYear: Int {
+    var referenceYear: Int {
         calendar.component(.year, from: config.referenceDate)
     }
 

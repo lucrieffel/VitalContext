@@ -29,6 +29,45 @@ public enum MetricID {
         }
     }
 
+    /// What the model-facing prose calls a measurement. (display_conventions: measurement_labels)
+    ///
+    /// NOT the same as `MetricRegistry.definition(for:).displayName`, which is the app's UI
+    /// name. The contract names five of the eleven differently, and the wording it specifies is
+    /// what its worked examples and the benchmark answer keys use:
+    ///
+    ///     sleepDuration              "Sleep duration"                -> time asleep
+    ///     exerciseTime               "Exercise time"                 -> exercise minutes
+    ///     sleepOnsetTime             "Sleep onset time"              -> bedtime
+    ///     heartRateVariabilitySDNN   "Heart rate variability (SDNN)" -> heart rate variability
+    ///     respiratoryRate            "Respiratory rate"              -> breathing rate
+    ///
+    /// FLAG FOR THE TEAM: the other sections still build their prose from displayName, so an
+    /// existing pack says "Sleep duration" where the contract says "time asleep". Only the
+    /// grouped section uses this, because it is new and had the examples to match. Sweeping the
+    /// rest changes the model-facing text of every question in A3 and A4, which is a deliberate
+    /// decision rather than a tidy-up.
+    public static func label(for metric: HealthMetric) -> String {
+        switch metric {
+        case .sleepDuration: return "time asleep"
+        case .sleepOnsetTime: return "bedtime"
+        case .restingHeartRate: return "resting heart rate"
+        case .heartRate: return "heart rate"
+        case .exerciseTime: return "exercise minutes"
+        case .workoutDuration: return "workout time"
+        case .activeEnergy: return "active energy"
+        case .stepCount: return "steps"
+        case .sleepEfficiency: return "sleep efficiency"
+        case .heartRateVariabilitySDNN: return "heart rate variability"
+        case .respiratoryRate: return "breathing rate"
+        }
+    }
+
+    /// The label with its first letter capitalised, for the start of a sentence.
+    public static func sentenceLabel(for metric: HealthMetric) -> String {
+        let text = label(for: metric)
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
     /// Converts a pipeline value into the contract's canonical unit.
     ///
     /// Only sleep differs: the pipeline carries hours, the contract carries minutes. Every
