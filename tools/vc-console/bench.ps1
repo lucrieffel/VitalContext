@@ -3,8 +3,13 @@
 #   .\vc-console\bench.ps1                          # A4, echo engine, dry run
 #   .\vc-console\bench.ps1 -Engine claude           # a real scored pass
 #   .\vc-console\bench.ps1 -Arm A2 -Out a2.json     # another arm
+#   .\vc-console\bench.ps1 -Cases db -Push          # and upsert into query_runs
 #
 # Needs the bridge running with Supabase credentials (see run.ps1).
+#
+# Values are passed through to the binary verbatim and it REFUSES one it does not recognise,
+# rather than dropping it and running the default under the wrong label. So -Condition is
+# "semantic" or "baseline", and -Strategy is "raw" or "factPack" with that capital P.
 
 param(
     [string]$Cases     = "benchmark/VitalContext_Benchmark_Terminal_v1_2.yaml",
@@ -14,7 +19,11 @@ param(
     [string]$Strategy  = "",
     [string]$Source    = "dataset",
     [string]$Engine    = "echo",
-    [string]$Model     = "claude-haiku-4-5-20251001"
+    [string]$Model     = "claude-haiku-4-5-20251001",
+    # Upserts the finished runs into query_runs. Three documents described this flag before it
+    # existed, so -Push was silently ignored as an unknown parameter... except that PowerShell
+    # rejects an unknown parameter, so the whole run failed instead. Either way nothing pushed.
+    [switch]$Push
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,6 +108,13 @@ Write-Host "bridge ok - $($probe.cases.Count) cases loaded" -ForegroundColor Dar
 $flags = @("--bench", $Cases, "--out", $Out, "--arm", $Arm, "--condition", $Condition,
            "--source", $Source, "--engine", $Engine, "--model", $Model)
 if ($Strategy) { $flags += @("--strategy", $Strategy) }
+if ($Push)     { $flags += "--push" }
+
+# When the run fails, the results file from the LAST run is still sitting there - results.json
+# is committed - so "Results: ..." pointed at a stale file and read as success. Remember what
+# was there, and only claim a result that this run actually wrote.
+$resultPath = Join-Path $PSScriptRoot $Out
+$before = if (Test-Path $resultPath) { (Get-Item $resultPath).LastWriteTimeUtc } else { $null }
 
 # No TZ variable: day boundaries come from ReferenceClock, fixed to America/Los_Angeles in the
 # package. Setting TZ here would mask a regression rather than prevent one.
@@ -109,7 +125,24 @@ docker run --rm `
     -e "VC_BRIDGE_URL=http://host.docker.internal:$port" `
     swift:6.1 swift run vc-console @flags
 
-$resultPath = Join-Path $PSScriptRoot $Out
-if (Test-Path $resultPath) {
+# The runner's own exit code, which this used to discard entirely: a build failure, a bad flag,
+# an unreachable bridge and a failed push all printed the same green line.
+$code = $LASTEXITCODE
+
+$wrote = (Test-Path $resultPath) -and
+         ($null -eq $before -or (Get-Item $resultPath).LastWriteTimeUtc -gt $before)
+
+if ($code -ne 0) {
+    Write-Host "`nThe run failed (exit $code)." -ForegroundColor Red
+    if (-not $wrote -and (Test-Path $resultPath)) {
+        Write-Host "$resultPath is from an EARLIER run - this one wrote nothing." -ForegroundColor Yellow
+    }
+    exit $code
+}
+
+if ($wrote) {
     Write-Host "`nResults: $resultPath" -ForegroundColor Green
+} else {
+    Write-Host "`nThe runner reported success but wrote no results file." -ForegroundColor Yellow
+    exit 1
 }

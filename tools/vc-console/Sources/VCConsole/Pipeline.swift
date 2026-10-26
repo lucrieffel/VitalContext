@@ -83,6 +83,17 @@ enum ConsolePipeline {
             )
         artifacts.modelIdentifier = engine.modelIdentifier
 
+        // One source for the whole turn. Asked for the record's extent BEFORE the timed region,
+        // because "across my full record" cannot be placed without it — and because that call
+        // is a Supabase round trip through the bridge: inside the timing it made resolve_ms a
+        // per-stage figure the study reports that was mostly network latency, and not
+        // comparable with the app's. It also built a SECOND source for the one call.
+        //
+        // nil for a source that does not know, and the question then abstains rather than being
+        // answered over some other window.
+        let source = settings.makeSource()
+        let recordStart = await source.recordExtent()?.start
+
         // --- resolve ---
         let resolveStart = clock.now
         do {
@@ -91,10 +102,7 @@ enum ConsolePipeline {
                     question: question,
                     now: settings.resolveNow,
                     priorContext: anchor,
-                    // Asked before resolving, because "across my full record" cannot be placed
-                    // without it. nil for a source that does not know, and the question then
-                    // abstains rather than being answered over some other window.
-                    recordStart: await settings.makeSource().recordExtent()?.start
+                    recordStart: recordStart
                 )
         } catch let error as SemanticResolverError {
             artifacts.abstained = true
@@ -108,7 +116,6 @@ enum ConsolePipeline {
         guard let plan = artifacts.plan else { return artifacts }
 
         // --- query ---
-        let source = settings.makeSource()
         let queryStart = clock.now
         do {
             artifacts.primary = try await source.query(plan.primary, flags: flags)

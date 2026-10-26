@@ -38,22 +38,60 @@ struct VCConsole {
             return arguments[index + 1]
         }
         if let casesPath = value("--bench") {
-            if let arm = value("--arm"), let config = LayerConfig.arm(arm, referenceDate: settings.resolveNow) {
+            // A flag whose value does not parse FAILS. It used to be dropped, leaving the
+            // default in place and labelling the run with it: `--condition Baseline` (the
+            // capital is what bench.ps1 passes if it does not lower-case it) ran the semantic
+            // arm and wrote "semantic" in every row, so the control arm's rows were not
+            // identifiable as anything but a second helping of the treatment.
+            func parsed<T: RawRepresentable>(_ flag: String, _ options: [T]) -> T?
+            where T.RawValue == String {
+                guard let raw = value(flag) else { return nil }
+                guard let match = options.first(where: { $0.rawValue == raw }) else {
+                    let names = options.map(\.rawValue).joined(separator: ", ")
+                    print("error: \(flag) \(raw) is not one of: \(names)")
+                    exit(2)
+                }
+                return match
+            }
+
+            if let arm = value("--arm") {
+                guard let config = LayerConfig.arm(arm, referenceDate: settings.resolveNow) else {
+                    print("error: --arm \(arm) is not one of: A2, A3, A4, DEGRADED")
+                    exit(2)
+                }
+                // EVERY field the arm defines, not the four that happened to be here. The two
+                // that were missing are the two that make DEGRADED an arm at all, so
+                // `--arm DEGRADED` ran as A4 and said so in its config_hash — two cells of the
+                // ablation matrix were the same cell.
                 settings.strategy = .factPack
                 settings.representation = config.representation
                 settings.includeBaselines = config.includeBaselines
                 settings.includeProvenance = config.includeProvenance
+                settings.includeCoverage = config.includeCoverage
+                settings.includeComparison = config.includeComparison
+                settings.includeLimitations = config.includeLimitations
+                settings.coverageGating = config.coverageGating
+                settings.degradedContext = config.degradedContext
+                settings.trendFloorOverride = config.trendFloorOverride
             }
-            if let raw = value("--condition"), let condition = ConsoleCondition(rawValue: raw) {
+            if let condition = parsed("--condition", ConsoleCondition.allCases) {
                 settings.condition = condition
             }
-            if let raw = value("--strategy"), let strategy = ConsoleStrategy(rawValue: raw) {
+            if let strategy = parsed("--strategy", ConsoleStrategy.allCases) {
                 settings.strategy = strategy
             }
-            if let raw = value("--source"), let source = ConsoleSource(rawValue: raw) {
+            if let source = parsed("--source", ConsoleSource.allCases) {
                 settings.source = source
             }
-            if value("--engine") == "echo" { settings.useEcho = true }
+            if let engine = value("--engine") {
+                switch engine {
+                case "echo": settings.useEcho = true
+                case "claude": settings.useEcho = false
+                default:
+                    print("error: --engine \(engine) is not one of: echo, claude")
+                    exit(2)
+                }
+            }
             if let model = value("--model") { settings.model = model }
 
             let output = value("--out") ?? "results.json"
@@ -592,6 +630,11 @@ struct Settings {
     var includeComparison = true
     var includeLimitations = true
     var coverageGating = true
+    /// The two fields that DEFINE the degraded arm, and the reason `--arm DEGRADED` used to run
+    /// as A4: Settings had neither, so the arm's config was copied field by field into settings
+    /// that could not hold it, and the run wrote `degraded: false` under A4's config_hash.
+    var degradedContext = false
+    var trendFloorOverride: Int?
     var tokenBudget = OnDeviceModel.defaultContextBudget
 
     // The five hygiene rules are always on, exactly as NormalizationConfig.toFlags() hardcodes.
@@ -615,8 +658,24 @@ struct Settings {
         case .dataset:
             return BridgeDatasetSource(client: bridge, personID: personID)
         case .generator:
-            return makeSyntheticSource(seed: seed)
+            // The generator knows nothing about persons — it takes a seed — so a benchmark run
+            // over 24 questions bound to eight different people used to get ONE synthetic
+            // series for all of them while each row recorded its real person_id. Folding the
+            // person into the seed at least makes the series differ per person. It still is not
+            // that person's data, which is why a generator run cannot be pushed.
+            return makeSyntheticSource(seed: seed ^ Self.stableHash(personID))
         }
+    }
+
+    /// FNV-1a over the id, deliberately NOT Swift's `hashValue`: that is seeded per process, so
+    /// the same person would get different synthetic data on every run of the same binary.
+    static func stableHash(_ text: String) -> UInt64 {
+        var value: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in text.utf8 {
+            value ^= UInt64(byte)
+            value = value &* 0x0000_0100_0000_01B3
+        }
+        return value
     }
 
     var layerConfig: LayerConfig {
@@ -628,6 +687,8 @@ struct Settings {
             includeComparison: includeComparison,
             includeLimitations: includeLimitations,
             coverageGating: coverageGating,
+            degradedContext: degradedContext,
+            trendFloorOverride: trendFloorOverride,
             // The contract sets the ceiling from the question's intent; the console keeps an
             // explicit override so `:budget` can still force section dropping for a demo.
             tokenBudgetOverride: tokenBudget,

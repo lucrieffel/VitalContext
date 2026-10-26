@@ -142,9 +142,17 @@ enum BenchmarkRunner {
 
         print("  benchmark \(meta["id"] as? String ?? "?") v\(meta["benchmark_version"] as? String ?? "?")")
         print("  cases    \(cases.count)")
-        print("  arm      \(settings.condition.rawValue) / \(settings.strategy.rawValue) / \(settings.representation.rawValue)")
-        print("  engine   \(settings.useEcho ? "echo" : settings.model)")
-        print("  config   \(settings.layerConfig.hash)\n")
+        // The baseline arm has no pack, so printing a strategy, a representation and a config
+        // hash for it describes a configuration the run does not use.
+        if settings.condition == .baseline {
+            print("  arm      baseline (the model drives the tool; no pack)")
+            print("  engine   \(settings.useEcho ? "echo" : settings.model)\n")
+        } else {
+            let degraded = settings.degradedContext ? " / degraded" : ""
+            print("  arm      \(settings.condition.rawValue) / \(settings.strategy.rawValue) / \(settings.representation.rawValue)\(degraded)")
+            print("  engine   \(settings.useEcho ? "echo" : settings.model)")
+            print("  config   \(settings.layerConfig.hash)\n")
+        }
 
         var records: [[String: Any]] = []
         var ran = 0
@@ -198,23 +206,20 @@ enum BenchmarkRunner {
             ran += 1
         }
 
+        var run: [String: Any] = [
+            "started_at": ISO8601DateFormatter().string(from: Date()),
+            "condition": settings.condition.rawValue,
+            "model_identifier": settings.useEcho ? "echo-noop-v0" : "claude-cli-bridge/\(settings.model)",
+            "data_source": settings.source.rawValue,
+            "reference_date": meta["reference_date"] as? String ?? "",
+            "cases_run": ran,
+            "cases_skipped": skipped
+        ]
+        run.merge(packConfiguration(settings)) { _, new in new }
+
         let document: [String: Any] = [
             "benchmark": meta,
-            "run": [
-                "started_at": ISO8601DateFormatter().string(from: Date()),
-                "condition": settings.condition.rawValue,
-                "context_strategy": settings.strategy.rawValue,
-                "representation": settings.representation.rawValue,
-                "degraded": settings.layerConfig.degradedContext,
-                "ablation": settings.layerConfig.ablation.map(\.rawValue),
-                "rendering": settings.layerConfig.rendering.rawValue,
-                "config_hash": settings.layerConfig.hash,
-                "model_identifier": settings.useEcho ? "echo-noop-v0" : "claude-cli-bridge/\(settings.model)",
-                "data_source": settings.source.rawValue,
-                "reference_date": meta["reference_date"] as? String ?? "",
-                "cases_run": ran,
-                "cases_skipped": skipped
-            ],
+            "run": run,
             "results": records
         ]
 
@@ -233,6 +238,16 @@ enum BenchmarkRunner {
         print("Answers are unscored. The answer keys were never fetched by this process.")
 
         if push {
+            // A pushed row carries a real person_id, and v_benchmark_results joins it to that
+            // person's expected answers. Generator data is not that person's data however the
+            // seed is chosen, so pushing it would score one person's synthetic series against
+            // another person's answer key and look like a model failure.
+            guard settings.source == .dataset else {
+                print("\nNot pushed: --source \(settings.source.rawValue) is not this person's data,")
+                print("and v_benchmark_results joins a run to its question by person_id.")
+                print("The results file is intact; rerun with --source dataset to push.")
+                return 1
+            }
             return await pushToSupabase(records: records, casesPath: casesPath, settings: settings)
         }
         print("Not pushed. Add --push to upsert these into Supabase.")
@@ -280,6 +295,35 @@ enum BenchmarkRunner {
 
     /// Keys mirror the 0005 migration's `query_runs` columns, so loading a result file into
     /// Supabase is a direct field mapping rather than a translation.
+    /// The pack's configuration, or nulls for an arm that builds no pack.
+    ///
+    /// The baseline arm used to be labelled with the semantic arm's configuration — the same
+    /// `context_strategy: "factPack"`, the same `representation`, and crucially the same
+    /// `config_hash`, which is the column the ablation matrix groups by. Grouping by it merged
+    /// the control into the treatment, and `degraded`/`rendering` described a pack that was
+    /// never built. Every one of those columns is nullable in migration 0005, so "does not
+    /// apply" is said with a null rather than with a value that reads as a measurement.
+    private static func packConfiguration(_ settings: Settings) -> [String: Any] {
+        guard settings.condition != .baseline else {
+            return [
+                "context_strategy": NSNull(),
+                "representation": NSNull(),
+                "degraded": false,
+                "ablation": [String](),
+                "rendering": NSNull(),
+                "config_hash": NSNull(),
+            ]
+        }
+        return [
+            "context_strategy": settings.strategy.rawValue,
+            "representation": settings.representation.rawValue,
+            "degraded": settings.layerConfig.degradedContext,
+            "ablation": settings.layerConfig.ablation.map(\.rawValue),
+            "rendering": settings.layerConfig.rendering.rawValue,
+            "config_hash": settings.layerConfig.hash,
+        ]
+    }
+
     private static func record(
         _ benchmarkCase: BenchmarkCase,
         artifacts: TurnArtifacts,
@@ -297,12 +341,6 @@ enum BenchmarkRunner {
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "condition": settings.condition.rawValue,
-            "context_strategy": settings.strategy.rawValue,
-            "representation": settings.representation.rawValue,
-            "degraded": settings.layerConfig.degradedContext,
-            "ablation": settings.layerConfig.ablation.map(\.rawValue),
-            "rendering": settings.layerConfig.rendering.rawValue,
-            "config_hash": settings.layerConfig.hash,
             "model_identifier": artifacts.modelIdentifier,
             // Which instruction text produced this row. Both columns were added in migration
             // 0005 with the comment "the hash is what proves a run used the approved text",
@@ -318,6 +356,7 @@ enum BenchmarkRunner {
             "total_ms": artifacts.totalMs,
             "status": artifacts.error != nil ? "error" : (artifacts.abstained ? "abstained" : "ok")
         ]
+        row.merge(packConfiguration(settings)) { _, new in new }
 
         if let error = artifacts.error { row["error_type"] = error }
         if artifacts.abstained { row["answer_text"] = artifacts.abstainMessage ?? "" }
@@ -409,7 +448,8 @@ enum BenchmarkRunner {
             "condition": settings.condition.rawValue,
             "blocked": blocked.reason,
             "blocked_reason": json(blocked.detail),
-            "config_hash": settings.layerConfig.hash
+            // Null for the baseline arm, which has no pack configuration to be skipped under.
+            "config_hash": packConfiguration(settings)["config_hash"] ?? NSNull()
         ]
     }
 
