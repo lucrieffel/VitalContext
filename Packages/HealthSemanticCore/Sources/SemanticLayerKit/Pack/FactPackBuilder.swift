@@ -46,12 +46,17 @@ public struct FactPackBuilder: Sendable {
         comparison: HealthResult?,
         baseline baselineWindow: HealthResult? = nil,
         grouping: HealthResult? = nil,
+        measurements: [Measurement] = [],
         runID: String = UUID().uuidString
     ) -> FactPack {
         let operation = plan.operation
         var sections: [FactSection] = []
         var status: [String: SectionStatus] = [:]
         let grouped = groupedSections(plan: plan, primary: primary, grouping: grouping)
+        // A cause question or one quoting the person's own figures carries several measurements
+        // over one pair of periods, so its primary and comparison sections are built from all of
+        // them rather than from `primary` alone. (CTX-39)
+        let several = severalSections(plan: plan, measurements: measurements)
 
         func note(_ name: SectionName, _ value: SectionStatus) {
             status[name.rawValue] = value
@@ -60,10 +65,13 @@ public struct FactPackBuilder: Sendable {
         // --- render order: primary, comparison, stratification, coverage, baseline,
         //     provenance, limitations ---
 
-        sections.append(grouped?.primary ?? primarySection(plan: plan, result: primary))
+        sections.append(grouped?.primary ?? several?.primary ?? primarySection(plan: plan, result: primary))
         note(.primary, .included)
 
-        if let comparison, plan.comparison != nil {
+        if let section = several?.comparison {
+            sections.append(section)
+            note(.comparison, .included)
+        } else if let comparison, plan.comparison != nil {
             if config.allows(.comparison, operation: operation),
                let section = comparisonSection(plan: plan, primary: primary, comparison: comparison) {
                 sections.append(section)
@@ -85,23 +93,36 @@ public struct FactPackBuilder: Sendable {
             note(.stratification, .notApplicable)
         }
 
-        if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
+        if several != nil {
+            // The contract gives a several-measurement pack three sections: primary, comparison
+            // and limitations. Coverage would repeat what each measurement already states in
+            // its own sentence; a baseline of one measurement says nothing about the other ten;
+            // and all four reference packs carry no provenance. notApplicable rather than
+            // merely untriggered, because these are not sections that happened to have nothing
+            // to say.
+            note(.coverage, .notApplicable)
+            note(.baseline, .notApplicable)
+        } else if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
             sections.append(section)
             note(.coverage, .included)
         } else {
             note(.coverage, config.ablation.contains(.coverage) ? .configOff : .notTriggered)
         }
 
-        if config.allows(.baseline, operation: operation),
-           let baselineWindow,
-           let section = baselineSection(plan: plan, result: primary, window: baselineWindow) {
-            sections.append(section)
-            note(.baseline, .included)
-        } else {
-            note(.baseline, config.ablation.contains(.baseline) ? .configOff : .notTriggered)
+        if several == nil {
+            if config.allows(.baseline, operation: operation),
+               let baselineWindow,
+               let section = baselineSection(plan: plan, result: primary, window: baselineWindow) {
+                sections.append(section)
+                note(.baseline, .included)
+            } else {
+                note(.baseline, config.ablation.contains(.baseline) ? .configOff : .notTriggered)
+            }
         }
 
-        if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
+        if several != nil {
+            note(.provenance, .notApplicable)
+        } else if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
             sections.append(section)
             note(.provenance, .included)
         } else {
@@ -110,6 +131,7 @@ public struct FactPackBuilder: Sendable {
 
         if config.allows(.limitations, operation: operation),
            let section = grouped?.limitations
+               ?? several?.limitations
                ?? limitationsSection(plan: plan, result: primary, comparison: comparison) {
             sections.append(section)
             note(.limitations, .included)

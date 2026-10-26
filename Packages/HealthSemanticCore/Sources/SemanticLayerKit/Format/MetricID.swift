@@ -86,10 +86,18 @@ public enum MetricID {
     public static func countNoun(for metric: HealthMetric, plural: Bool = true) -> String {
         let isSleep: Bool
         switch metric {
-        case .sleepDuration, .sleepEfficiency, .respiratoryRate, .sleepOnsetTime:
+        case .sleepDuration, .sleepEfficiency, .sleepOnsetTime:
             isSleep = true
-        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration, .heartRate,
-             .restingHeartRate, .heartRateVariabilitySDNN:
+        // Breathing rate counts in DAYS, not nights.
+        //
+        // This file used to count it in nights, on the reasoning that the watch records it
+        // overnight and leaves it blank when no sleep was recorded, so "27 of 28 days" would
+        // overstate the denominator. The contract decides otherwise and is explicit about the
+        // boundary: `counts.nouns.sleep_metrics` is "the six sleep_* ids, deep_sleep_minutes
+        // and rem_sleep_minutes", and respiratory_rate is not one of them. Its own reference
+        // pack says "Breathing rate averaged 15.3 breaths/min across 2 of 7 days".
+        case .respiratoryRate, .stepCount, .activeEnergy, .exerciseTime, .workoutDuration,
+             .heartRate, .restingHeartRate, .heartRateVariabilitySDNN:
             isSleep = false
         }
         if plural { return isSleep ? "nights" : "days" }
