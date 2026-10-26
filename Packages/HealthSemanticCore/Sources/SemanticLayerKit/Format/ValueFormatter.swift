@@ -61,6 +61,34 @@ public enum ValueFormatter {
         return (rounded < 0 ? "-" : "") + String(out.reversed())
     }
 
+    /// The value as the person will READ it: rounded to the precision `render` prints at.
+    ///
+    /// A grouped answer states a pattern across its groups, and that pattern has to agree with
+    /// the figures on the page. VC-005 shows resting heart rates of 64.9, 64.9 and 64.8 bpm;
+    /// decided on the unrounded 64.93 / 64.88 / 64.81 the sentence would claim a steady
+    /// decline that the figures do not show. (contract CTX-36)
+    ///
+    /// The precision here must agree with `render` below. The test
+    /// `displayRoundingAgreesWithRender` pins that: for every metric, rendering a rounded
+    /// value must give the same string as rendering the original, so the two cannot drift
+    /// apart silently.
+    public static func displayRounded(_ value: Double, metric: HealthMetric) -> Double {
+        switch metric {
+        // Whole minutes, whole steps, whole kilocalories, whole milliseconds, whole minutes
+        // from midnight: all printed without a fraction, so they round to an integer.
+        case .sleepDuration, .exerciseTime, .workoutDuration, .stepCount, .activeEnergy,
+             .heartRateVariabilitySDNN, .sleepOnsetTime:
+            return Double(whole(value))
+        case .restingHeartRate, .heartRate, .respiratoryRate:
+            return NSDecimalNumber(decimal: round(value, places: 1)).doubleValue
+        case .sleepEfficiency:
+            // Whole percent at or above 10, one decimal below, decided on the figure as shown
+            // for the same reason render is.
+            let shown = NSDecimalNumber(decimal: round(value, places: 1)).doubleValue
+            return abs(shown) >= 10 ? Double(whole(shown)) : shown
+        }
+    }
+
     // MARK: - Levels (§4)
 
     /// Renders a value already in the metric's canonical unit.
@@ -77,8 +105,16 @@ public enum ValueFormatter {
         case .heartRateVariabilitySDNN:
             return "\(whole(value)) ms"
         case .sleepEfficiency:
-            // Whole percent at or above 10, one decimal below. (display_conventions §4)
-            return abs(value) >= 10 ? "\(whole(value))%" : "\(decimal(value, places: 1))%"
+            // Whole percent at or above 10, one decimal below. (display_conventions 4)
+            //
+            // The branch is decided on the figure AS SHOWN, not on the raw value, because the
+            // rounding can cross the boundary that selects it: 9.96 shows as 10, and printing
+            // that as "10.0%" while a raw 10.0 prints as "10%" made the function discontinuous
+            // at its own threshold. Unreachable for this dataset, whose efficiencies run
+            // 87-98%, but it broke the rule that a rounded figure renders like the original,
+            // which the grouped answer's pattern sentence depends on (CTX-36).
+            let shown = NSDecimalNumber(decimal: round(value, places: 1)).doubleValue
+            return abs(shown) >= 10 ? "\(whole(shown))%" : "\(decimal(shown, places: 1))%"
         case .respiratoryRate:
             return "\(decimal(value, places: 1)) breaths/min"
         case .sleepOnsetTime:
