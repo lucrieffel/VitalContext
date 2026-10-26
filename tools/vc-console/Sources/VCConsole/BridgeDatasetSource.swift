@@ -74,8 +74,11 @@ struct BridgeDatasetSource: HealthDataSource {
     /// Asked once per question rather than cached, because a run can switch person between
     /// questions and a stale extent would place a "full record" window over the wrong span.
     func recordExtent() async -> DateInterval? {
+        // The route answers under "persons", not "rows". Read the wrong key and this returns
+        // nil silently, so every "full record" question throws recordExtentUnknown and the
+        // period looks unsupported rather than unplumbed. Found by running the bridge.
         guard let reply = await client.post("/persons", body: [:]),
-              let rows = reply["rows"] as? [[String: Any]] else { return nil }
+              let rows = reply["persons"] as? [[String: Any]] else { return nil }
         guard let row = rows.first(where: { $0["person_id"] as? String == personID }),
               let startText = row["record_start"] as? String,
               let start = Self.date(fromLocalDate: startText, calendar: calendar)

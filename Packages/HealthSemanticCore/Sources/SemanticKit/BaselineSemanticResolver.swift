@@ -398,15 +398,6 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // firstInteger(before: "day") returned a trailing 21-day window and the layer
         // answered about 31 August-20 September — the wrong three weeks, reported with full
         // confidence. (scorecard: "calendar dates aren't understood"; open items B26/B27)
-        // The whole record first, because it is unambiguous and cannot be reached by counting
-        // back from the reference day. Throws rather than guesses when nothing has said where
-        // the record starts.
-        if let window = try fullRecordWindow(
-            in: text, now: now, recordStart: recordStart, calendar: calendar
-        ) {
-            return window
-        }
-
         if let window = calendarWindow(in: text, now: now, calendar: calendar) {
             return window
         }
@@ -452,6 +443,21 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // because the registry says so, not because six times thirty is close.
         for entry in relativePeriods where text.contains(entry.phrase) {
             return trailing(entry.days, label: "past \(entry.days) days")
+        }
+
+        // The whole record is tried LAST, not first.
+        //
+        // It used to come first, on the reasoning that it is unambiguous. It is not: a question
+        // can name a period AND mention the record, and then the record is the thing being
+        // compared against rather than the period being reported. "How did my average resting
+        // heart rate in the last 28 days compare with my full-record average?" resolved to the
+        // whole record as its PRIMARY window and then compared it with the 400 days before,
+        // which is outside the data entirely. Trying it last means a named period wins, and a
+        // question that mentions only the record still reaches this.
+        if let window = try fullRecordWindow(
+            in: text, now: now, recordStart: recordStart, calendar: calendar
+        ) {
+            return window
         }
 
         // The two classes the contract gives a default get it; everything else abstains.

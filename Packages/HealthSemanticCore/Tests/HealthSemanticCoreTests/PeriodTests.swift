@@ -156,6 +156,28 @@ struct PeriodTests {
         }
     }
 
+    @Test
+    func aNamedPeriodBeatsAMentionOfTheWholeRecord() throws {
+        // SET-07-Q1, verbatim. The record is the thing being compared AGAINST here, not the
+        // period being reported. Trying fullRecord first made this resolve to the whole record
+        // as its primary window and then compare it with the 400 days BEFORE the data begins -
+        // worse than the bug it replaced, and only visible by running the real question.
+        let recordStart = day(2025, 8, 17)
+        let built = try plan(
+            "How did my average resting heart rate in the last 28 days compare with my "
+            + "full-record average?",
+            recordStart: recordStart
+        )
+        #expect(span(built) == 28, "the named period wins")
+        #expect(built.primaryLabel == "past 28 days")
+
+        // And a question that mentions ONLY the record still reaches it.
+        let whole = try plan("what was my resting heart rate across my full record",
+                             recordStart: recordStart)
+        #expect(whole.primaryLabel == "the whole record")
+        #expect(span(whole) == 400)
+    }
+
     // MARK: No guessing
 
     @Test

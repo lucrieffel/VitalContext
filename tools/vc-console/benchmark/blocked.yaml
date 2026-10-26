@@ -34,14 +34,14 @@
 #              The model does its own arithmetic, so grouping, counting and multi-metric
 #              questions are fine within four calls.
 #
-# As of 2026-10-26, AFTER the grouping and period work: semantic 12 of 24, baseline 21 of 24,
-# intersection 12. (Was 11 / 21 / 11; before that 11 / 14 / 10.)
+# As of 2026-10-26, verified against every question's own text with the bridge running:
+# semantic 15 of 24, baseline 21 of 24, intersection 15.
+# (Was 12 / 21 / 12, and 11 / 14 / 10 before the grouping and period work.)
 #
-# THREE CASES ARE MARKED unverified BELOW. The capability they needed now exists, but their
-# question text lives in Supabase benchmark_questions and not in this repo, so whether each
-# one's wording reaches the new path cannot be checked from here. They stay blocked until a
-# bridge run says otherwise: this file has gone stale twice from being edited on inference, and
-# an unblocked case that then fails to resolve scores zero instead of being skipped.
+# Every judgement below was checked by resolving the question Supabase holds for it, not by
+# reasoning about what the resolver ought to do with it. This file had gone stale twice from
+# being edited on inference, and an unblocked case that then fails to resolve scores zero
+# instead of being skipped.
 # Accuracy Recovery must be computed over the INTERSECTION, or the arms are not comparable.
 
 cases:
@@ -103,10 +103,16 @@ cases:
     blocked: {semantic: period_unsupported}
     blocked_reason:
       semantic: >-
-        "Across my full record" resolves now, but only as the period being REPORTED. This
-        question needs it as the COMPARISON — 28 days against the whole record — and a
-        comparison window is the preceding period of equal length, except for a question that
-        quotes its own figures and says "than usual" (CTX-40). Not that shape, so not yet.
+        VERIFIED still blocked, and for a narrower reason than before. The question is "how did
+        my average resting heart rate in the last 28 days compare with my full-record average?"
+        It now plans the right PRIMARY window — 28 days — but its comparison is the preceding
+        28 days, where the question asks for the whole record. A full-record comparison exists
+        only for a question that quotes its own figures and says "than usual" (CTX-40), and
+        this is not that shape. Answering it would need the comparison period to take a
+        fullRecord token of its own.
+        NOTE: while verifying this, trying fullRecord BEFORE the other period matchers made
+        this question resolve to the whole record as its primary and compare it with the 400
+        days before the data begins. Fixed; the named period wins now.
       # The baseline arm runs: 400 days IS the full record, so the model can ask for it.
 
   SET-07-Q2:   # VC-007, "is a resting heart rate around 49 bpm unusually low for me?"
@@ -121,23 +127,16 @@ cases:
 
   # SET-08-Q1  VC-008, average sleep duration 28 days — both arms run.
 
-  SET-08-Q2:   # VC-008, sleep duration by onset time, full record
-    blocked: {semantic: operation_unsupported}
-    blocked_reason:
-      semantic: >-
-        unverified. Everything this needs now exists: sleep grouped by bedtime band is the
-        shape the evaluation-2 bedtime question takes, clock times are read as signed minutes
-        from midnight, and the whole record resolves. Whether THIS question's wording reaches
-        it cannot be checked here, because its text is in Supabase and not in this repo. Run
-        the bridge and confirm before unblocking.
+  # SET-08-Q2  VC-008, sleep duration by onset time, full record — both arms run.
+  #            VERIFIED on the question's own text: it plans as a grouped comparison of sleep
+  #            by bedtime over the whole record, two bands at the cut-offs the question names,
+  #            day grain. "After 5 a.m." and "before 2 a.m." are read as signed minutes from
+  #            midnight (300 and 120), which is how the dataset stores a bedtime.
 
-  SET-09-Q1:   # VC-001, sleep by exercise tercile, 182 days
-    blocked: {semantic: operation_unsupported}
-    blocked_reason:
-      semantic: >-
-        unverified. Tercile grouping is implemented and this is exactly its shape — sleep by
-        exercise tercile over 182 days, week grain. Whether this question's wording reaches it
-        cannot be checked here, because its text is in Supabase. Run the bridge and confirm.
+  # SET-09-Q1  VC-001, sleep by exercise tercile, 182 days — both arms run.
+  #            VERIFIED on the question's own text: sleep grouped into thirds by workout time,
+  #            week grain, 182 days. It ranks by WORKOUT time rather than Apple exercise
+  #            minutes, which is what the answer key scores it on.
 
   # SET-09-Q2  VC-001, heart-rate days missing, June 15-20 2026 — both arms run.
   #            June 15 is 97 days before the reference date. It was out of reach while the
@@ -162,15 +161,11 @@ cases:
         pack nor the tool can say when a device changed. Contract item B24.
       baseline: The tool's result carries the same source names and no device timeline.
 
-  SET-11-Q2:   # VC-005, zero vs missing workout duration
-    blocked: {semantic: operation_unsupported}
-    blocked_reason:
-      semantic: >-
-        unverified. Both halves now exist: the metric resolves, and the pack reports recorded
-        zeros, recorded positives and missing days as three separate counts when a question
-        asks about the distinction. Whether this question's wording trips that cue cannot be
-        checked here, because its text is in Supabase. Run the bridge and confirm. The baseline
-        arm runs: the daily rows carry zeros and gaps apart, so the model can count them.
+  # SET-11-Q2  VC-005, zero vs missing workout duration — both arms run.
+  #            VERIFIED on the question's own text: it resolves to workout time over 28 days
+  #            and asks the pack for the three counts — recorded zeros, recorded positives and
+  #            missing days — which is the distinction the question turns on. The baseline arm
+  #            runs too: the daily rows carry zeros and gaps apart, so the model can count them.
 
   SET-12-Q1:   # VC-004, two sleep sessions on September 16
     blocked: {semantic: operation_unsupported, baseline: operation_unsupported}
