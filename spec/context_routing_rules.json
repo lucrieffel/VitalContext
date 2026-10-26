@@ -23,8 +23,8 @@
   },
   "global": {
     "session_window_tokens": 4096,
-    "session_window_note": "Read SystemLanguageModel.contextSize at runtime (CTX-02, VERIFY). 4096 is the iOS 26 figure and is used only when no session exists.",
-    "token_target_basis": "chars-over-4-v1 estimates over rendered section text, measured on spec/examples. Replace with the usage API's counts on the first device build (VF-02).",
+    "session_window_note": "Read SystemLanguageModel.contextSize at runtime (CTX-02). 4096 is the iOS 26 figure and is used only when no session exists.",
+    "token_target_basis": "chars-over-4-v1 estimates over rendered section text, measured on spec/examples. On the device each request is counted with SystemLanguageModel.tokenCount(for:) (global.model_input.request_fit).",
     "metric_identifiers": [
       "sleep_duration",
       "sleep_efficiency",
@@ -150,7 +150,7 @@
     "calendar_and_timezone": "Canonical in the calendar block of spec/registry-v1.json. Dataset v1.1 is America/Los_Angeles with DST days 2025-11-02 (25 h) and 2026-03-08 (23 h). Which clock resolves a period is global.reference_clock (CTX-30).",
     "reference_clock": {
       "decision": "CTX-30",
-      "rule": "Every period resolves against the run's reference clock: a reference date ('today') and a time zone. Days, weeks (Monday first, R01) and months are calendar units in that zone. 'The last N days' is N days ending on and including the reference date (R04); 'last week' and 'last month' are the calendar week and month before the current one (R01, R03). In dataset mode nothing reads the device's clock or time zone, so every teammate and every run gets the same dates for the same question.",
+      "rule": "Every period resolves against the run's reference clock: a reference date ('today') and a time zone. Days, weeks (starting on the week_start day, Monday by default, R01) and months are calendar units in that zone. 'The last N days' is N days ending on and including the reference date (R04); 'last week' and 'last month' are the calendar week and month before the current one (R01, R03). In dataset mode nothing reads the device's clock or time zone, so every teammate and every run gets the same dates for the same question.",
       "modes": {
         "dataset": {
           "today": "dataset_meta.reference_date_proposed: 2026-09-20 for dataset v1.1",
@@ -164,7 +164,8 @@
         }
       },
       "setting": "The mode is an app setting, like the user profile. Synthetic data always runs in dataset mode; the benchmark never runs in device mode. The semantic layer's resolver and the baseline arm's data tool both use the reference clock, so the arms see the same windows.",
-      "recorded_in": "resolved.referenceDate and resolved.timeZone in every answer pack, and with every run",
+      "week_start": "A user setting, Monday or Sunday; Monday by default. It sets which days 'last week' and 'this week' cover, the weeks of a week-grain trend or grouping (R10, CTX-33) and the complete-weeks rule (CTX-42). It does not change the weekend (Saturday and Sunday) or a period given as a number of days ('the last 7 days'). Evaluation runs always use Monday, as the oracle (R01) and the answer keys do. The week dates in on_dataset_v1_1 use Monday.",
+      "recorded_in": "resolved.referenceDate and resolved.timeZone in every answer pack; the reference date, time zone and week start with every run",
       "model_input": "The reference date is not sent to the model as such: every pack names its window's first and last day (DC-11), so the model never works out a date.",
       "on_dataset_v1_1": {
         "today": {
@@ -635,7 +636,7 @@
       "several_measurements": "A CTX-40 or CTX-41 compare keeps its limitations: the route's sentence there is required by the class (several_measurements.budget), so drop_order skips limitations for these packs, and limitations counts as a required section for protected_overflow: a pack still over the ceiling keeps every section, sets truncated and logs a budget failure."
     },
     "section_token_ceilings": {
-      "note": "Consistency checks, not budgets. A section above its ceiling is a builder defect or a sign the ceiling is wrong; if truncation becomes common in measurement, revisit the ceilings before the budget.",
+      "note": "Consistency checks, not budgets. A section above its ceiling is a builder defect or a sign the ceiling is wrong.",
       "primary": 120,
       "comparison": 120,
       "stratification": 150,
