@@ -52,7 +52,7 @@ extension FactPackBuilder {
         let built = Stratification.build(
             periods: periods,
             target: primary.metric,
-            thresholds: spec.thresholds
+            bands: spec.bands
         )
 
         let excluded = periods.filter { !$0.isGroupable }
@@ -67,7 +67,8 @@ extension FactPackBuilder {
             ),
             limitations: groupedLimitationsSection(
                 target: primary.metric, groupingMetric: grouping.metric,
-                grain: grain, excluded: excluded, grouped: built != nil
+                grain: grain, excluded: excluded, grouped: built != nil,
+                outsideBands: built?.outsideBandsCount
             )
         )
     }
@@ -224,7 +225,8 @@ extension FactPackBuilder {
         groupingMetric: HealthMetric,
         grain: PeriodGrain,
         excluded: [GroupedPeriod],
-        grouped: Bool
+        grouped: Bool,
+        outsideBands: Int?
     ) -> FactSection? {
         var lines: [String] = []
         var values: [String: Double?] = [:]
@@ -264,6 +266,15 @@ extension FactPackBuilder {
             } else {
                 lines.append("\(reason).")
             }
+        }
+
+        // Periods that HAVE both measurements but fall in neither band the question named.
+        // Not a data gap: the question asked about two bands and these days are evidence about
+        // neither, so they are stated rather than swept into the nearest group.
+        // FLAG FOR MINH: the contract has no sentence for this, because it has no band mode.
+        if let outsideBands, outsideBands > 0 {
+            let noun = Self.grainNoun(grain, plural: outsideBands != 1)
+            lines.append("\(outsideBands) \(noun) fell outside both groups and were left out.")
         }
 
         if !grouped {

@@ -1,0 +1,264 @@
+# Round 2: what needs a decision from someone else
+
+Questions and action items arising from the round-2 scorecard fixes on
+`bryce/round2-console-fixes`. Kept here as the work goes in rather than reconstructed at
+review time, so nothing I had to guess about gets merged as though it were settled.
+
+Nothing in this file is a complaint about anyone's work. Every item is either a place the
+contract does not yet say what to do, or a place where two parts of the repo disagree and I
+had to pick one to keep going.
+
+**Status key:** 🔴 blocks a benchmark question · 🟡 affects results but not blocking · ⚪️ tidy-up
+
+---
+
+## For Minh — the context contract
+
+### 🔴 1. `StratificationSpec.buckets` is pinned to 3, but four questions name two cut-offs
+
+`spec/fact_pack.schema.json` has `"buckets": {"type": "integer", "const": 3}` — terciles only.
+Four of the ten round-2 questions give their own two cut-offs instead:
+
+- *"less than 6 hours of sleep against at least 7 hours"* (SET-03-Q1)
+- *"at least 30 minutes of recorded exercise against no recorded exercise"* (SET-03-Q2)
+- *"at least 8,000 recorded steps compared with fewer than 4,000"* (SET-04-Q1)
+- *"sleep began after 5 a.m. versus before 2 a.m."* (SET-01-Q2)
+
+and SET-04-Q2 needs **two conditions at once** (at least 7 hours of sleep *and* at least 30
+minutes of exercise, against under 6 hours *and* under 15 minutes), which is a third shape again.
+
+Terciles cannot express any of these. The scorecard's row 45 and row 47 both say *"add groups at
+the question's own cut-offs… the spec only splits into thirds"*, assigned to Minh and Bryce
+jointly, and I could find no cut-off or threshold rule anywhere in `spec/` — the only
+`threshold` hits in `context_routing_rules.json` are coverage thresholds.
+
+**The cut-offs are not dividing lines.** This is the part worth your attention. Every one of
+those questions names **two bands with a gap between them**:
+
+| question | lower band | gap — belongs to neither | upper band |
+|---|---|---|---|
+| SET-03-Q1 | under 6 hours | 6h to 7h | 7 hours or more |
+| SET-04-Q1 | under 4,000 steps | 4,000 to 8,000 | 8,000 or more |
+| SET-03-Q2 | no recorded exercise (exactly 0) | 1 to 29 minutes | 30 minutes or more |
+
+A night of six and a half hours is evidence about neither group. My first implementation treated
+the cut-offs as thresholds that partition the range, which silently produced a **third group the
+question never asked about** and would have reported it as though it had. Caught by writing the
+test for the gap case, which my earlier test had avoided by accident.
+
+**What I built, pending your ruling:** named bands — each group is an explicit range, inclusive
+below and exclusive above so two bands cannot both claim a value. Periods in no band are counted
+and stated, not moved to the nearest group. It reuses the tercile key vocabulary exactly, so
+nothing new enters the closed qualifier list: `bucket1` is the lower group, `bucket2` the upper,
+`delta` is `bucket2 - bucket1`, and `bucketN.min`/`.max` carry each group's observed edges. The
+per-group floor of 5 still applies; the 15-period floor does not, since the question asked about
+two specific bands rather than about the shape of the distribution.
+
+**Needed from you:** relax `buckets` to `2` or `3`, or tell me the form you want instead. Also
+whether the conjunction shape (SET-04-Q2 — at least 7 hours of sleep *and* at least 30 minutes of
+exercise) is in scope, or should stay unsupported.
+
+### 🔴 2. Weekday/weekend grouping is not expressible as `stratifiedCompare`
+
+`blocked.yaml` skips four cases for *"weekday/weekend grouping needs stratifiedCompare"*. But
+`StratificationSpec` is terciles **of a second measurement**, and weekday/weekend is a
+calendar-categorical split with no second measurement at all. Two different grouping kinds are
+sharing one section name.
+
+**Needed from you:** either a separate operation/spec shape for a categorical split, or a
+decision that those cases stay out of scope.
+
+### 🟡 3. No day-grain wording for the below-floor case
+
+The only below-floor example is week grain:
+
+> "The weeks were not split into thirds, because too few weeks have workout time recorded on
+> every day and time asleep data."
+
+That names the complete-weeks condition, which by CTX-42 does not exist at day grain (*"at day
+grain a day is grouped when both measurements have a value"*). So the sentence cannot be reused.
+
+**What I did:** mirrored the day-grain *primary* sentence instead — "…because too few days have
+both resting heart rate and steps." Marked in `FactPackBuilder+Grouped.swift`.
+
+### 🟡 4. A week only partly inside the window
+
+CTX-42 says a period is grouped only when the grouping measurement has a value on *"every day
+of it"*. All nine reference packs run 182 days and align to whole weeks, so none exercises a
+week that is half outside the window.
+
+**What I did:** judged a partial week against the days it actually has inside the window, so a
+window starting mid-week keeps its first period rather than silently dropping those days.
+Written down in `GroupedPeriods.swift` rather than left implicit.
+
+### 🟡 5. `n_periods_thin` is self-contradictory
+
+`context_routing_rules.json` (CTX-42, `thin_periods`): *"a left-out period is **not** counted
+again"*.
+`display_conventions.yaml:99`: *"under stratifiedCompare each metric is counted separately,
+**excluded periods included**"*.
+
+Also one says per-metric while the emit list gives a single `<target>.n_periods_thin`. No
+reference pack emits the key, so there is no tiebreaker. I have not implemented it.
+
+### 🟡 6. The emit lists omit keys the reference packs actually carry
+
+`stratifiedCompare.emit.limitations` lists only `n_periods_excluded` and `n_periods_thin`, but
+`stratified_insufficient_short_record.json` emits `sleep_duration.n_days_record` and
+`.n_days_before_record`, and `compare_cause_one_measurement.json` emits `heart_rate.n_days_partial`.
+
+Either the emit lists are operation-specific and each guard adds its own mirrors (which is what
+I have assumed), or they are closed lists and the examples are invalid. The spec does not say.
+
+### 🟡 6b. No wording exists for the two sentences a band answer needs
+
+Because the contract has no band mode, it has no sentence for either of these, and I had to
+write them:
+
+- **the group labels.** Terciles get "Lowest third", "Middle third", "Highest third" from the
+  reference packs. For named bands I use "Lower group" and "Upper group". The question's own
+  words would read far better — "Nights under 6 hours, …" — but inventing that phrasing from
+  the question text is not something I want to do unilaterally.
+- **the periods in the gap.** "`N` days fell outside both groups and were left out." Stated in
+  limitations, separately from the data-gap sentence, because having no data and being outside
+  the bands the question named are different facts.
+
+### ⚪️ 7. `as_described` is missing from the closed qualifier list
+
+`display_conventions.yaml:37-39` says the qualifier list is closed and that the schema carries
+the same list, and that *"the two must not drift."* They have: `as_described` is in the schema's
+`values` regex and in four example packs, but absent from both the schema's `x-qualifiers` array
+and the conventions' own list.
+
+### ⚪️ 8. `below_threshold_behaviour` asks for a value nothing can emit
+
+`cross_metric_relation` says *"Status insufficientData with `n_periods` and the smallest bucket
+size"*, but there is no qualifier for a bucket size on an ungrouped pack, and both
+insufficient-data reference packs carry `"values": {}` in their stratification section.
+
+---
+
+## For Minh and the team — wording the whole layer uses
+
+### 🟡 9. The contract's measure names differ from the app's for five of eleven metrics
+
+`display_conventions.yaml` → `measurement_labels` is the contract's prose vocabulary. The
+registry's `displayName` is the app's UI name. They disagree:
+
+| metric | registry `displayName` | contract label |
+|---|---|---|
+| `sleep_duration` | Sleep duration | **time asleep** |
+| `exercise_minutes` | Exercise time | **exercise minutes** |
+| `sleep_onset_time` | Sleep onset time | **bedtime** |
+| `hrv_sdnn` | Heart rate variability (SDNN) | **heart rate variability** |
+| `respiratory_rate` | Respiratory rate | **breathing rate** |
+
+The new grouped section uses the contract's wording, because it had the reference packs to match
+against. **Every other section still builds its prose from `displayName`**, so an existing pack
+says "Sleep duration" where the contract says "time asleep".
+
+**Needed:** a decision. Sweeping the rest is a one-line change per section but it alters the
+model-facing text of every question in A3 and A4, which is a deliberate change to the arms
+rather than a tidy-up. I have not done it.
+
+### 🟡 10. The provenance section fires where the contract's examples do not
+
+Ours emits "Recorded by Watch." whenever a result carries any source name. All nine reference
+packs have `provenance: notTriggered`. The trigger is presumably narrower in the contract —
+more than one source, or a device change. Pre-existing and affects every operation, not just
+grouping.
+
+---
+
+## For Luc — the app
+
+### 🔴 11. Nothing in the repo reads `spec/instructions/` at all
+
+Scorecard rows 47, 50 and 51 each say *"load Minh's baseline instructions (`baseline_tool.txt`)
+in place of the old short text"*. Verified: **no Swift, Python or PowerShell file in the repo
+references `spec/instructions/` in any form.** Both arms use the hard-coded strings in
+`InferenceKit/InferenceInstructions.swift`.
+
+This is not only a missed fix — it means no configuration currently runs on the instructions the
+contract defines, so C1/C2/C4 are not testing the specified prompt.
+
+I am wiring the loading in Phase 4 of my branch, for the package and the console. The app picks
+it up for free through the package, **but please confirm** once it lands.
+
+### 🔴 12. Heads-up: the on-device token ceiling moves a long way
+
+`spec/instructions/*.txt` are ~2,700 tokens each. The Swift strings they replace are ~124 and
+~292. `OnDeviceModel.reservedForInstructions` is **120**, so loading the real text drops
+`maximumContextTokens` from **3,646 to roughly 1,066**.
+
+The contract's own largest pack ceiling is 650, so nothing overflows — but that ceiling is a
+number the study reports, and it affects the on-device arms (C1 and C3) far more than the
+console ones. Flagging before anyone re-runs on it.
+
+### 🔴 13. Does the TestFlight build on Frank's phone have the date fixes?
+
+Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Either the build
+predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
+Neither is checkable from this side.
+
+### ⚪️ 14. My changes do not break your build — verified, not assumed
+
+`QueryPlan` gained four optional fields and a new `PlanOperation` case, and
+`FactSection.values` became `[String: Double?]`. I checked the app:
+
+- it reads `plan.operation.rawValue` only, and has **no exhaustive switch** over `PlanOperation`
+- it never references `FactPack`, `FactSection`, `allValues` or any pack type
+
+So nothing needs changing on your side. If you later read pack values, use
+`FactPack.statedValues` (the subset that carries a number) rather than `allValues`, which now
+includes keys the pack deliberately left blank.
+
+---
+
+## For Frank — the benchmark files
+
+### 🟡 15. `compare.py` cannot match the eval-2 expected keys yet
+
+Of 81 distinct `expected_values` keys in the VC-003 eval-2 file, exactly one
+(`workout_duration.n_days_in_period`) is a name the fact pack emits. The rest are bespoke per
+question — `resting_heart_rate.short_sleep_mean_bpm`, `sleep_duration.after_5am_mean_minutes`,
+`resting_heart_rate.well_rested_active_mean_bpm` — and match neither the contract's `bucket1`
+vocabulary nor each other.
+
+That is not a defect in the keys; they describe exactly what each question asks. But it means
+`compare.py` prints 80 yellow "not emitted" lines per case however well the models do.
+
+**Nothing needed from you.** I am adding a per-`capability` alias map to `compare.py` in Phase 4,
+keyed on the `capability` tag already in your files, so the grouped questions become
+auto-checkable without you renaming anything.
+
+Also note `compare.py` now reports three things separately instead of lumping them: values that
+mismatched, values the pack did not emit, and values that have **no pack to compare against at
+all** (the baseline arm builds none). A C1/C2 run no longer reads as a total failure for a
+structural reason.
+
+### ⚪️ 16. Figures typed as text in the key files
+
+42 of the eval-2 expected values are strings rather than numbers, including `'254.7,'` with a
+trailing comma from a copied table cell, and 5 are still `null`. `compare.py` now parses and
+reports these rather than raising on them, so they are visible in the output — but they are
+worth fixing at source.
+
+---
+
+## Decisions I made that someone should ratify
+
+Each of these is written into the source at the point it applies, so none of them is hiding.
+
+| Decision | Where | Ratifier |
+|---|---|---|
+| Named bands reuse the tercile key vocabulary | `Stratification.swift` | Minh |
+| Bands do not partition: a period in the gap is left out, not reassigned | `Stratification.swift` | Minh |
+| "Lower group" / "Upper group" as band labels | `FactPackBuilder+Grouped.swift` | Minh |
+| "N days fell outside both groups and were left out." | `FactPackBuilder+Grouped.swift` | Minh |
+| A partial week is judged against its in-window days | `GroupedPeriods.swift` | Minh |
+| Day-grain below-floor wording mirrors the primary sentence | `FactPackBuilder+Grouped.swift` | Minh |
+| Only the grouped section uses the contract's measure labels | `MetricID.swift` | Minh / team |
+| `"workout"` resolves to workout time; bare `"exercise"` left on exercise minutes | `BaselineSemanticResolver.swift` | Frank / Minh |
+| Schema bumped to 1.1.0 as additive, so 1.0.0 runs stay comparable | `Query.swift` | team |
+| An unresolvable period will decline rather than default to 7 days | `BaselineSemanticResolver.swift` (Phase 3) | team |

@@ -68,6 +68,30 @@ public enum PeriodGrain: String, Codable, Sendable, Equatable {
     case month
 }
 
+/// One group a question names outright, as a range of the grouping measurement.
+///
+/// The cut-off questions do NOT partition the range: "less than 6 hours against at least 7
+/// hours" names two bands with an hour between them, and a night of six and a half hours
+/// belongs to neither. Treating the cut-offs as dividing lines would quietly add a third group
+/// the question never asked about, and report it as though it had.
+public struct GroupBand: Codable, Sendable, Equatable {
+    /// Inclusive lower bound. nil is unbounded below.
+    public var lower: Double?
+    /// EXCLUSIVE upper bound, so adjacent bands cannot both claim a value. nil is unbounded above.
+    public var upper: Double?
+
+    public init(lower: Double? = nil, upper: Double? = nil) {
+        self.lower = lower
+        self.upper = upper
+    }
+
+    public func contains(_ value: Double) -> Bool {
+        if let lower, value < lower { return false }
+        if let upper, value >= upper { return false }
+        return true
+    }
+}
+
 /// The second measurement a `stratifiedCompare` groups by, and how many groups to form.
 ///
 /// The grouping metric is always named in the question; nothing here chooses it. The contract's
@@ -82,9 +106,10 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     public var metric: HealthMetric
     /// 3 for terciles (the contract), 2 for the cut-offs a question names.
     public var buckets: Int
-    /// The cut-offs the question gave, in canonical units, ascending. Empty means terciles.
-    /// With one threshold there are two groups: below it, and at or above it.
-    public var thresholds: [Double]
+    /// The groups the question named outright, in canonical units, ascending. Empty means
+    /// terciles. A period whose grouping value falls in no band is left out, because the
+    /// question asked about these bands and not about everything between them.
+    public var bands: [GroupBand]
 
     /// How far the grouping measurement is offset from the target, in days.
     ///
@@ -95,15 +120,15 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     /// sleep dated D against the workout dated D-1, so -1.
     public var lagDays: Int
 
-    public init(metric: HealthMetric, buckets: Int = 3, thresholds: [Double] = [], lagDays: Int = 0) {
+    public init(metric: HealthMetric, buckets: Int = 3, bands: [GroupBand] = [], lagDays: Int = 0) {
         self.metric = metric
         self.buckets = buckets
-        self.thresholds = thresholds
+        self.bands = bands
         self.lagDays = lagDays
     }
 
     /// True when the groups come from the question's own numbers rather than from ranking.
-    public var isThresholdBased: Bool { !thresholds.isEmpty }
+    public var isBandBased: Bool { !bands.isEmpty }
 }
 
 // The comparison query is first class so "was X higher last week than the week before" is a

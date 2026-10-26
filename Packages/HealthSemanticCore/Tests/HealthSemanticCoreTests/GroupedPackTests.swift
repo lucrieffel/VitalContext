@@ -46,7 +46,7 @@ private func groupedPlan(
     grouping: HealthMetric,
     days: Int,
     grain: PeriodGrain,
-    thresholds: [Double] = [],
+    bands: [GroupBand] = [],
     lagDays: Int = 0
 ) -> QueryPlan {
     QueryPlan(
@@ -60,8 +60,8 @@ private func groupedPlan(
         confidence: 1.0,
         metrics: [target, grouping],
         stratifyBy: StratificationSpec(
-            metric: grouping, buckets: thresholds.isEmpty ? 3 : 2,
-            thresholds: thresholds, lagDays: lagDays
+            metric: grouping, buckets: bands.isEmpty ? 3 : 2,
+            bands: bands, lagDays: lagDays
         ),
         grain: grain
     )
@@ -266,6 +266,47 @@ struct GroupedPackTests {
         #expect(section.content.contains("lacked one or both measurements and were left out."))
         #expect(section.content.contains("(") == false, "no run list beyond four runs")
         #expect(section.dates.isEmpty, "and no dates mirror either")
+    }
+
+    // MARK: Named bands
+
+    @Test
+    func aBandPackNamesTwoGroupsAndReportsWhatFellBetweenThem() throws {
+        // "compare my average resting heart rate on days following nights with less than 6
+        // hours of sleep against days following nights with at least 7 hours" -- two bands with
+        // an hour between them. Nights of six and a half hours are evidence about neither.
+        let target = series(.restingHeartRate, days: 56) {
+            let sleep = abs($0) % 3
+            return sleep == 0 ? 68.0 : (sleep == 1 ? 65.0 : 62.0)
+        }
+        let grouping = series(.sleepDuration, days: 56) {
+            let band = abs($0) % 3
+            return band == 0 ? 300.0 : (band == 1 ? 390.0 : 450.0)
+        }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .sleepDuration, days: 56, grain: .day,
+                bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.hasPrefix("Days were split into groups by time asleep."))
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("Upper group, "))
+        #expect(section.content.contains("third") == false, "two named bands are not thirds")
+        // Only two groups are mirrored, so nothing claims a third.
+        #expect(section.values["resting_heart_rate.bucket2"] != nil)
+        #expect(section.values["resting_heart_rate.bucket3"] == nil)
+
+        // The nights in the gap are stated, not swept into a group.
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("fell outside both groups and were left out."))
+
+        // And the prose is still fully grounded.
+        let report = GroundingVerifier().verify(text: section.content, against: pack)
+        #expect(report.ungrounded.isEmpty, "ungrounded: \(report.ungrounded)")
     }
 
     // MARK: Below the floor

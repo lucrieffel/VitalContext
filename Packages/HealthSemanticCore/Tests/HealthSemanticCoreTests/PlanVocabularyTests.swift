@@ -96,15 +96,23 @@ struct PlanVocabularyTests {
     // MARK: Grouping spec
 
     @Test
-    func tercilesAreTheDefaultAndThresholdsAreOptIn() {
+    func tercilesAreTheDefaultAndNamedBandsAreOptIn() {
         let terciles = StratificationSpec(metric: .workoutDuration)
         #expect(terciles.buckets == 3)
-        #expect(terciles.isThresholdBased == false)
+        #expect(terciles.isBandBased == false)
+        #expect(terciles.bands.isEmpty)
 
-        // "less than 6 hours against at least 7 hours" -- canonical units, so minutes.
-        let cutoffs = StratificationSpec(metric: .sleepDuration, buckets: 2, thresholds: [360, 420])
-        #expect(cutoffs.buckets == 2)
-        #expect(cutoffs.isThresholdBased)
+        // "less than 6 hours against at least 7 hours" -- canonical units, so minutes. The
+        // two bands do not meet: the hour between them belongs to neither group.
+        let named = StratificationSpec(
+            metric: .sleepDuration, buckets: 2,
+            bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
+        )
+        #expect(named.buckets == 2)
+        #expect(named.isBandBased)
+        #expect(named.bands[0].contains(359.9))
+        #expect(named.bands[0].contains(390) == false)
+        #expect(named.bands[1].contains(390) == false)
     }
 
     // MARK: The withheld value

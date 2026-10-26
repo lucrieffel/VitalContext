@@ -11,13 +11,20 @@
 //              three, lowest first. The cut-offs are an OUTPUT — the observed edges of each
 //              third — not something the question supplied.
 //
-//   thresholds The cut-offs the question itself names: "less than 6 hours against at least 7
+//   bands      The groups the question itself names: "less than 6 hours against at least 7
 //              hours", "at least 8,000 steps compared with fewer than 4,000". Four round-2
 //              benchmark questions are of this shape and terciles cannot express them.
-//              FLAG FOR MINH: StratificationSpec.buckets is "const": 3 in the schema, so this
-//              mode needs ratifying. It deliberately reuses the tercile key vocabulary
-//              (bucket1, bucket2, .n, .min, .max, delta) so that nothing new enters the
-//              contract's closed qualifier list.
+//
+//              These bands do NOT partition the range. "Under 6 hours against at least 7
+//              hours" leaves an hour between them, and a night of six and a half belongs
+//              to neither group: the question asked about two bands, not about everything
+//              in between. Periods outside every band are reported as left out rather
+//              than swept into the nearest group.
+//
+//              FLAG FOR MINH: StratificationSpec.buckets is "const": 3 in the schema, so
+//              this mode needs ratifying. It deliberately reuses the tercile key
+//              vocabulary (bucket1, bucket2, .n, .min, .max, delta) so that nothing new
+//              enters the contract's closed qualifier list.
 
 import Foundation
 import HealthDataKit
@@ -59,6 +66,13 @@ public struct Stratification: Codable, Sendable, Equatable {
     /// Whether every left-out period was left out for the GROUPING measurement, which the
     /// limitations sentence words differently from a missing target. (CTX-42)
     public let allExclusionsMissGroupingDays: Bool
+    /// Periods with both measurements whose grouping value falls in none of the question's
+    /// named bands. Nil for terciles, where every period belongs to a group by construction.
+    ///
+    /// Counted apart from `excludedCount`: having no data and being outside the bands the
+    /// question named are different facts, and the limitations sentence says different
+    /// things about them.
+    public let outsideBandsCount: Int?
 
     /// Fewer periods than this and the thirds are not worth forming. (contract CTX-05)
     public static let minimumPeriods = 15
@@ -75,12 +89,12 @@ public struct Stratification: Codable, Sendable, Equatable {
     ///   - periods: every period of the grain inside the window, groupable or not. The count of
     ///     these is `n_periods_in_range`, so periods that cannot be grouped must be included.
     ///   - target: the measurement being reported, for rounding to its display precision.
-    ///   - thresholds: the cut-offs the question named, ascending, in canonical units. Empty
-    ///     forms terciles.
+    ///   - bands: the groups the question named outright, ascending, in canonical units.
+    ///     Empty forms terciles. A period in no band is left out, not moved to the nearest.
     public static func build(
         periods: [GroupedPeriod],
         target: HealthMetric,
-        thresholds: [Double] = []
+        bands: [GroupBand] = []
     ) -> Stratification? {
         let groupable = periods.filter(\.isGroupable)
         let excluded = periods.filter { !$0.isGroupable }
@@ -92,16 +106,19 @@ public struct Stratification: Codable, Sendable, Equatable {
         )
 
         let groups: [[GroupedPeriod]]
-        if thresholds.isEmpty {
+        var outside: Int?
+        if bands.isEmpty {
             guard groupable.count >= minimumPeriods,
                   groupable.count / 3 >= minimumPerBucket else { return nil }
             groups = terciles(of: groupable)
         } else {
-            groups = split(groupable, at: thresholds)
-            // A named cut-off can leave a group empty — nobody slept under six hours — and a
-            // comparison between a group and nothing is not a comparison. The per-group floor
-            // still applies, but the 15-period floor does not: the question asked about two
-            // specific bands, not about the shape of the distribution.
+            let assigned = assign(groupable, to: bands)
+            groups = assigned.groups
+            outside = assigned.outside.count
+            // A named band can come out empty - nobody slept under six hours - and a
+            // comparison between a group and nothing is not a comparison. The per-group
+            // floor still applies; the 15-period floor does not, because the question asked
+            // about two specific bands rather than about the shape of the distribution.
             guard groups.count >= 2,
                   groups.allSatisfy({ $0.count >= minimumPerBucket }) else { return nil }
         }
@@ -119,10 +136,11 @@ public struct Stratification: Codable, Sendable, Equatable {
             delta: difference,
             pattern: shape,
             middleExtreme: extreme,
-            groupedCount: groupable.count,
+            groupedCount: groups.reduce(0) { $0 + $1.count },
             periodsInRange: shared.inRange,
             excludedCount: shared.excluded,
-            allExclusionsMissGroupingDays: shared.allMissGrouping
+            allExclusionsMissGroupingDays: shared.allMissGrouping,
+            outsideBandsCount: outside
         )
     }
 
@@ -155,19 +173,26 @@ public struct Stratification: Codable, Sendable, Equatable {
         return groups
     }
 
-    /// Groups from the cut-offs the question named: below the first, then each band up to the
-    /// next, then at or above the last. A band with no periods is dropped, so "under 4,000
-    /// steps against at least 8,000" yields two groups and not three.
-    static func split(_ periods: [GroupedPeriod], at thresholds: [Double]) -> [[GroupedPeriod]] {
-        let edges = thresholds.sorted()
-        var bands: [[GroupedPeriod]] = Array(repeating: [], count: edges.count + 1)
+    /// Puts each period in the first band that contains it, and reports the rest.
+    ///
+    /// A period in no band is NOT swept into the nearest one. "Under 6 hours against at
+    /// least 7 hours" asked about two bands; a night of six and a half hours is evidence
+    /// about neither, and moving it into one would answer a question nobody asked.
+    static func assign(
+        _ periods: [GroupedPeriod],
+        to bands: [GroupBand]
+    ) -> (groups: [[GroupedPeriod]], outside: [GroupedPeriod]) {
+        var buckets: [[GroupedPeriod]] = Array(repeating: [], count: bands.count)
+        var outside: [GroupedPeriod] = []
         for period in periods {
             guard let value = period.grouping else { continue }
-            // The first band the value falls below; otherwise the last.
-            let index = edges.firstIndex { value < $0 } ?? edges.count
-            bands[index].append(period)
+            if let index = bands.firstIndex(where: { $0.contains(value) }) {
+                buckets[index].append(period)
+            } else {
+                outside.append(period)
+            }
         }
-        return bands.filter { !$0.isEmpty }
+        return (buckets.filter { !$0.isEmpty }, outside)
     }
 
     static func bucket(from periods: [GroupedPeriod]) -> Bucket? {
