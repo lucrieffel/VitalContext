@@ -181,13 +181,23 @@ public enum GroupedPeriods {
         return days
     }
 
-    /// The result's buckets keyed by the start of their day. The value stays optional, because
-    /// a present bucket with no value is a recorded non-wear day and not the same as an absent
-    /// one — though for grouping both are "no value".
+    /// The result's buckets keyed by the start of their day, in CANONICAL units.
+    ///
+    /// Canonicalising here rather than at emit time is what keeps the grouping honest. The
+    /// pipeline carries sleep in hours while the contract carries minutes, so a mean of 7.2
+    /// left raw would render as "7m" instead of "7h12m" — and worse, a question's own cut-off
+    /// ("less than 6 hours") has to be compared against the same scale as the values it is
+    /// cutting. Converting once, at the boundary, means everything downstream — the ranking,
+    /// the bands, the group edges, the means, the difference and the values mirror — is in one
+    /// unit and the mirror is canonical by construction.
+    ///
+    /// The value stays optional, because a present bucket with no value is a recorded non-wear
+    /// day and not the same as an absent one — though for grouping both are "no value".
     static func dailyValues(_ result: HealthResult, calendar: Calendar) -> [Date: Double?] {
         var byDay: [Date: Double?] = [:]
         for bucket in result.buckets {
-            byDay[calendar.startOfDay(for: bucket.start)] = bucket.value
+            byDay[calendar.startOfDay(for: bucket.start)] =
+                bucket.value.map { MetricID.canonical($0, for: result.metric) }
         }
         return byDay
     }

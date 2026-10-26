@@ -170,6 +170,21 @@ grouping.
 
 ---
 
+## For whoever runs the sweeps
+
+### 🟡 10b. Week-grain grouping cannot succeed on the synthetic source
+
+`SyntheticSource` drops a non-wear day every ninth day by design, so almost no week has the
+grouping measurement recorded on *every* one of its days. The completeness rule (CTX-42) then
+leaves nearly all of them out and the answer is correctly `insufficientData`.
+
+That is not a defect in either the source or the rule. But anything sweeping a week-grain
+grouping question over synthetic data will see nothing but below-floor packs, which reads as a
+broken feature rather than as a property of the fixture. Real data is far cleaner: the
+contract's own week-grain example groups 23 of 26 weeks.
+
+Pinned by a test, so it is stated rather than rediscovered as a mystery.
+
 ## For Luc — the app
 
 ### 🔴 11. Nothing in the repo reads `spec/instructions/` at all

@@ -17,6 +17,9 @@ struct TurnArtifacts: Sendable {
     var plan: QueryPlan?
     var primary: HealthResult?
     var comparison: HealthResult?
+    /// The second measurement's series, for a grouped question. The groups are formed from it
+    /// and the answer is about `primary`.
+    var grouping: HealthResult?
     var pack: FactPack?
     var context: BuiltContext?
     var output: InferenceOutput?
@@ -98,6 +101,22 @@ enum ConsolePipeline {
             if let comparisonQuery = plan.comparison {
                 artifacts.comparison = try await source.query(comparisonQuery, flags: flags)
             }
+            // A grouped question needs the second measurement over the same window: the groups
+            // are formed from it and the answer is about the first. The plan names it rather
+            // than carrying a second query, because the window is always the primary's.
+            if let spec = plan.stratifyBy {
+                var groupingQuery = plan.primary
+                groupingQuery.metric = spec.metric
+                groupingQuery.aggregation = .dailySeries
+                // The lag reaches a day before the window starts, so the first period has
+                // something to pair with. Without it the oldest day is always left out.
+                if spec.lagDays != 0 {
+                    groupingQuery.start = settings.calendar.date(
+                        byAdding: .day, value: spec.lagDays, to: groupingQuery.start
+                    ) ?? groupingQuery.start
+                }
+                artifacts.grouping = try await source.query(groupingQuery, flags: flags)
+            }
         } catch {
             artifacts.error = (error as? LocalizedError)?.errorDescription ?? "\(error)"
             return artifacts
@@ -113,7 +132,12 @@ enum ConsolePipeline {
                 .build(plan: plan, primary: primary, comparison: artifacts.comparison)
         case .factPack:
             let pack = FactPackBuilder(config: settings.layerConfig, calendar: settings.calendar)
-                .build(plan: plan, primary: primary, comparison: artifacts.comparison)
+                .build(
+                    plan: plan,
+                    primary: primary,
+                    comparison: artifacts.comparison,
+                    grouping: artifacts.grouping
+                )
             artifacts.pack = pack
             artifacts.context = BuiltContext(
                 text: pack.rendered,

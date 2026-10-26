@@ -78,24 +78,46 @@ public struct BaselineSemanticResolver: SemanticResolver {
         }
         let window = Self.matchWindow(in: text, now: now, calendar: calendar)
         let wantsComparison = Self.detectsComparison(in: text)
-        let operation = Self.detectOperation(in: text, wantsComparison: wantsComparison)
-        let aggregation = Self.aggregation(for: metric, operation: operation, text: text)
+
+        // A grouping question names two measurements and a condition on days or weeks. Checked
+        // before the operation is settled, because it overrides it: until this existed such a
+        // question resolved to .value over the DEFAULT seven days and answered with one overall
+        // average. (scorecard: "the semantic layer gave the model only one overall average")
+        let grouped = Self.groupingRequest(
+            in: text,
+            metrics: Self.matchMetricsWithOffsets(in: text),
+            windowDays: window.days
+        )
+
+        let operation = grouped == nil
+            ? Self.detectOperation(in: text, wantsComparison: wantsComparison)
+            : .stratifiedCompare
+        // The measurement being REPORTED. For a grouped question that is the first one named,
+        // which is not necessarily the one matchMetric found first.
+        let reported = grouped?.target ?? metric
+        // A grouped answer is computed from the daily values, so the daily series is what the
+        // source is asked for; the grouped sections never read the headline summary.
+        let aggregation = operation == .stratifiedCompare
+            ? .dailySeries
+            : Self.aggregation(for: reported, operation: operation, text: text)
 
         let primary = HealthQuery(
-            metric: metric,
+            metric: reported,
             start: window.start,
             end: window.end,
             aggregation: aggregation,
-            granularity: operation == .series ? .daily : .daily,
+            granularity: .daily,
             sourcePolicy: .allSources
         )
 
         var comparison: HealthQuery?
         var comparisonLabel: String?
+        // The contract forbids a grouped plan from also carrying a comparison period: the
+        // groups are the comparison.
         if operation == .comparison {
             let preceding = Self.precedingWindow(of: window, calendar: calendar)
             comparison = HealthQuery(
-                metric: metric,
+                metric: reported,
                 start: preceding.start,
                 end: preceding.end,
                 aggregation: aggregation,
@@ -120,7 +142,10 @@ public struct BaselineSemanticResolver: SemanticResolver {
             comparisonLabel: comparisonLabel,
             resolverVersion: version,
             confidence: confidence,
-            inheritedMetricFromContext: inheritedMetric
+            inheritedMetricFromContext: inheritedMetric,
+            metrics: grouped?.metrics,
+            stratifyBy: grouped?.spec,
+            grain: grouped?.grain
         )
     }
 
@@ -187,7 +212,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     // MARK: Metric
 
     // Longest phrase first so "resting heart rate" beats "heart rate". (brief phase 5)
-    private static let metricSynonyms: [(phrase: String, metric: HealthMetric)] = {
+    static let metricSynonyms: [(phrase: String, metric: HealthMetric)] = {
         let table: [HealthMetric: [String]] = [
             .restingHeartRate: ["resting heart rate", "resting hr", "resting pulse", "rhr"],
             // Longer HRV phrases sort ahead of "heart rate" so they win the contains-match.
@@ -216,7 +241,10 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .respiratoryRate: ["respiratory rate", "breathing rate", "breaths per minute", "respiration"],
             .sleepOnsetTime: ["sleep onset time", "sleep onset", "bedtime", "bed time",
                               "time i fell asleep", "time i go to bed", "when i fall asleep",
-                              "when i went to bed", "when i go to bed"],
+                              "when i went to bed", "when i go to bed",
+                              // "on days when sleep began after 5 a.m." names the bedtime
+                              // without using the word, and is one of the round-2 questions.
+                              "sleep began", "sleep started", "began sleeping", "fell asleep"],
             .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"]
         ]
         return table
@@ -224,7 +252,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .sorted { $0.phrase.count > $1.phrase.count }
     }()
 
-    private static func matchMetric(in text: String) -> (HealthMetric, Bool) {
+    static func matchMetric(in text: String) -> (HealthMetric, Bool) {
         for entry in metricSynonyms where text.contains(entry.phrase) {
             return (entry.metric, true)
         }

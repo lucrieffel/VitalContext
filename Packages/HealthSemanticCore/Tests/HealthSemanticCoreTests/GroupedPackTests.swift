@@ -158,7 +158,8 @@ struct GroupedPackTests {
     func aWeekGrainGroupingSaysPerRecordedDayForASummedMeasure() throws {
         // R25: a week with six recorded days of steps would otherwise rank below an identical
         // week with seven, so the ranking is per recorded day and the sentence says so.
-        let target = series(.sleepDuration, days: 182) { Double(400 + (abs($0) % 30)) }
+        // Hours, because that is what a data source gives for sleep. The section converts.
+        let target = series(.sleepDuration, days: 182) { 6.8 + Double(abs($0) % 30) / 30 }
         let grouping = series(.stepCount, days: 182) { Double(3_000 + (abs($0) % 20) * 300) }
         let pack = builder().build(
             plan: groupedPlan(target: .sleepDuration, grouping: .stepCount, days: 182, grain: .week),
@@ -176,7 +177,7 @@ struct GroupedPackTests {
         // Sleep is dated by the morning it ends, so at day grain the night is the one BEFORE
         // the day being grouped. A reader would otherwise assume the night after.
         let target = series(.restingHeartRate, days: 120) { Double(60 + (abs($0) % 10)) }
-        let grouping = series(.sleepDuration, days: 120) { Double(380 + (abs($0) % 60)) }
+        let grouping = series(.sleepDuration, days: 120) { 6.3 + Double(abs($0) % 60) / 60 }
         let pack = builder().build(
             plan: groupedPlan(target: .restingHeartRate, grouping: .sleepDuration, days: 120, grain: .day),
             primary: target, comparison: nil, grouping: grouping
@@ -223,7 +224,7 @@ struct GroupedPackTests {
 
     @Test
     func theWeekGrainPrimarySentenceNamesTheCompletenessRule() throws {
-        let target = series(.sleepDuration, days: 182) { Double(400 + (abs($0) % 30)) }
+        let target = series(.sleepDuration, days: 182) { 6.8 + Double(abs($0) % 30) / 30 }
         let grouping = series(.workoutDuration, days: 182) { $0 % 17 == 0 ? nil : Double(abs($0) % 45) }
         let pack = builder().build(
             plan: groupedPlan(target: .sleepDuration, grouping: .workoutDuration, days: 182, grain: .week),
@@ -268,6 +269,28 @@ struct GroupedPackTests {
         #expect(section.dates.isEmpty, "and no dates mirror either")
     }
 
+    @Test
+    func aSleepFigureIsRenderedInHoursAndMinutesNotBareMinutes() throws {
+        // The bug this catches: the pipeline carries sleep in HOURS and the contract renders it
+        // from MINUTES, so a mean of 7.2 left unconverted prints as "7m" instead of "7h12m" -
+        // a plausible-looking sentence that is wrong by a factor of sixty. Conversion happens
+        // once, in GroupedPeriods, so every figure downstream is canonical.
+        let target = series(.sleepDuration, days: 182) { 6.5 + Double(abs($0) % 90) / 60 }
+        let grouping = series(.stepCount, days: 182) { Double(2_000 + (abs($0) % 40) * 200) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .sleepDuration, grouping: .stepCount, days: 182, grain: .week),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.stratification))
+
+        // Every group figure must carry an hours component.
+        #expect(section.content.contains("h"), "no hours component: \(section.content)")
+        for number in [6, 7, 8] where section.content.contains("averaged \(number)h") {
+            return
+        }
+        Issue.record("no group figure rendered as NhMMm: \(section.content)")
+    }
+
     // MARK: Named bands
 
     @Test
@@ -279,9 +302,10 @@ struct GroupedPackTests {
             let sleep = abs($0) % 3
             return sleep == 0 ? 68.0 : (sleep == 1 ? 65.0 : 62.0)
         }
+        // Hours: 5h, 6h30m, 7h30m. The bands below are in canonical minutes.
         let grouping = series(.sleepDuration, days: 56) {
             let band = abs($0) % 3
-            return band == 0 ? 300.0 : (band == 1 ? 390.0 : 450.0)
+            return band == 0 ? 5.0 : (band == 1 ? 6.5 : 7.5)
         }
         let pack = builder().build(
             plan: groupedPlan(

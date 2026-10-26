@@ -94,8 +94,9 @@ struct GroupedPeriodsTests {
         // "sleep on nights following days with exercise": the sleep dated D belongs to the
         // night that ENDED on D, so the exercise it follows is dated D-1. Off by one here and
         // every pairing is one night out while the answer still looks well-formed.
-        let sleep = result(.sleepDuration, days: 4) { Double(400 + abs($0)) }   // -3:403 ... 0:400
-        let workout = result(.workoutDuration, days: 4) { Double(10 * abs($0)) } // -3:30 ... 0:0
+        // Hours in, as a data source gives them; canonical minutes out.
+        let sleep = result(.sleepDuration, days: 4) { 6.0 + Double(abs($0)) / 10 }  // 6.0 ... 6.3 h
+        let workout = result(.workoutDuration, days: 4) { Double(10 * abs($0)) }    // -3:30 ... 0:0
 
         let sameDay = GroupedPeriods.build(
             target: sleep, grouping: workout, grain: .day, calendar: calendar
@@ -106,7 +107,7 @@ struct GroupedPeriodsTests {
             target: sleep, grouping: workout, grain: .day, lagDays: -1, calendar: calendar
         )
         // The sleep dated the reference day is now paired with the previous day's workout.
-        #expect(nightAfter.last?.target == 400)
+        #expect(nightAfter.last?.target == 360, "6.0 hours must arrive as 360 canonical minutes")
         #expect(nightAfter.last?.grouping == 10)
         // And the oldest day has no preceding workout to pair with, so it drops out.
         #expect(nightAfter.first?.grouping == nil)
@@ -117,13 +118,14 @@ struct GroupedPeriodsTests {
 
     @Test
     func weekGrainGathersDaysIntoWeeksAndAveragesThem() {
-        let target = result(.sleepDuration, days: 28) { _ in 420 }
+        let target = result(.sleepDuration, days: 28) { _ in 7.0 }   // hours
         let grouping = result(.workoutDuration, days: 28) { _ in 30 }
         let periods = GroupedPeriods.build(
             target: target, grouping: grouping, grain: .week, calendar: calendar
         )
         // 28 days spanning five calendar weeks, since the window does not start on a Monday.
         #expect(periods.count >= 4)
+        // 7 hours is 420 canonical minutes: the conversion happens once, at this boundary.
         #expect(periods.allSatisfy { $0.target == 420 })
         #expect(periods.allSatisfy { $0.grouping == 30 })
         #expect(periods.map(\.dayCount).reduce(0, +) == 28)
@@ -135,7 +137,7 @@ struct GroupedPeriodsTests {
     func aWeekMissingOneGroupingDayIsNotGroupable() {
         // The completeness rule: a week whose exercise is recorded on six of seven days has
         // its exercise totalled over fewer days, so it ranks lower than it was. (CTX-42)
-        let target = result(.sleepDuration, days: 28) { _ in 420 }
+        let target = result(.sleepDuration, days: 28) { _ in 7.0 }   // hours
         let grouping = result(.workoutDuration, days: 28) { $0 == -10 ? nil : 30 }
         let periods = GroupedPeriods.build(
             target: target, grouping: grouping, grain: .week, calendar: calendar
