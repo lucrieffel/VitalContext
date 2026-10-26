@@ -466,7 +466,7 @@ ANSWER_SHAPE = (
 
 BASELINE_SHAPE = (
     'Reply with EXACTLY ONE of these JSON objects and nothing else:\n'
-    '  {"tool": {"metric": "<name>", "days": <1-90>, "aggregation": "<name>"}}\n'
+    '  {"tool": {"metric": "<name>", "days": <1-400>, "aggregation": "<name>"}}\n'
     '  ' + ANSWER_SHAPE
 )
 

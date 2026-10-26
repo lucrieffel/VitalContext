@@ -53,7 +53,9 @@ public struct GroundingVerifier: Sendable {
     public init() {}
 
     public func verify(text: String, against pack: FactPack) -> GroundingReport {
-        let emitted = Array(pack.allValues.values)
+        // statedValues, not allValues: a withheld figure is not a number the pack stated, so
+        // it cannot ground one the model wrote.
+        let emitted = Array(pack.statedValues.values)
         let emittedDates = pack.allDates.values.compactMap(StatedDate.fromISO)
 
         // Dates come out first so their numerals never reach the number scan.

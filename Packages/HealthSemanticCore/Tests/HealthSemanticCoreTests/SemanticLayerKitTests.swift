@@ -362,7 +362,7 @@ struct FactPackTests {
     @Test("the mirror holds canonical units, so sleep is minutes not hours")
     func mirrorIsCanonical() throws {
         let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
-        let current = try #require(pack.allValues["sleep_duration.current"])
+        let current = try #require(pack.statedValues["sleep_duration.current"])
         #expect(current > 400 && current < 500, "expected minutes, got \(current)")
     }
 
@@ -450,8 +450,8 @@ struct FactPackTests {
         let correct = makeBuilder(defaultConfig()).build(plan: plan(), primary: data, comparison: nil)
         let naive = makeBuilder(defaultConfig(coverageGating: false)).build(plan: plan(), primary: data, comparison: nil)
 
-        let correctValue = try #require(correct.allValues["sleep_duration.current"])
-        let naiveValue = try #require(naive.allValues["sleep_duration.current"])
+        let correctValue = try #require(correct.statedValues["sleep_duration.current"])
+        let naiveValue = try #require(naive.statedValues["sleep_duration.current"])
         #expect(abs(correctValue - 480) < 0.001)   // 8h in minutes
         #expect(abs(naiveValue - 360) < 0.001)     // 15 of 20 days x 8h, divided by 20
         #expect(naiveValue < correctValue)         // the switch must make it WRONG, not different
@@ -518,7 +518,7 @@ struct ContractProhibitionTests {
         let window = result(buckets: buckets(days: 28, from: referenceDate.addingTimeInterval(-40 * 86_400)) { _ in 6.0 })  // 360 min
         let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: period, comparison: nil, baseline: window)
 
-        let baseline = try #require(pack.allValues["sleep_duration.baseline"])
+        let baseline = try #require(pack.statedValues["sleep_duration.baseline"])
         #expect(abs(baseline - 360) < 0.001, "baseline must come from the 28-day window, not the period")
     }
 

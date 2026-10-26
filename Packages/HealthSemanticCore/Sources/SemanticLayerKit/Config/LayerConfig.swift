@@ -124,6 +124,10 @@ public struct LayerConfig: Codable, Hashable, Sendable {
     public static func required(for operation: PlanOperation) -> Set<SectionName> {
         switch operation {
         case .comparison: return [.primary, .comparison]
+        // The groups ARE the answer, so the section carrying them is as required as the
+        // headline. This is also why .stratification is absent from FactPackBuilder.dropOrder:
+        // a required section is never dropped to fit the budget.
+        case .stratifiedCompare: return [.primary, .stratification]
         case .value, .trend, .extremum, .series: return [.primary]
         }
     }

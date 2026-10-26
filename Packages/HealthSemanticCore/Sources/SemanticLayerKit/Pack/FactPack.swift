@@ -38,7 +38,18 @@ public struct FactSection: Codable, Sendable, Equatable {
     /// Rendered, model-facing. Numbers here are already formatted.
     public let content: String
     /// Canonical-unit mirror of every number stated in `content`, keyed `<metric_id>.<qualifier>`.
-    public let values: [String: Double]
+    ///
+    /// A value is `nil` when the pack names the figure and deliberately WITHHOLDS it — a
+    /// difference between two periods that are both below their coverage minimum, say. The
+    /// contract requires that to be an explicit null rather than an absent key, because
+    /// "we compared and will not state a difference" is not the same as "we never looked"
+    /// (CTX-39; live in spec/examples/compare_cause_one_measurement.json as
+    /// `"sleep_duration.delta": null`).
+    ///
+    /// Build a withheld entry with `updateValue(nil, forKey:)`. On a dictionary whose values
+    /// are themselves optional, `values[key] = nil` REMOVES the key instead of storing a null,
+    /// which is exactly the distinction this type exists to keep.
+    public let values: [String: Double?]
     /// Every calendar date stated in `content`, as YYYY-MM-DD, so a date never reads as a number.
     public let dates: [String: String]
     public let tokenCount: Int
@@ -48,7 +59,7 @@ public struct FactSection: Codable, Sendable, Equatable {
     public init(
         name: SectionName,
         content: String,
-        values: [String: Double],
+        values: [String: Double?],
         dates: [String: String] = [:],
         tokenCount: Int,
         ablatable: Bool? = nil
@@ -111,12 +122,22 @@ public struct FactPack: Codable, Sendable, Equatable {
         sections.map(\.content).joined(separator: "\n")
     }
 
-    /// Every number the pack stated. Keys are the value names themselves — **no section
-    /// prefix**: names are already unique across a pack, and a prefix breaks lookup by name.
-    public var allValues: [String: Double] {
+    /// Every value the pack carries, withheld ones included. Keys are the value names
+    /// themselves — **no section prefix**: names are already unique across a pack, and a
+    /// prefix breaks lookup by name.
+    public var allValues: [String: Double?] {
         sections.reduce(into: [:]) { result, section in
             result.merge(section.values) { first, _ in first }
         }
+    }
+
+    /// The values the pack actually states a number for.
+    ///
+    /// This is what grounding and the template control read: a withheld figure is not a number
+    /// the model may repeat, so it must not count as grounded, and it must not be rendered as
+    /// though it were zero.
+    public var statedValues: [String: Double] {
+        allValues.compactMapValues { $0 }
     }
 
     /// Every date the pack stated, matched as dates rather than numbers.

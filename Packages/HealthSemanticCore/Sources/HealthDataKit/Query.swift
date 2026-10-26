@@ -2,8 +2,12 @@ import Foundation
 
 // Bumping this string invalidates comparability of runs logged under the old schema, so it
 // is frozen at the end of phase 1 and changed only deliberately. (brief section 6)
+//
+// 1.1.0 is ADDITIVE: it adds `metrics`, `stratifyBy`, `grain` and `described` to QueryPlan,
+// all optional. A 1.0.0 plan decodes under 1.1.0 unchanged and means exactly what it meant,
+// so runs either side of the bump stay comparable for every question that names one metric.
 public enum QuerySchema {
-    public static let version = "1.0.0"
+    public static let version = "1.1.0"
 }
 
 public struct HealthQuery: Codable, Sendable, Equatable {
@@ -44,6 +48,52 @@ public enum PlanOperation: String, Codable, Sendable, Equatable {
     case trend
     case extremum
     case series
+    /// One measurement reported across groups of days or weeks formed from a SECOND
+    /// measurement: "how did my sleep differ between the weeks I exercised most and least".
+    ///
+    /// Adding this case deliberately breaks every exhaustive switch over PlanOperation, which
+    /// is how the places that must learn about grouping get found rather than guessed at.
+    case stratifiedCompare
+}
+
+/// How the days in the window are gathered before they are grouped. (contract CTX-33)
+///
+/// The grain the question names is honoured and never escalated: "on days I exercise" is day
+/// grain even over a year. A question that names none takes week grain at 105 days or more
+/// (15 weeks, the floor for grouping) and day grain below it. The window is never stretched
+/// to reach a grain.
+public enum PeriodGrain: String, Codable, Sendable, Equatable {
+    case day
+    case week
+    case month
+}
+
+/// The second measurement a `stratifiedCompare` groups by, and how many groups to form.
+///
+/// The grouping metric is always named in the question; nothing here chooses it. The contract's
+/// schema pins `buckets` to 3 (terciles, lowest first, rule R14), but four of the round-2
+/// benchmark questions name their own two cut-offs ("less than 6 hours against at least 7
+/// hours"), which terciles cannot express. Two groups use the same key vocabulary as three, so
+/// nothing new enters the contract's closed qualifier list.
+///
+/// FLAG FOR MINH: `StratificationSpec.buckets` is `"const": 3` in spec/fact_pack.schema.json.
+/// Allowing 2 is this file's proposal, not the contract's rule, and needs ratifying or changing.
+public struct StratificationSpec: Codable, Sendable, Equatable {
+    public var metric: HealthMetric
+    /// 3 for terciles (the contract), 2 for the cut-offs a question names.
+    public var buckets: Int
+    /// The cut-offs the question gave, in canonical units, ascending. Empty means terciles.
+    /// With one threshold there are two groups: below it, and at or above it.
+    public var thresholds: [Double]
+
+    public init(metric: HealthMetric, buckets: Int = 3, thresholds: [Double] = []) {
+        self.metric = metric
+        self.buckets = buckets
+        self.thresholds = thresholds
+    }
+
+    /// True when the groups come from the question's own numbers rather than from ranking.
+    public var isThresholdBased: Bool { !thresholds.isEmpty }
 }
 
 // The comparison query is first class so "was X higher last week than the week before" is a
@@ -61,6 +111,28 @@ public struct QueryPlan: Codable, Sendable, Equatable {
     // Optional so rows logged before conversational context existed still decode. (coreference)
     public var inheritedMetricFromContext: Bool?
 
+    /// Every measurement the question asks about, in the order it names them, when there is
+    /// more than one. `primary.metric` is always the first of them, so single-metric code
+    /// keeps working and never has to consult this. At most twelve. (contract CTX-39)
+    ///
+    /// A cause question ("what caused the changes in my sleep, resting heart rate, HRV and
+    /// respiratory rate") and a medical question that quotes the person's own figures both
+    /// need several measurements over ONE pair of periods, which is why this is a list of
+    /// metrics rather than a list of plans.
+    public var metrics: [HealthMetric]?
+
+    /// Present only for `.stratifiedCompare`: the measurement whose values form the groups.
+    public var stratifyBy: StratificationSpec?
+
+    /// Day, week or month. Nil means the single-period operations' implicit daily grain.
+    public var grain: PeriodGrain?
+
+    /// For a question that states which way a measurement went ("my resting heart rate has
+    /// increased"), the direction it claims, per metric: "higher" or "lower". The pack says
+    /// whether the figures went that way; it never says whether the claim is good or bad.
+    /// (contract CTX-40)
+    public var described: [HealthMetric: String]?
+
     public init(
         question: String,
         operation: PlanOperation,
@@ -70,7 +142,11 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         comparisonLabel: String? = nil,
         resolverVersion: String,
         confidence: Double,
-        inheritedMetricFromContext: Bool? = nil
+        inheritedMetricFromContext: Bool? = nil,
+        metrics: [HealthMetric]? = nil,
+        stratifyBy: StratificationSpec? = nil,
+        grain: PeriodGrain? = nil,
+        described: [HealthMetric: String]? = nil
     ) {
         self.question = question
         self.operation = operation
@@ -81,5 +157,12 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         self.resolverVersion = resolverVersion
         self.confidence = confidence
         self.inheritedMetricFromContext = inheritedMetricFromContext
+        self.metrics = metrics
+        self.stratifyBy = stratifyBy
+        self.grain = grain
+        self.described = described
     }
+
+    /// The measurements this plan covers, in order, whether or not it names several.
+    public var allMetrics: [HealthMetric] { metrics ?? [primary.metric] }
 }

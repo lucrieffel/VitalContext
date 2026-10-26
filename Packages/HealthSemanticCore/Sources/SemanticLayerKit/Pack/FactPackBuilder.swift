@@ -132,7 +132,7 @@ public struct FactPackBuilder: Sendable {
         let window = windowPhrase(plan.primaryLabel, from: plan.primary.start, to: plan.primary.end)
 
         var lines: [String] = []
-        var values: [String: Double] = [:]
+        var values: [String: Double?] = [:]
         var dates: [String: String] = periodDates(id: id, prefix: "period", from: plan.primary.start, to: plan.primary.end)
 
         switch config.representation {
@@ -228,7 +228,7 @@ public struct FactPackBuilder: Sendable {
         let priorCanonical = MetricID.canonical(prior, for: metric)
         let delta = currentCanonical - priorCanonical
 
-        var values: [String: Double] = [
+        var values: [String: Double?] = [
             "\(id).prior": priorCanonical,
             "\(id).delta": delta,
             "\(id).n_days_prior": Double(comparison.coverage.observedBuckets),
@@ -288,7 +288,7 @@ public struct FactPackBuilder: Sendable {
         let id = MetricID.id(for: metric)
         let canonical = MetricID.canonical(current, for: metric)
 
-        var values: [String: Double] = [
+        var values: [String: Double?] = [
             "\(id).baseline": baseline.median,
             "\(id).mad": baseline.mad,
             "\(id).n_days_baseline": Double(baseline.observationCount)

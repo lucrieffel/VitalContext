@@ -82,6 +82,17 @@ enum BenchmarkRunner {
         values.mapValues { $0.isFinite ? $0 as Any : NSNull() }
     }
 
+    /// A pack's value mirror, where a key may be present with no figure. A withheld value and a
+    /// non-finite one both become JSON null, but they arrive here for different reasons: the
+    /// first is the contract stating that a difference is not given, the second is arithmetic
+    /// that went wrong.
+    private static func json(_ values: [String: Double?]) -> [String: Any] {
+        values.mapValues { value -> Any in
+            guard let value, value.isFinite else { return NSNull() }
+            return value
+        }
+    }
+
     static func run(
         casesPath: String,
         outputPath: String,
