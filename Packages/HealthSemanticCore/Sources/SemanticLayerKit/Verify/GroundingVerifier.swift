@@ -25,6 +25,20 @@ import HealthDataKit
 public struct StatedNumber: Sendable, Equatable {
     public let value: Double
     public let tolerance: Double
+    /// A clock time is matched WITH ITS SIGN, unlike every other number, because the sign is
+    /// the whole of what it says: 10:30pm the evening before the wake date is −90 and 10:30am
+    /// that morning is 630. (display_conventions §6: "matched with their sign")
+    ///
+    /// The day-wrapped alternative is accepted as well. The contract's own parse-back sends
+    /// noon to −720 where the pack emits 720, and the two candidates are exactly a day apart,
+    /// which no two bedtimes are.
+    public let isClockTime: Bool
+
+    public init(value: Double, tolerance: Double, isClockTime: Bool = false) {
+        self.value = value
+        self.tolerance = tolerance
+        self.isClockTime = isClockTime
+    }
 }
 
 public struct GroundingReport: Codable, Sendable, Equatable {
@@ -104,6 +118,10 @@ public struct GroundingVerifier: Sendable {
         // A small relative floor so large counts (65,101 steps) are not held to an absolute
         // half-unit that floating point cannot honour anyway.
         let tolerance = max(stated.tolerance, abs(emitted) * 1e-6)
+        if stated.isClockTime {
+            return [stated.value, stated.value + 1440]
+                .contains { abs($0 - emitted) <= tolerance }
+        }
         return abs(abs(stated.value) - abs(emitted)) <= tolerance
     }
 
@@ -235,7 +253,53 @@ public struct GroundingVerifier: Sendable {
             }
         }
 
-        // 2. Bare hours, matched as minutes within half the last written digit:
+        // 2. Clock times: "10:30pm", "10.30pm", "10pm", and 24-hour "22:30".
+        //
+        // The contract's order puts these after the h/m durations and before bare hours, and
+        // its parse-back is exact: am gives (h mod 12)*60 + mm, pm the same minus 720, so
+        // 10:30pm is −90 — "a negative offset for the evening before the wake date".
+        // (display_conventions §4 min_from_midnight, §6 verifier_parsing)
+        //
+        // There was no rule here at all, though this file's header claims to be a matched pair
+        // with ValueFormatter, which renders every bedtime this way. "10:30pm" fell through to
+        // the plain-number scan as a 10 and a 30, neither of which is the emitted −90, so EVERY
+        // answer about a bedtime scored as two hallucinated numbers — and grounding_rate is one
+        // of the study's reported variables.
+        let clockForms = [
+            // With a meridiem, minutes optional, "." or ":" between, "p.m." and "pm" both.
+            (pattern: "([0-9]{1,2})(?:[:.]([0-9]{2}))?\\s*([ap])\\.?\\s?m\\.?", hasMeridiem: true),
+            // 24-hour, no meridiem. The main sleep window [18:00, 12:00) makes the sign
+            // unambiguous: 12 to 23 is the evening before, 0 to 11 the morning after.
+            (pattern: "([0-9]{1,2}):([0-9]{2})", hasMeridiem: false)
+        ]
+        for form in clockForms {
+            guard let regex = try? Regex(form.pattern).ignoresCase() else { continue }
+            while let match = remaining.firstMatch(of: regex) {
+                let hour = match.output[1].range.flatMap { Int(remaining[$0]) }
+                let minute = match.output[2].range.flatMap { Int(remaining[$0]) } ?? 0
+                let meridiem = form.hasMeridiem
+                    ? match.output[3].range.map { remaining[$0].lowercased() }
+                    : nil
+
+                if let hour, minute < 60, hour <= 23 {
+                    let offset: Int?
+                    switch meridiem {
+                    case "a": offset = (hour % 12) * 60 + minute
+                    case "p": offset = (hour % 12) * 60 + minute - 720
+                    case nil: offset = hour >= 12 ? hour * 60 + minute - 1440 : hour * 60 + minute
+                    default: offset = nil
+                    }
+                    if let offset {
+                        found.append(StatedNumber(
+                            value: Double(offset), tolerance: minutePrecision, isClockTime: true
+                        ))
+                    }
+                }
+                remaining.replaceSubrange(match.range, with: " ")
+            }
+        }
+
+        // 3. Bare hours, matched as minutes within half the last written digit:
         //    "about 7.9 hours" is 474 ± 3 min.
         if let regex = try? Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:hours?|hrs?|h)\\b").ignoresCase() {
             while let match = remaining.firstMatch(of: regex) {
@@ -252,7 +316,7 @@ public struct GroundingVerifier: Sendable {
             }
         }
 
-        // 3. Bare minutes: "54min", "480 mins", "1,240 minutes".
+        // 4. Bare minutes: "54min", "480 mins", "1,240 minutes".
         if let regex = try? Regex("([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(?:minutes?|mins?|m)\\b").ignoresCase() {
             while let match = remaining.firstMatch(of: regex) {
                 if let range = match.output[1].range {
@@ -265,7 +329,7 @@ public struct GroundingVerifier: Sendable {
             }
         }
 
-        // 4. Everything else.
+        // 5. Everything else.
         //
         // The preceding character is inspected directly rather than with a lookbehind:
         // Swift's regex engine rejects `(?<!...)`, and because the pattern is built with

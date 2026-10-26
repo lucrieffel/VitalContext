@@ -74,6 +74,13 @@ public struct Stratification: Codable, Sendable, Equatable {
     /// things about them.
     public let outsideBandsCount: Int?
 
+    /// Whether the groups came from the question's own cut-offs rather than from ranking.
+    ///
+    /// The MODE, not the count, is what the section's wording turns on: three named bands are
+    /// not thirds, and calling them "the lowest third" claims a ranking the question never
+    /// asked for. Computed, so nothing stored changes.
+    public var isBandBased: Bool { outsideBandsCount != nil }
+
     /// Fewer periods than this and the thirds are not worth forming. (contract CTX-05)
     public static let minimumPeriods = 15
     /// And each third needs this many, which is what rules out 15 periods split 5/5/5 being

@@ -135,10 +135,14 @@ extension FactPackBuilder {
                 withheld = true
             } else {
                 delta = current - prior
-                // No percentage against a zero prior, and none for an unchanged figure: a
-                // percentage of nothing is not a number and "+0.0%" beside "unchanged" is a
-                // contradiction.
-                if prior != 0, let difference = delta, difference != 0 {
+                // No percentage against a zero prior, none for an unchanged figure, and none
+                // for a bedtime: a percentage of nothing is not a number, "+0.0%" beside
+                // "unchanged" is a contradiction, and a bedtime is signed minutes from
+                // midnight, so there is no zero for it to be a proportion of. `abs(prior)`
+                // keeps the sign of the DIFFERENCE, which is what the sentence states; the
+                // single-metric path divided by the signed prior and so reported a later
+                // bedtime as a negative percentage.
+                if prior != 0, metric != .sleepOnsetTime, let difference = delta, difference != 0 {
                     percent = difference / abs(prior) * 100
                 }
             }

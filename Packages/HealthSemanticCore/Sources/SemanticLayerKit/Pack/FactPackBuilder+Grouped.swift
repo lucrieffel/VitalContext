@@ -72,6 +72,18 @@ extension FactPackBuilder {
         )
 
         let excluded = periods.filter { !$0.isGroupable }
+
+        // `n_periods` below is the count of periods that HAVE both measurements, which is what
+        // the primary sentence states. In band mode that is NOT the number of periods inside
+        // the groups: a period with both measurements whose grouping value falls between the
+        // question's cut-offs has the data and is still outside every group, and
+        // `Stratification.groupedCount` counts only the grouped ones. The two numbers differ by
+        // exactly the out-of-band count, which the limitations section states separately.
+        //
+        // The sentence and the key agree with each other, so neither is wrong — but the answer
+        // keys' `n_paired` could mean either, and compare.py maps it onto this one. Raised for
+        // the team rather than silently changed, because changing the figure would make a
+        // correct sentence false.
         return GroupedSections(
             primary: groupedPrimarySection(
                 plan: plan, target: primary.metric, groupingMetric: groupingSeries.metric,
@@ -79,7 +91,7 @@ extension FactPackBuilder {
             ),
             stratification: stratificationSection(
                 target: primary.metric, groupingMetric: groupingSeries.metric,
-                grain: grain, stratification: built
+                grain: grain, stratification: built, bandBased: spec.isBandBased
             ),
             limitations: groupedLimitationsSection(
                 target: primary.metric, groupingMetric: groupingSeries.metric,
@@ -145,7 +157,8 @@ extension FactPackBuilder {
         target: HealthMetric,
         groupingMetric: HealthMetric,
         grain: PeriodGrain,
-        stratification: Stratification?
+        stratification: Stratification?,
+        bandBased: Bool
     ) -> FactSection {
         var lines: [String] = []
         var values: [String: Double?] = [:]
@@ -168,21 +181,26 @@ extension FactPackBuilder {
                 reason = "too few \(periodNoun) have \(MetricID.label(for: groupingMetric)) "
                     + "recorded on every day and \(MetricID.label(for: target)) data"
             }
-            let sentence = "The \(periodNoun) were not split into thirds, because \(reason)."
+            // "thirds" or "groups", for the same reason as the sentence above: a question that
+            // named its own cut-offs was never asking for thirds.
+            let sentence = "The \(periodNoun) were not split into "
+                + "\(bandBased ? "groups" : "thirds"), because \(reason)."
             return FactSection(
                 name: .stratification, content: sentence, values: [:],
                 tokenCount: counter.count(sentence), ablatable: false
             )
         }
 
-        let splitWord = groups.buckets.count == 3 ? "thirds" : "groups"
+        // "thirds" only for actual terciles. Three NAMED BANDS are not thirds, and this used to
+        // decide on the count alone, so a question naming three cut-offs was reported as having
+        // been split into thirds and its groups labelled "Lowest/Middle/Highest third" — a
+        // ranking the question never asked for.
+        let splitWord = groups.isBandBased ? "groups" : "thirds"
         lines.append("\(Self.grainNoun(grain, plural: true, capitalised: true)) were split into "
             + "\(splitWord) by \(groupingPhrase).")
 
         // One line per group, lowest first.
-        let labels = groups.buckets.count == 3
-            ? ["Lowest third", "Middle third", "Highest third"]
-            : ["Lower group", "Upper group"]
+        let labels = Self.groupLabels(count: groups.buckets.count, bandBased: groups.isBandBased)
         for (index, bucket) in groups.buckets.enumerated() {
             let number = index + 1
             values["\(targetID).bucket\(number)"] = bucket.mean
@@ -307,6 +325,23 @@ extension FactPackBuilder {
     }
 
     // MARK: Wording helpers
+
+    /// One label per group, lowest first, for any number of groups.
+    ///
+    /// This was a two-element array indexed by the loop counter, with "Lowest/Middle/Highest
+    /// third" substituted when the count happened to be three. `StratificationSpec.bands` is a
+    /// public array and the resolver already admits three bands, so four named cut-offs — a
+    /// perfectly expressible question — indexed past the end and TRAPPED. Nothing in the type
+    /// limited the count; only the labels did.
+    ///
+    /// The tercile labels are the contract's. The band labels are not: the contract has no band
+    /// mode (FLAG FOR MINH), so the two-band pair is kept as it was and anything wider is
+    /// numbered rather than ranked, since a named band carries no claim about being "lowest".
+    static func groupLabels(count: Int, bandBased: Bool) -> [String] {
+        if !bandBased && count == 3 { return ["Lowest third", "Middle third", "Highest third"] }
+        if count == 2 { return ["Lower group", "Upper group"] }
+        return (1...max(count, 1)).map { "Group \($0)" }
+    }
 
     static func grainNoun(_ grain: PeriodGrain, plural: Bool, capitalised: Bool = false) -> String {
         let word: String

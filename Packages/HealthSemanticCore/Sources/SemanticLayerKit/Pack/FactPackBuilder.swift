@@ -355,11 +355,23 @@ public struct FactPackBuilder: Sendable {
         }
 
         // A percent change against a recorded zero is undefined; the absolute difference is
-        // still a valid answer, so it is given and the percentage is explained away.
+        // still a valid answer, so it is given and the percentage is explained away. The same
+        // sentence serves a bedtime, for a different reason.
         if priorCanonical == 0 {
             lines.append("There is no percent change because the earlier figure is zero.")
+        } else if metric == .sleepOnsetTime {
+            // A bedtime is signed minutes from midnight, so 11pm is −60 and a percentage of it
+            // is a percentage of nothing: the figure has no zero to be a proportion of. Worse,
+            // `delta / prior` FLIPPED THE SIGN on a negative prior — half an hour later than
+            // 11pm came out as −50% beside a sentence saying "+30m, higher" — and the several
+            // measurement path computed the same figure a different way, over abs(prior), so
+            // the two disagreed. The difference in minutes is the answer; the percentage is
+            // not given.
+            // FLAG FOR MINH: display_conventions says delta_pct is "omitted when prior is 0 or
+            // null" and says nothing about a clock metric. This is our reading, not the rule.
+            lines.append("There is no percent change because a bedtime is a time of day.")
         } else {
-            let percent = (delta / priorCanonical) * 100
+            let percent = (delta / abs(priorCanonical)) * 100
             values["\(id).delta_pct"] = percent
             lines.append("That is \(ValueFormatter.percentChange(percent)).")
         }

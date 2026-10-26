@@ -139,6 +139,75 @@ struct GroupedPackTests {
         #expect(limitations.content.contains("so it was not computed."))
     }
 
+    // MARK: More than two named bands
+
+    /// `days` days grouped by steps, the grouping value cycling through one value per band.
+    private func bandedPack(bands: [GroupBand], centres: [Double], days: Int) -> FactPack {
+        let target = series(.restingHeartRate, days: days) { Double(60 + (abs($0) % 10)) }
+        let grouping = series(.stepCount, days: days) { centres[abs($0) % centres.count] }
+        return builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .stepCount, days: days, grain: .day,
+                bands: bands
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+    }
+
+    @Test
+    func fourNamedBandsAreLabelledRatherThanTrapping() throws {
+        // `labels[index]` indexed a TWO-element array, with the tercile labels substituted when
+        // the count happened to be three, so four bands — which StratificationSpec.bands admits
+        // and a question can name — walked off the end and trapped.
+        let pack = bandedPack(
+            bands: [
+                GroupBand(upper: 2_000), GroupBand(lower: 2_000, upper: 4_000),
+                GroupBand(lower: 4_000, upper: 6_000), GroupBand(lower: 6_000)
+            ],
+            centres: [1_000, 3_000, 5_000, 7_000],
+            days: 60
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        for number in 1...4 {
+            #expect(section.content.contains("Group \(number), "), "no label for group \(number)")
+            #expect(section.values["resting_heart_rate.bucket\(number)"] != nil)
+        }
+        #expect(section.content.contains("third") == false, "four bands are not thirds")
+    }
+
+    @Test
+    func threeNamedBandsAreNotCalledThirds() throws {
+        // Three bands and three terciles are not the same claim: "the lowest third" says the
+        // periods were RANKED and cut into three, which a question naming its own cut-offs
+        // never asked for. This used to decide on the count alone.
+        let pack = bandedPack(
+            bands: [
+                GroupBand(upper: 2_000), GroupBand(lower: 2_000, upper: 4_000),
+                GroupBand(lower: 4_000)
+            ],
+            centres: [1_000, 3_000, 5_000],
+            days: 45
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        #expect(section.content.contains("Lowest third") == false)
+        #expect(section.content.contains("Group 1, "))
+    }
+
+    @Test
+    func twoBandsKeepTheWordingTheyHad() throws {
+        let pack = bandedPack(
+            bands: [GroupBand(upper: 4_000), GroupBand(lower: 6_000)],
+            centres: [1_000, 7_000],
+            days: 40
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("Upper group, "))
+    }
+
     @Test
     func everyOtherOperationStillMarksStratificationNotApplicable() {
         let target = series(.restingHeartRate, days: 7) { _ in 62 }

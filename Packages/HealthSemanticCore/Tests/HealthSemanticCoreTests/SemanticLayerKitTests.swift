@@ -428,6 +428,45 @@ struct FactPackTests {
         #expect(primary.content.contains("data for past 20 days"))
     }
 
+    @Test("a bedtime gets its difference in minutes and no percentage")
+    func aBedtimeHasNoPercentChange() throws {
+        // sleep_onset_time is SIGNED minutes from midnight, so 11pm is -60. `delta / prior`
+        // then flipped the sign: half an hour later than 11pm came out as "-50.0%" beside a
+        // sentence saying "+30m, higher". And the several-measurement path divided by
+        // abs(prior), so the same question answered two ways gave two different percentages.
+        // A percentage of a time of day has no zero to be a proportion of, so it is not given.
+        let current = result(metric: .sleepOnsetTime, buckets: buckets(days: 20) { _ in -30 }, summary: -30)
+        let prior = result(metric: .sleepOnsetTime, buckets: buckets(days: 20) { _ in -60 }, summary: -60)
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(metric: .sleepOnsetTime, operation: .comparison, comparison: true),
+            primary: current,
+            comparison: prior
+        )
+
+        let comparison = try #require(pack.section(.comparison))
+        #expect(comparison.content.contains("+30m"), "the difference in minutes is the answer")
+        #expect(comparison.content.contains("There is no percent change because a bedtime is a time of day."))
+        #expect(comparison.values["sleep_onset_time.delta_pct"] == nil)
+        #expect(comparison.content.contains("%") == false, "no percentage at all, of either sign")
+    }
+
+    @Test("a percent change keeps the sign of the difference, not of the earlier figure")
+    func percentChangeTakesTheMagnitudeOfThePrior() throws {
+        // The two builders disagreed: one divided by the signed prior, the other by its
+        // magnitude. They agree now, on the magnitude, so the percentage can never contradict
+        // the direction word beside it.
+        let current = result(buckets: buckets(days: 20) { _ in 8.0 }, summary: 8.0)
+        let prior = result(buckets: buckets(days: 20) { _ in 7.0 }, summary: 7.0)
+        let pack = makeBuilder(defaultConfig()).build(
+            plan: plan(operation: .comparison, comparison: true),
+            primary: current,
+            comparison: prior
+        )
+        let percent = try #require(pack.statedValues["sleep_duration.delta_pct"])
+        #expect(abs(percent - (60.0 / 420.0) * 100) < 0.001, "an hour more on seven hours")
+        #expect(percent > 0, "more sleep is a positive percentage")
+    }
+
     @Test("every date stated has an entry in the dates mirror")
     func datesAreMirrored() {
         let pack = makeBuilder(defaultConfig()).build(plan: plan(), primary: twentyGoodNights(), comparison: nil)
@@ -600,6 +639,44 @@ struct GroundingVerifierTests {
         #expect(abs(stated.value - 474) < 0.001)
         #expect(GroundingVerifier.matches(stated: stated, emitted: 474.1667))
         #expect(!GroundingVerifier.matches(stated: stated, emitted: 500))
+    }
+
+    // Regression: there was no clock rule at all, though this verifier's header calls itself a
+    // matched pair with ValueFormatter, which renders every bedtime as a clock. "10:30pm" fell
+    // through to the plain-number scan as a 10 and a 30 against an emitted -90, so every answer
+    // about a bedtime scored as two hallucinated numbers — and grounding_rate is reported.
+    @Test("a clock time parses back to its signed offset from midnight")
+    func clockTimes() {
+        // The contract's own examples and parse-back rule (display_conventions §4).
+        let expected: [(String, Double)] = [
+            ("10:30pm", -90), ("10.30pm", -90), ("10:30 p.m.", -90), ("10:30PM", -90),
+            ("10pm", -120),
+            ("7:45am", 465), ("12:00am", 0), ("11:21pm", -39),
+            ("22:30", -90), ("23:21", -39), ("05:00", 300)
+        ]
+        for (text, minutes) in expected {
+            let parsed = GroundingVerifier.numbers(in: text)
+            #expect(parsed.count == 1, "\(text) parsed as \(parsed)")
+            #expect(parsed.first?.value == minutes, "\(text) gave \(parsed.first?.value ?? .nan)")
+            #expect(parsed.first?.isClockTime == true, "\(text)")
+        }
+    }
+
+    @Test("a clock time is matched with its sign, and ValueFormatter's own rendering round-trips")
+    func clockTimesMatchWithTheirSign() throws {
+        let stated = try #require(GroundingVerifier.numbers(in: "around 10:30pm").first)
+        #expect(GroundingVerifier.matches(stated: stated, emitted: -90))
+        // 10:30am is a different time of day, not the same number with another sign.
+        #expect(!GroundingVerifier.matches(stated: stated, emitted: 630))
+
+        // Every value ValueFormatter renders as a clock parses back to it.
+        for minutes in [-600.0, -90, -1, 0, 120, 300, 465, 720, 899] {
+            let rendered = ValueFormatter.clockFromMidnight(minutes)
+            let parsed = try #require(GroundingVerifier.numbers(in: rendered).first,
+                                      "\(rendered) did not parse")
+            #expect(GroundingVerifier.matches(stated: parsed, emitted: minutes),
+                    "\(minutes) rendered \(rendered) and parsed \(parsed.value)")
+        }
     }
 
     @Test("a date is removed before the number scan, so it never reads as a numeral")
