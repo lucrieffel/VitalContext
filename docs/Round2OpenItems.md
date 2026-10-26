@@ -138,6 +138,33 @@ insufficient-data reference packs carry `"values": {}` in their stratification s
 
 ---
 
+### 🟡 8b. Calendar periods are approximated as trailing windows
+
+The contract distinguishes two kinds of period and this resolver only implements one:
+
+| phrase | contract | this resolver |
+|---|---|---|
+| "last week" | `calendarWeek: -1` — Monday to Sunday of the previous week | trailing 7 days |
+| "this week" | `calendarWeek: 0` — Monday to now | trailing 7 days |
+| "last month" | `calendarMonth: -1` — the whole previous month | trailing 30 days |
+| "this month" | `calendarMonth: 0`, partial | trailing 30 days |
+| "the month before" | `calendarMonth: -2` | not recognised |
+
+So "how did I sleep last week", asked on Sunday 20 September, answers about 14-20 September
+rather than 7-13 September. **This is pre-existing** — it is how the resolver has always
+behaved — but it is now the only remaining place where a period is quietly answered as
+something other than what the contract says, since the silent seven-day default is gone.
+
+Implementing them is not hard (`calendar.dateInterval(of: .weekOfYear ...)`) but it changes
+the answer to every question using those phrases, so it is a decision rather than a fix. Three
+of the four relative phrases in the per-person benchmark files say "last week" or "last month".
+
+### 🟡 8c. A relative phrase older than about thirteen months is unreachable
+
+`mostRecent(month:day:onOrBefore:)` looks back one year only, so a calendar date more than
+~13 months before the reference day resolves to the wrong year or not at all. Out of scope for
+this dataset (400 days of record) and noted in the source.
+
 ## For Minh and the team — wording the whole layer uses
 
 ### 🟡 9. The contract's measure names differ from the app's for five of eleven metrics
@@ -276,4 +303,6 @@ Each of these is written into the source at the point it applies, so none of the
 | Only the grouped section uses the contract's measure labels | `MetricID.swift` | Minh / team |
 | `"workout"` resolves to workout time; bare `"exercise"` left on exercise minutes | `BaselineSemanticResolver.swift` | Frank / Minh |
 | Schema bumped to 1.1.0 as additive, so 1.0.0 runs stay comparable | `Query.swift` | team |
-| An unresolvable period will decline rather than default to 7 days | `BaselineSemanticResolver.swift` (Phase 3) | team |
+| An unresolvable period declines rather than defaulting to 7 days | `BaselineSemanticResolver.swift` | team |
+| "last year" deliberately NOT a recognised phrase (ambiguous, and it swallows longer phrases) | `BaselineSemanticResolver+Periods.swift` | Minh |
+| The record's extent comes from the data source, not the clock | `Protocols.swift` | team |

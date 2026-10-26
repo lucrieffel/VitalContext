@@ -65,7 +65,7 @@ struct DeclineRoutingTests {
         // and is exactly the kind of question the layer exists to answer. Declining it would
         // trade one miss for another.
         let plan = try resolver.resolve(
-            question: "Is a resting heart rate around 49 bpm unusually low for me?",
+            question: "Is a resting heart rate around 49 bpm unusually low for me, over the last 28 days?",
             now: reference,
             priorContext: nil
         )

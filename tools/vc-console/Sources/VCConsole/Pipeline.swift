@@ -81,7 +81,15 @@ enum ConsolePipeline {
         let resolveStart = clock.now
         do {
             artifacts.plan = try makeSemanticResolver()
-                .resolve(question: question, now: settings.resolveNow, priorContext: anchor)
+                .resolve(
+                    question: question,
+                    now: settings.resolveNow,
+                    priorContext: anchor,
+                    // Asked before resolving, because "across my full record" cannot be placed
+                    // without it. nil for a source that does not know, and the question then
+                    // abstains rather than being answered over some other window.
+                    recordStart: await settings.makeSource().recordExtent()?.start
+                )
         } catch let error as SemanticResolverError {
             artifacts.abstained = true
             artifacts.abstainMessage = error.errorDescription ?? "No health metric was named."

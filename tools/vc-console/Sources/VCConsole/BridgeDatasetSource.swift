@@ -69,6 +69,32 @@ struct BridgeDatasetSource: HealthDataSource {
         }
     }
 
+    /// The person's first and last recorded day, from dataset_person.
+    ///
+    /// Asked once per question rather than cached, because a run can switch person between
+    /// questions and a stale extent would place a "full record" window over the wrong span.
+    func recordExtent() async -> DateInterval? {
+        guard let reply = await client.post("/persons", body: [:]),
+              let rows = reply["rows"] as? [[String: Any]] else { return nil }
+        guard let row = rows.first(where: { $0["person_id"] as? String == personID }),
+              let startText = row["record_start"] as? String,
+              let start = Self.date(fromLocalDate: startText, calendar: calendar)
+        else { return nil }
+
+        // The extent ends on the reference day: the dataset's last day is the clock's, and a
+        // record_days count that disagreed would move the window off real data.
+        let end = calendar.startOfDay(for: ReferenceClock.datasetEnd)
+        guard start <= end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// A YYYY-MM-DD day in the reference calendar.
+    static func date(fromLocalDate text: String, calendar: Calendar) -> Date? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
     func availability(for metric: HealthMetric) async -> MetricAvailability {
         Self.variableID(for: metric) == nil
             ? .unavailable(reason: "\(metric.rawValue) is not in the dataset.")

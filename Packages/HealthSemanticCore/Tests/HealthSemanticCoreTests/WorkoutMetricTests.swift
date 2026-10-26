@@ -59,15 +59,15 @@ struct WorkoutMetricTests {
     func workoutTimeBeatsTheBareExerciseWord() throws {
         // Both words appear. Longest-match ordering has to pick the one the question is about:
         // "workout time" is longer than "exercise", so it wins regardless of word order.
-        #expect(try metric("Did my workout time change on days I exercise?") == .workoutDuration)
-        #expect(try metric("On days I exercise, what was my workout time?") == .workoutDuration)
+        #expect(try metric("Did my workout time change on days I exercise, over the last 90 days?") == .workoutDuration)
+        #expect(try metric("On days I exercise, what was my workout time in the last 90 days?") == .workoutDuration)
     }
 
     @Test
     func exerciseTimeIsStillLongerThanWorkout() throws {
         // The mirror of the above: "exercise time" (13) outranks "workout" (7), so a question
         // naming exercise time explicitly is not dragged onto workoutDuration.
-        #expect(try metric("How did my exercise time compare on workout days?") == .exerciseTime)
+        #expect(try metric("How did my exercise time compare on workout days in the last 90 days?") == .exerciseTime)
     }
 
     // MARK: Registration

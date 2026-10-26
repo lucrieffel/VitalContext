@@ -26,6 +26,13 @@ private func plan(_ question: String) throws -> QueryPlan {
     try resolver.resolve(question: question, now: reference)
 }
 
+/// For a question about the whole record, which cannot be placed from the clock alone.
+private func plan(_ question: String, recordStart: Date) throws -> QueryPlan {
+    try resolver.resolve(
+        question: question, now: reference, priorContext: nil, recordStart: recordStart
+    )
+}
+
 @Suite("GroupedResolver")
 struct GroupedResolverTests {
 
@@ -122,10 +129,16 @@ struct GroupedResolverTests {
 
     @Test
     func theBedtimeQuestionReadsClockTimesAsSignedMinutesFromMidnight() throws {
+        // "Across my full record" needs the first day data exists for; the clock cannot
+        // supply it. VC-003's record is 400 days.
+        let recordStart = ReferenceClock.calendar.date(byAdding: .day, value: -399, to: reference)!
         let built = try plan(
             "Across my full record, how did sleep duration differ on days when sleep began "
-            + "after 5 a.m. versus before 2 a.m.?"
+            + "after 5 a.m. versus before 2 a.m.?",
+            recordStart: recordStart
         )
+        #expect(built.primary.start == ReferenceClock.calendar.startOfDay(for: recordStart))
+        #expect(built.primaryLabel == "the whole record")
         #expect(built.operation == .stratifiedCompare)
         #expect(built.primary.metric == .sleepDuration, "sleep duration is what is reported")
         #expect(built.stratifyBy?.metric == .sleepOnsetTime, "the bedtime forms the groups")

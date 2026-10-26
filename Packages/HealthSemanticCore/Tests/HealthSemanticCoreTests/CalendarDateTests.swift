@@ -147,17 +147,17 @@ struct CalendarDateTests {
     }
 
     @Test
-    func aNamedDateDisplacesTheDefaultWindow() throws {
-        // The default is a trailing 7 days ending on the reference day. A named date must
-        // replace it outright rather than shifting it.
-        //
-        // NOT asserted: that confidence differs. `trailing()` marks every window explicit,
-        // including the defaulted one, so a question naming no period scores the same
-        // confidence as one naming August 19. That predates this change and is left alone.
+    func aNamedDateIsTakenExactlyAndANamelessQuestionDeclines() throws {
+        // This test used to assert that a named date displaced the DEFAULT trailing week.
+        // There is no default any more: the contract says the planner never guesses a window,
+        // so a question naming no period abstains instead of being answered about a week it
+        // never mentioned. Both halves are worth pinning.
         let named = try resolver.resolve(question: "steps on August 19", now: reference)
-        let defaulted = try resolver.resolve(question: "what are my steps", now: reference)
         #expect(named.primary.start == day(2026, 8, 19))
-        #expect(defaulted.primary.start == day(2026, 9, 14))
-        #expect(dayCount(defaulted.primary.start, defaulted.primary.end) == 7)
+        #expect(dayCount(named.primary.start, named.primary.end) == 1)
+
+        #expect(throws: SemanticResolverError.unresolvablePeriod) {
+            try resolver.resolve(question: "what are my steps", now: reference)
+        }
     }
 }

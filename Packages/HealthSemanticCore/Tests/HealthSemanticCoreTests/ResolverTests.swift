@@ -13,7 +13,7 @@ struct ResolverTests {
     @Test
     func longestSynonymWins() throws {
         // "resting heart rate" must beat the shorter "heart rate". (brief phase 5)
-        let plan = try resolver.resolve(question: "what was my resting heart rate", now: referenceNow)
+        let plan = try resolver.resolve(question: "what was my resting heart rate over the last 7 days", now: referenceNow)
         #expect(plan.primary.metric == .restingHeartRate)
     }
 
@@ -96,7 +96,7 @@ struct ResolverTests {
 
     @Test
     func bareDailyStillAsksForASeries() throws {
-        let plan = try resolver.resolve(question: "show me my daily steps", now: referenceNow)
+        let plan = try resolver.resolve(question: "show me my daily steps for the last 30 days", now: referenceNow)
         #expect(plan.operation == .series)
         #expect(plan.primary.aggregation == .dailySeries)
     }
@@ -104,7 +104,7 @@ struct ResolverTests {
     @Test
     func hyphenatedMetricNamesResolve() throws {
         for phrasing in ["resting-heart-rate", "resting_heart_rate", "resting  heart  rate"] {
-            let plan = try resolver.resolve(question: "what is my \(phrasing) baseline", now: referenceNow)
+            let plan = try resolver.resolve(question: "what is my \(phrasing) baseline over the last 30 days", now: referenceNow)
             #expect(plan.primary.metric == .restingHeartRate, "failed on \(phrasing)")
         }
     }

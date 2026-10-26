@@ -14,6 +14,15 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case medicalInterpretation
     /// An open-ended "is anything wrong" with no metric, no period and no stated threshold.
     case underspecifiedAnomaly
+    /// The question names a period this resolver cannot place.
+    ///
+    /// The contract is explicit that the planner never guesses a window, and the reason is in
+    /// the scorecard: "late July and early August" and "across my full record" both became the
+    /// default last seven days, so the layer answered about a week in September and reported it
+    /// with full confidence. An abstention is visible; a substituted window is not.
+    case unresolvablePeriod
+    /// The question asks about the whole record and nothing has said where it starts.
+    case recordExtentUnknown
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +32,10 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
             return "I can't tell whether you're sick from your health data. It records measurements like steps, heart rate and sleep — not diagnoses. Please speak to a clinician about symptoms."
         case .underspecifiedAnomaly:
             return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
+        case .unresolvablePeriod:
+            return "I couldn't tell which period you mean. Try naming one, for example the last 7 days, the last 28 days, late July, July 28 to August 17, or your full record."
+        case .recordExtentUnknown:
+            return "I can't answer about your full record, because I don't know which day it starts on."
         }
     }
 }
@@ -46,6 +59,15 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 
     public func resolve(question: String, now: Date, priorContext: ConversationAnchor?) throws -> QueryPlan {
+        try resolve(question: question, now: now, priorContext: priorContext, recordStart: nil)
+    }
+
+    public func resolve(
+        question: String,
+        now: Date,
+        priorContext: ConversationAnchor?,
+        recordStart: Date?
+    ) throws -> QueryPlan {
         let text = Self.normalised(question)
         let calendar = self.calendar
 
@@ -76,7 +98,9 @@ public struct BaselineSemanticResolver: SemanticResolver {
         } else {
             throw SemanticResolverError.unrecognizedMetric
         }
-        let window = Self.matchWindow(in: text, now: now, calendar: calendar)
+        let window = try Self.matchWindow(
+            in: text, now: now, recordStart: recordStart, calendar: calendar
+        )
         let wantsComparison = Self.detectsComparison(in: text)
 
         // A grouping question names two measurements and a condition on days or weeks. Checked
@@ -281,7 +305,12 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// because on a live device today is only partly recorded. That is defensible for a live
     /// clock and wrong for a fixed dataset whose last day is complete, and it put every
     /// benchmark window one day early.
-    private static func matchWindow(in text: String, now: Date, calendar: Calendar) -> Window {
+    static func matchWindow(
+        in text: String,
+        now: Date,
+        recordStart: Date?,
+        calendar: Calendar
+    ) throws -> Window {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
 
@@ -304,7 +333,23 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // firstInteger(before: "day") returned a trailing 21-day window and the layer
         // answered about 31 August-20 September — the wrong three weeks, reported with full
         // confidence. (scorecard: "calendar dates aren't understood"; open items B26/B27)
+        // The whole record first, because it is unambiguous and cannot be reached by counting
+        // back from the reference day. Throws rather than guesses when nothing has said where
+        // the record starts.
+        if let window = try fullRecordWindow(
+            in: text, now: now, recordStart: recordStart, calendar: calendar
+        ) {
+            return window
+        }
+
         if let window = calendarWindow(in: text, now: now, calendar: calendar) {
+            return window
+        }
+
+        // Month parts are absolute too, so they belong with the calendar dates rather than
+        // after the relative matchers. "Late July and early August" would otherwise reach the
+        // relative table, match nothing, and fall through. (contract CTX-43)
+        if let window = monthPartWindow(in: text, now: now, calendar: calendar) {
             return window
         }
 
@@ -338,7 +383,17 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return singleDay(0, label: "today")
         }
 
-        return trailing(7, label: "past 7 days (default)")
+        // The contract's own registry phrases, longest first: "past six months" is 182 days
+        // because the registry says so, not because six times thirty is close.
+        for entry in relativePeriods where text.contains(entry.phrase) {
+            return trailing(entry.days, label: "past \(entry.days) days")
+        }
+
+        // No default. The contract: "A phrase outside the registry table produces a clarify
+        // plan. The planner never guesses a window." A substituted window is invisible in the
+        // answer and was worth two scorecard rows; an abstention is visible and scored
+        // separately from a wrong answer.
+        throw SemanticResolverError.unresolvablePeriod
     }
 
     // MARK: Calendar dates
@@ -349,14 +404,14 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// here as "july 28 august 17" and the separator carries no information. The grammar
     /// below reads the structure instead, which also means it accepts "July 28 to August 17"
     /// and "July 28 - August 17" identically.
-    private static let monthNumbers: [String: Int] = [
+    static let monthNumbers: [String: Int] = [
         "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
         "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
         "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
         "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12
     ]
 
-    private static let monthDisplay = [
+    static let monthDisplay = [
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     ]
@@ -366,7 +421,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// Prepositions that make a bare month name a period rather than a passing word.
     private static let monthPrepositions: Set<String> = ["in", "during", "for", "of", "throughout", "across"]
 
-    private static func monthNumber(_ word: String) -> Int? { monthNumbers[word] }
+    static func monthNumber(_ word: String) -> Int? { monthNumbers[word] }
 
     /// A day of the month, tolerating an ordinal suffix ("29th").
     private static func dayNumber(_ word: String) -> Int? {
@@ -387,7 +442,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// A health question is about the past, so with a reference day of 20 September 2026
     /// "August 17" is 2026-08-17 and "December 5" is 2025-12-05. Guessing forward would put
     /// the window past the end of the data, where it reads as an empty database.
-    private static func mostRecent(month: Int, day: Int, onOrBefore reference: Date, calendar: Calendar) -> Date? {
+    static func mostRecent(month: Int, day: Int, onOrBefore reference: Date, calendar: Calendar) -> Date? {
         let referenceYear = calendar.component(.year, from: reference)
         for year in [referenceYear, referenceYear - 1] {
             if let date = date(year: year, month: month, day: day, calendar: calendar), date <= reference {
@@ -397,7 +452,26 @@ public struct BaselineSemanticResolver: SemanticResolver {
         return nil
     }
 
-    private static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
+    /// Anchors a start date to an end date already resolved, so a range that crosses New
+    /// Year ("December 20 January 5") keeps the start in the earlier year.
+    ///
+    /// Shared by the calendar-range matcher and the month-part matcher, which need the same
+    /// rule: a month part can cross the year boundary exactly as a typed range can.
+    static func start(
+        month: Int,
+        day: Int,
+        before end: Date,
+        explicitYear: Int?,
+        calendar: Calendar
+    ) -> Date? {
+        if let explicitYear { return date(year: explicitYear, month: month, day: day, calendar: calendar) }
+        let endYear = calendar.component(.year, from: end)
+        guard let sameYear = date(year: endYear, month: month, day: day, calendar: calendar) else { return nil }
+        if sameYear <= end { return sameYear }
+        return date(year: endYear - 1, month: month, day: day, calendar: calendar)
+    }
+
+    static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
         var components = DateComponents()
         components.year = year
         components.month = month
@@ -436,14 +510,8 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return Window(start: start, end: end, days: days, label: label, explicit: true)
         }
 
-        /// Anchors a start date to an end date already resolved, so a range that crosses New
-        /// Year ("December 20 January 5") keeps the start in the earlier year.
         func start(month: Int, day: Int, before end: Date, explicitYear: Int?) -> Date? {
-            if let explicitYear { return date(year: explicitYear, month: month, day: day, calendar: calendar) }
-            let endYear = calendar.component(.year, from: end)
-            guard let sameYear = date(year: endYear, month: month, day: day, calendar: calendar) else { return nil }
-            if sameYear <= end { return sameYear }
-            return date(year: endYear - 1, month: month, day: day, calendar: calendar)
+            Self.start(month: month, day: day, before: end, explicitYear: explicitYear, calendar: calendar)
         }
 
         for index in words.indices {

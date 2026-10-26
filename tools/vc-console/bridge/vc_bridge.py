@@ -441,8 +441,12 @@ def fetch_dataset_days(person_id, variable_id, date_from, date_to):
 
 
 def fetch_persons():
+    # record_start and record_days are what a "full record" question needs: the resolver cannot
+    # place that period from the clock, only from the day the data begins. Both columns have
+    # been in dataset_person since the dataset was exported and neither reader selected them,
+    # so "across my full record" silently became the default last seven days.
     rows, error = supabase_select("dataset_person", [
-        ("select", "person_id,label"),
+        ("select", "person_id,label,record_start,record_days"),
         ("order", "person_id.asc"),
     ])
     if error:
