@@ -391,20 +391,21 @@
         "operation": "stratifiedCompare",
         "aggregator": "each metric's default, per recorded day where R25 applies"
       },
-      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends. At week or month grain a period is grouped only when the grouping measurement has a value on every day of it (CTX-42).",
-      "minimum_data": "15 periods with both measurements, and at least 5 in each group (CTX-05). At week grain the window is at least 105 days (CTX-07); at day grain a 30-day window can be enough.",
+      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement, or into the bands the question names by its own cut-offs on it (CTX-45). Grouping by the day of the week is not supported. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends. At week or month grain a period is grouped only when the grouping measurement has a value on every day of it (CTX-42).",
+      "minimum_data": "15 periods with both measurements, and at least 5 in each group (CTX-05). At week grain the window is at least 105 days (CTX-07); at day grain a 30-day window can be enough. With named bands, at least 5 in each band and no 15-period minimum (CTX-45).",
       "required": [
         "periods with both measurements of periods in the window",
         "each group's range of the grouping measurement, its size and the target's figure",
         "the highest group minus the lowest, with its direction",
         "the association-only sentence",
-        "the pattern across the three groups in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)"
+        "with three groups, the pattern across them in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)"
       ],
       "optional": [
         "periods left out for missing data or, at week grain, a day without the grouping measurement: their count, and their dates when there are at most four runs (CTX-35)",
         "periods under half recorded",
         "the exerciseInHeartRate sentence, in the stratification section, when heart rate is grouped by an activity measurement or groups one (CTX-32)",
-        "the sleepNightBefore sentence, in the stratification section, when a sleep measurement groups a daytime measurement by day (CTX-33)"
+        "the sleepNightBefore sentence, in the stratification section, when a sleep measurement groups a daytime measurement by day (CTX-33)",
+        "periods outside the bands the question names: their count (CTX-45)"
       ],
       "kept_out": [
         "causal language",

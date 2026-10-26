@@ -31,7 +31,7 @@ values_mirror_contract:
     a second section silently overwrites the first. Use the _prior
     qualifier for the comparison window instead of repeating a key.
   metrics_allowed: >
-    Only the plan's target metric and its stratifyBy metric. Any other metric
+    Only the plan's metrics (several only in a CTX-39 compare or a CTX-41 cause question) and its stratifyBy metric. Any other metric
     id in a key is an off-plan value and a builder defect.
 
   # Closed qualifier list. spec/fact_pack.schema.json carries the same list as
@@ -53,11 +53,11 @@ values_mirror_contract:
       p25:            first quartile, inclusive linear method (rule R11)
       p75:            third quartile, inclusive linear method (rule R11)
       threshold:      the streak condition value
-      bucket1:        target-metric mean in the LOWEST tercile of the grouping metric (rule R14)
-      bucket2:        middle tercile
-      bucket3:        HIGHEST tercile
-      bucket1.min:    lower edge of the tercile, keyed on the GROUPING metric
-      bucket1.max:    upper edge of the tercile, keyed on the grouping metric
+      bucket1:        "target-metric mean in the LOWEST tercile of the grouping metric (rule R14); with named bands the lowest band (CTX-45)"
+      bucket2:        middle tercile; the next band
+      bucket3:        HIGHEST tercile; a third band
+      bucket1.min:    lower edge of the tercile or band, keyed on the GROUPING metric
+      bucket1.max:    upper edge of the tercile or band, keyed on the grouping metric
       bucket2.min:    as above
       bucket2.max:    as above
       bucket3.min:    as above
@@ -69,13 +69,14 @@ values_mirror_contract:
     difference:       # canonical unit, signed
       delta: >
         compare: current minus prior.  trend: last minus first.
-        stratifiedCompare: bucket3 minus bucket1 (highest minus lowest).
+        stratifiedCompare: bucket3 minus bucket1 (highest minus lowest); with named bands the highest band minus the lowest (CTX-45).
       source_gap:     priority source minus the next source, over days both wrote
       slope:          "trend only, least-squares slope across bucket values, per bucket (rule R10); rendered with its grain, as +308 per month"
     spread:           # canonical unit, unsigned
       mad:            median absolute deviation of the baseline window, unscaled
     ratio:
       delta_pct:          signed percent change of current over prior; omitted when prior is 0 or null
+      as_described:       "CTX-40: 1 when the measurement went the way the question describes, on the figures as shown, and 0 when it went the other way or did not change at the precision shown; carried only with a premise sentence"
       coverage_pct:       days with a value as a percent of days in the primary window
       coverage_pct_prior: the same for the comparison window
       z:                  "robust z, (x - baseline) / (1.4826 * mad), where x is per_day when the plan's aggregator is sum and current otherwise (CTX-18); unitless"
@@ -87,6 +88,9 @@ values_mirror_contract:
       n_days_baseline:          days with a value in the baseline window
       n_days_qualifying:        "streak: days meeting the condition"
       n_days_empty:             days with no value for this metric
+      recorded_zero_days:       days with a recorded value of exactly zero, such as workout_duration 0 on a worn day
+      recorded_positive_days:   days with a recorded value above zero
+      missing_days:             days with no value, the same count as n_days_empty, reported beside the two above for a zero-against-missing question
       n_days_empty_all:         of those, days with no value for any of the directly recorded metrics steps, walking_distance, heart_rate, active_energy, sleep_duration (oracle DIRECT_METRICS, rule R26); sleep_consistency and workout_duration do not count
       n_days_empty_metric_only: of those, days where at least one of those directly recorded metrics has a value (rule R26)
       n_days_single_gaps:       empty days that are not part of a run of two or more
@@ -96,14 +100,15 @@ values_mirror_contract:
       n_periods:                trend and bucket points actually used
       n_periods_in_range:       periods of the chosen grain inside the resolved window
       n_periods_excluded:       periods left out because one measure had no value (rule R20)
-      n_periods_thin:           periods under half covered among every period of the grain in the window, as the oracle's periodsUnderHalfCovered; under stratifiedCompare each metric is counted separately, excluded periods included (rule R20)
+      n_periods_thin:           periods under half covered among every period of the grain in the window, as the oracle's periodsUnderHalfCovered; under stratifiedCompare the grouped periods whose target is recorded on less than half their days, a left-out period not counted again (rule R20)
+      n_periods_outside:        "stratifiedCompare with named bands: periods whose grouping figure falls in none of the bands (CTX-45)"
       n_gap_runs:               runs of two or more consecutive empty days
       n_devices:                distinct watches that wrote in the window
       longest_run:              "streak: longest run of qualifying days"
       current_run:              "streak: run ending on the last day of the window (rule R13)"
-      bucket1.n:                periods in the lowest tercile
-      bucket2.n:                periods in the middle tercile
-      bucket3.n:                periods in the highest tercile
+      bucket1.n:                periods in the lowest tercile or band
+      bucket2.n:                periods in the middle tercile or the next band
+      bucket3.n:                periods in the highest tercile or a third band
       src_watch.n_days:         days the watch wrote a value
       src_phone.n_days:         days the phone wrote a value
       src_third_party_app.n_days: days a third-party app wrote a value
@@ -359,7 +364,7 @@ derived_conventions:
 direction_words:
   compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior; in the several-measurement form (CTX-39, a CTX-40 pack with one measurement included) zero is a difference that rounds to zero as shown (CTX-36)
   trend:     {positive: upward, negative: downward, zero: unchanged, mixed: mixed}          # rule R10, sign of the least-squares slope; mixed when it disagrees with last - first
-  stratified: {positive: higher in the highest group, negative: lower in the highest group, zero: no difference between the groups}   # sign of bucket3 - bucket1
+  stratified: {positive: higher in the highest group, negative: lower in the highest group, zero: no difference between the groups}   # sign of delta, highest group minus lowest
   rule: >
     The executor computes the direction from unrounded values and renders the
     word. The model never infers direction from two rendered numbers.
@@ -445,7 +450,7 @@ renderings:
     vo2_max: VO2 max
   # {noun} is days or nights (day or night for one), {grain} the resolved grain (night for a sleep measure by
   # day), {when} the period's first day as prose names it, {range} a date range, {source} a source_type_labels
-  # entry, {third} lowest third, middle third or highest third.
+  # entry, {third} lowest third, middle third or highest third, or with named bands lower group, middle group or upper group.
   labels:
     measurement: measurement
     period: period
@@ -492,6 +497,10 @@ renderings:
     bucket_value: "{third}, {measurement}"          # bucket<N>
     highest_minus_lowest: highest minus lowest      # stratifiedCompare delta
     empty: "{noun} without data"
+    outside: "{grain}s outside the groups"         # n_periods_outside (CTX-45)
+    recorded_zero: "{noun} recorded as zero"         # recorded_zero_days
+    recorded_positive: "{noun} recorded above zero"  # recorded_positive_days
+    no_reading: "{noun} with no reading"             # missing_days
     gap_runs: "runs of two or more {noun} without data"
     gap: "run without data, {range}"
     single_gaps: "single {noun} without data"

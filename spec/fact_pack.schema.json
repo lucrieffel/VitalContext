@@ -37,6 +37,7 @@
     "slope",
     "mad",
     "delta_pct",
+    "as_described",
     "coverage_pct",
     "coverage_pct_prior",
     "z",
@@ -47,6 +48,9 @@
     "n_days_baseline",
     "n_days_qualifying",
     "n_days_empty",
+    "recorded_zero_days",
+    "recorded_positive_days",
+    "missing_days",
     "n_days_empty_all",
     "n_days_empty_metric_only",
     "n_days_single_gaps",
@@ -57,6 +61,7 @@
     "n_periods_in_range",
     "n_periods_excluded",
     "n_periods_thin",
+    "n_periods_outside",
     "n_gap_runs",
     "n_devices",
     "longest_run",
@@ -748,8 +753,39 @@
         },
         "buckets": {
           "type": "integer",
-          "const": 3,
-          "description": "Terciles, lowest first (rule R14)."
+          "enum": [
+            2,
+            3
+          ],
+          "description": "Terciles, lowest first (rule R14), or the number of bands the question names (CTX-45); 2 only with two bands."
+        },
+        "bands": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "description": "The question's own groups, lowest first (CTX-45): lower edge included, upper edge excluded, null for no edge; lower equal to upper is the band of exactly that value. Absent for thirds.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lower",
+              "upper"
+            ],
+            "properties": {
+              "lower": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "upper": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
         }
       }
     },
@@ -862,7 +898,7 @@
         "values": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|as_described|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
+            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|as_described|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|recorded_zero_days|recorded_positive_days|missing_days|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_periods_outside|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
           },
           "additionalProperties": {
             "type": [

@@ -46,7 +46,7 @@
     "metric_identifier_rule": "These 16 strings are the only metric identifiers in plans, fact packs and evaluation cases. HealthKit type identifiers appear only in the registry and are mapped to these ids at ingest.",
     "metric_selection_rule": "A metric enters the pack only if the question names it, directly or through a registry synonym, as the target or the stratifyBy metric. The executor never adds a companion metric. Measured as the off-plan value rate; any non-zero value is a builder defect. One exception: a cause question's pack carries the catalog measurements the question does not name (CTX-41).",
     "absence_rule": "No samples yields a null mirror value and the rendering 'no data', never 0 (invariant I2, rule R18). Rendered text says data is absent, never why: missing data is not evidence of non-wear, a device fault or a permission setting.",
-    "zero_rule": "A measured zero is a value. workout_duration 0 on a worn day is reported as 0, not as missing.",
+    "zero_rule": "A measured zero is a value. workout_duration 0 on a worn day is reported as 0, not as missing. A question about zero against missing days reports, in the primary section, recorded_zero_days, recorded_positive_days and missing_days, with the sentence: '{Measure} was recorded as zero on {z} of the {n} {noun}, above zero on {p}, and has no reading on {m}. A recorded zero is a measured value, not a missing day.'",
     "formatting_rule": "Every section carries rendered content and machine-readable values and dates mirrors. The model reads content; verifiers read the mirrors.",
     "model_input": {
       "decision": "FP-08",
@@ -94,7 +94,7 @@
       "request_fit": {
         "rule": "Every request fits the on-device session: the instructions, the response format's guides and the prompt (the pack's content in the arm's rendering, and the question), plus answer_reserve_tokens for the answer, come to at most global.session_window_tokens.",
         "answer_reserve_tokens": 300,
-        "counted": "Here in chars over 4: model_input.py --selftest fails any reference request, in any rendering, that does not fit. On the device with SystemLanguageModel.tokenCount(for:) on the captured request, recorded with the run; a request that does not fit there is a system failure (framework section 9).",
+        "counted": "Here in chars over 4: every reference request, in any rendering, must fit. On the device with SystemLanguageModel.tokenCount(for:) on the captured request, recorded with the run; a request that does not fit there is a system failure (framework section 9).",
         "why": "The on-device model's session holds 4,096 tokens, instructions, prompt and answer together (Apple TN3193). Worked examples would add 700 to 830 tokens to the semantic instructions and leave the largest cause pack about 100 tokens for its answer."
       },
       "response_format": {
@@ -1132,7 +1132,7 @@
     }
   },
   "operations": {
-    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here.",
+    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here. Each emit list is the least a section carries, except that with two named bands (stratifiedCompare.bands) bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted; a guard that fires adds the values its sentence names.",
     "common_emit": {
       "note": "Sections that can appear under more than one operation carry the same keys wherever they appear.",
       "baseline": {
@@ -1341,7 +1341,8 @@
           "required": [],
           "optional": [
             "n_periods_excluded",
-            "n_periods_thin"
+            "n_periods_thin",
+            "n_periods_outside"
           ]
         }
       },
@@ -1360,7 +1361,7 @@
       },
       "method": "Rank periods by the grouping metric, ties by date (rule R14). With n periods, group i (0 lowest, 1 middle, 2 highest) holds n//3 + (1 if i < n % 3 else 0) periods, so the remainder goes to the lowest group first, then the middle: 25 periods split 9/8/8. bucket1 is the lowest tercile; delta is bucket3 minus bucket1. Runs only when n >= 15 and n//3 >= 5. No correlation coefficient and no significance test (spec 2.3). A named grain is honoured, not escalated.",
       "basis": "Target and grouping metric alike: per recorded day when the metric is cumulative with a sum aggregator at week or month grain (rule R25), otherwise the period aggregate. Each metric uses its registry default aggregator. sleep_duration (mean) stays per period; steps, exercise_minutes and active_energy (sum) go per recorded day.",
-      "required_content": "When status is ok, the stratification section carries the pattern sentence (CTX-26) and ends with the associationOnly sentence, verbatim (invariant I9).",
+      "required_content": "When status is ok, the stratification section carries the pattern sentence when there are three groups (CTX-26) and ends with the associationOnly sentence, verbatim (invariant I9).",
       "pattern": {
         "decision": "CTX-26",
         "rule": "After the highest-minus-lowest sentence, the stratification section states the pattern across the three groups, computed by the executor from the group figures as shown (CTX-36). The model reports a pattern only in these words and never infers one from the figures.",
@@ -1396,8 +1397,26 @@
         "why": "A week with days missing for the grouping measurement ranks lower than it was: its exercise minutes are counted over fewer days.",
         "primary": "At week or month grain the primary section counts the grouped periods: '{n} of the {N} weeks have {grouping measurement} recorded on every day and {target} data.' At day grain: '{n} of the {N} days have both {target} and {grouping measurement}.'",
         "listing": "Left-out periods are merged into runs of consecutive periods and listed when there are at most four runs, otherwise counted, as CTX-35 does for days.",
-        "thin_periods": "periodsUnderHalfCovered counts the grouped periods whose target is recorded on less than half their days; a left-out period is not counted again."
-      }
+        "thin_periods": "periodsUnderHalfCovered counts the grouped periods whose target is recorded on less than half their days; a left-out period is not counted again.",
+        "partial": "A week or month only partly inside the window is judged on its days inside the window."
+      },
+      "below_floor": {
+        "rule": "When the floor is not met the stratification section says why, and no groups are given.",
+        "week": "The {grain}s were not split into thirds, because too few {grain}s have {grouping} recorded on every day and {target} data.",
+        "day": "The days were not split into thirds, because too few days have both {target} and {grouping}.",
+        "bands": "The groups were not compared, because too few {grain}s fall in each group."
+      },
+      "bands": {
+        "decision": "CTX-45",
+        "rule": "A question that names its own groups by cut-offs on the grouping measurement ('less than 6 hours of sleep against at least 7 hours', 'at least 8,000 steps compared with fewer than 4,000', 'after 5 a.m. versus before 2 a.m.') is grouped into those bands instead of thirds (stratifyBy.bands). Each band is a range of the grouping measurement with its lower edge included and its upper edge excluded: 'at least 7 hours' is 420 minutes and up, 'less than 6 hours' is below 360. 'No recorded <measure>' is the band of exactly zero (lower and upper both 0); a day with no value is not zero and is left out (absence_rule). Bands never overlap. Only a cut-off on the grouping measurement makes a band; another number in the question ('over 182 days') never does.",
+        "outside": "A period in no band is left out and counted (n_periods_outside), never moved to the nearest band. The limitations section says so: '{n} {grain}s fell outside the groups the question names and were left out.'",
+        "keys": "Bands are listed lowest first: bucket1 is the lowest band, bucket2 the next (bucket3 with three bands). delta is the highest band minus the lowest. bucketN.min and bucketN.max are each band's observed edges. With two bands, bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted.",
+        "floor": "At least 5 periods in each band (min_per_bucket). The 15-period floor of thirds does not apply.",
+        "labels": "'Lower group' and 'Upper group', with 'Middle group' between them when the question names three bands.",
+        "pattern": "With two bands the section states the difference and its direction only; the pattern sentence is for three groups.",
+        "two_conditions": "Groups defined by two measurements at once ('at least 7 hours of sleep and at least 30 minutes of exercise') are not built: clarify, offering one measurement at a time."
+      },
+      "day_of_week": "Grouping by the day of the week ('weekends against weekdays') is not supported: it has no grouping measurement."
     },
     "sourceBreakdown": {
       "floor": {
@@ -1561,7 +1580,7 @@
       "floor_days": 105,
       "max_scope_days": 365,
       "completeness_threshold_pct": 70,
-      "below_threshold_behaviour": "Status insufficientData with n_periods and the smallest bucket size.",
+      "below_threshold_behaviour": "Status insufficientData with n_periods.",
       "floor_days_grain": "floor_days applies at week grain; at day grain the window floor is 15 days with both measurements (CTX-33)."
     },
     {
