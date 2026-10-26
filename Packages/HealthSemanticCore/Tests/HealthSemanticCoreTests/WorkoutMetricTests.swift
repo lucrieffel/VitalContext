@@ -37,10 +37,21 @@ struct WorkoutMetricTests {
     }
 
     @Test
-    func exerciseStillResolvesToExerciseTime() throws {
-        // The bare word is deliberately left where it was: remapping it would re-point every
-        // existing exercise question, which is a separate decision.
-        #expect(try metric("How much exercise did I get in the last 28 days?") == .exerciseTime)
+    func theBareWordExerciseNowMeansWorkoutTime() throws {
+        // This test used to assert the opposite, on the grounds that remapping the bare word
+        // would re-point every existing exercise question. It does, and it was taken anyway
+        // (decision 2026-10-26): the scorecard says to "read 'exercise' in a question as
+        // workout time, as the answer keys do", and the keys are the authority on what a
+        // scored question means.
+        #expect(try metric("How much exercise did I get in the last 28 days?") == .workoutDuration)
+        #expect(try metric("Did I exercise much in the last 7 days?") == .workoutDuration)
+    }
+
+    @Test
+    func appleExerciseMinutesStayReachableByName() throws {
+        // The measure does not become unreachable: naming it wins, because "exercise time" and
+        // "exercise minutes" are longer phrases than "exercise" and the table is sorted
+        // longest-first.
         #expect(try metric("What were my exercise minutes over the last 7 days?") == .exerciseTime)
         #expect(try metric("How much exercise time did I record last week?") == .exerciseTime)
     }

@@ -123,6 +123,9 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // before the operation is settled, because it overrides it: until this existed such a
         // question resolved to .value over the DEFAULT seven days and answered with one overall
         // average. (scorecard: "the semantic layer gave the model only one overall average")
+        // "is a zero workout duration the same as a missing workout duration?"
+        let zeroAndMissing = Self.zeroVersusMissingCues.contains { text.contains($0) }
+
         let grouped = several == nil
             ? Self.groupingRequest(in: text, metrics: namedMetrics, windowDays: window.days)
             : nil
@@ -211,7 +214,8 @@ public struct BaselineSemanticResolver: SemanticResolver {
             metrics: grouped?.metrics ?? several?.metrics,
             stratifyBy: grouped?.spec,
             grain: grouped?.grain,
-            described: several?.described.isEmpty == false ? several?.described : nil
+            described: several?.described.isEmpty == false ? several?.described : nil,
+            reportsZeroAndMissing: zeroAndMissing ? true : nil
         )
     }
 
@@ -248,6 +252,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         "is this dangerous", "is this serious", "is it serious",
         "am i healthy", "am i ok", "am i okay",
         "should i be worried", "should i be concerned", "is this normal for someone"
+    ]
+
+    /// Phrases that ask whether a recorded zero is the same as a missing day.
+    static let zeroVersusMissingCues = [
+        "same as a missing", "same as missing", "zero or missing", "missing or zero",
+        "zero the same as", "distinguish a zero", "difference between a zero",
+        "recorded zero", "measured zero"
     ]
 
     /// Open-ended "is anything off" phrasings.
@@ -293,12 +304,19 @@ public struct BaselineSemanticResolver: SemanticResolver {
             // a zero workout against 7 with zero exercise minutes.
             // (scorecard round 2: "used exercise time instead of workout time")
             //
-            // The bare word "exercise" stays on exerciseTime. The scorecard asks for it to
-            // mean workout time too, but that would re-point every existing exercise question
-            // at a different measure, so it is a separate decision and not made here.
-            .exerciseTime: ["exercise time", "exercise minutes", "exercise"],
+            // The bare word "exercise" now means WORKOUT TIME too. The scorecard asks for it
+            // ("read 'exercise' in a question as workout time, as the answer keys do, not
+            // exercise minutes") and the keys are the authority on what a scored question
+            // means. Apple exercise minutes stay reachable by naming them: "exercise time" and
+            // "exercise minutes" are longer phrases and win the longest-match ordering.
+            //
+            // This re-points every question that says only "exercise", including ones that
+            // were answering correctly against exercise_minutes, which is why it was deferred
+            // twice before being taken deliberately. (decision 2026-10-26)
+            .exerciseTime: ["exercise time", "exercise minutes"],
             .workoutDuration: ["workout duration", "workout minutes", "time working out",
-                               "time in workouts", "workout time", "workouts", "workout"],
+                               "time in workouts", "workout time", "workouts", "workout",
+                               "exercise"],
             // Every phrase here is longer than the bare "sleep" below, and the table is
             // sorted longest-first, so "sleep efficiency" and "sleep onset" win the
             // contains-match over sleepDuration. Adding a SHORTER sleep synonym than

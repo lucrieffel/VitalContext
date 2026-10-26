@@ -168,6 +168,14 @@ public struct QueryPlan: Codable, Sendable, Equatable {
     /// (contract CTX-40)
     public var described: [HealthMetric: String]?
 
+    /// True when the question asks whether a recorded zero is the same as a missing day.
+    ///
+    /// "In the last 28 days, is a zero workout duration the same as a missing workout
+    /// duration?" cannot be answered from coverage alone: coverage counts absences, and a
+    /// recorded 0m is present data. The pack reports the three counts separately only when
+    /// asked, because a value the plan did not ask for is a builder defect.
+    public var reportsZeroAndMissing: Bool?
+
     public init(
         question: String,
         operation: PlanOperation,
@@ -181,7 +189,8 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         metrics: [HealthMetric]? = nil,
         stratifyBy: StratificationSpec? = nil,
         grain: PeriodGrain? = nil,
-        described: [HealthMetric: String]? = nil
+        described: [HealthMetric: String]? = nil,
+        reportsZeroAndMissing: Bool? = nil
     ) {
         self.question = question
         self.operation = operation
@@ -196,6 +205,7 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         self.stratifyBy = stratifyBy
         self.grain = grain
         self.described = described
+        self.reportsZeroAndMissing = reportsZeroAndMissing
     }
 
     /// The measurements this plan covers, in order, whether or not it names several.

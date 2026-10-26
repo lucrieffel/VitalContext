@@ -212,6 +212,35 @@ public struct FactPackBuilder: Sendable {
                 + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
             )
 
+            // A recorded zero against a missing day. Coverage cannot answer this: it counts
+            // absences, and a recorded 0m is present data that happens to be zero. The contract
+            // says to render such a zero as a value and never as "no data", and that the
+            // narrator "says none was recorded, never that nothing happened" (data_conditions
+            // recorded_zero, DC19/DC20) — but it gives no counts and no wording for a question
+            // that asks about the distinction outright, so the three counts use the names the
+            // benchmark keys use and the sentence is written here.
+            // FLAG FOR MINH: three qualifiers not in the closed list.
+            if plan.reportsZeroAndMissing == true {
+                let present = result.buckets.compactMap(\.value)
+                let zeroDays = present.filter { $0 == 0 }.count
+                let positiveDays = present.filter { $0 != 0 }.count
+                let missingDays = max(0, expected - present.count)
+                values["\(id).recorded_zero_days"] = Double(zeroDays)
+                values["\(id).recorded_positive_days"] = Double(positiveDays)
+                values["\(id).missing_days"] = Double(missingDays)
+
+                // The threshold is written as the WORD zero rather than as "0m". Every
+                // numeral in a section has to be in that section's mirror, and a rendered
+                // "0m" is a constant this sentence is about rather than a figure the pack
+                // measured — mirroring it would mean inventing a key for it, and not
+                // mirroring it would make the grounding verifier read three invented numbers.
+                lines.append(
+                    "\(name) was recorded as zero on \(zeroDays) of the \(expected) \(noun), "
+                    + "above zero on \(positiveDays), and has no reading on \(missingDays). "
+                    + "A recorded zero is a measured value, not a missing day."
+                )
+            }
+
             if plan.operation == .trend, let trend = trend(from: result) {
                 let change = MetricID.canonical(trend.changeOverWindow, for: metric)
                 values["\(id).delta"] = change

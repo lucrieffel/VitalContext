@@ -46,7 +46,10 @@ struct GroupedResolverTests {
         )
         #expect(built.operation == .stratifiedCompare)
         #expect(built.primary.metric == .sleepDuration, "sleep is what is reported")
-        #expect(built.stratifyBy?.metric == .exerciseTime, "exercise forms the groups")
+        // Frank's correction for this case: "the weeks are ranked by exercise minutes, but the
+        // question is scored on workout time". The bare word "exercise" now resolves to workout
+        // time, so the plan matches the key.
+        #expect(built.stratifyBy?.metric == .workoutDuration, "ranked by workout time")
         #expect(built.grain == .week, "'third of weeks' names the grain")
         #expect(built.stratifyBy?.bands.isEmpty == true, "thirds, not named bands")
         #expect(built.comparison == nil, "a grouped plan carries no comparison period")
@@ -89,7 +92,8 @@ struct GroupedResolverTests {
         )
         #expect(built.operation == .stratifiedCompare)
         #expect(built.primary.metric == .sleepDuration)
-        #expect(built.stratifyBy?.metric == .exerciseTime)
+        // Frank's correction again: scored on workout time, not exercise minutes.
+        #expect(built.stratifyBy?.metric == .workoutDuration)
         // The sleep dated D follows the day dated D-1, so this one DOES need the offset.
         #expect(built.stratifyBy?.lagDays == -1)
 
@@ -157,9 +161,13 @@ struct GroupedResolverTests {
         // the first measurement named as the reported one makes this report exercise minutes
         // grouped by workout time - exactly inverted. The roles come from each measurement's
         // position relative to the condition, not from the order they are named.
-        let built = try plan("On days I exercise, what was my workout time over the last 90 days?")
-        #expect(built.primary.metric == .workoutDuration, "workout time is what is asked for")
-        #expect(built.stratifyBy?.metric == .exerciseTime, "the condition groups by exercise")
+        // "exercise" and "workout time" now mean the same measure, so this needs two that do
+        // not: the condition is about steps and the question is about resting heart rate.
+        let built = try plan(
+            "On days with more steps, what was my resting heart rate over the last 90 days?"
+        )
+        #expect(built.primary.metric == .restingHeartRate, "the heart rate is what is asked for")
+        #expect(built.stratifyBy?.metric == .stepCount, "the condition groups by steps")
     }
 
     // MARK: Ordinary questions must not be dragged onto this path
