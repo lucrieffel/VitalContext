@@ -195,7 +195,19 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .heartRate: ["heart rate", "pulse", "bpm", "hr"],
             .stepCount: ["step count", "steps", "step"],
             .activeEnergy: ["active energy", "active calories", "calories burned", "energy burned", "active kilocalories", "calories"],
-            .exerciseTime: ["exercise time", "exercise minutes", "workout time", "exercise", "workout"],
+            // "workout" is NOT a synonym for exercise time. The dataset stores both
+            // (workout_duration and exercise_minutes) and the benchmark answer keys score a
+            // workout question on workout_duration, so answering it with Apple exercise
+            // minutes is a wrong answer rather than an approximation: VC-003 has 18 days with
+            // a zero workout against 7 with zero exercise minutes.
+            // (scorecard round 2: "used exercise time instead of workout time")
+            //
+            // The bare word "exercise" stays on exerciseTime. The scorecard asks for it to
+            // mean workout time too, but that would re-point every existing exercise question
+            // at a different measure, so it is a separate decision and not made here.
+            .exerciseTime: ["exercise time", "exercise minutes", "exercise"],
+            .workoutDuration: ["workout duration", "workout minutes", "time working out",
+                               "time in workouts", "workout time", "workouts", "workout"],
             // Every phrase here is longer than the bare "sleep" below, and the table is
             // sorted longest-first, so "sleep efficiency" and "sleep onset" win the
             // contains-match over sleepDuration. Adding a SHORTER sleep synonym than
