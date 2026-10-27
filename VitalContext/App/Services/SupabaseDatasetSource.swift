@@ -151,6 +151,46 @@ struct SupabaseDatasetSource: HealthDataSource {
 
         return DatasetResultBuilder.build(rows: rows, query: query, flags: flags, calendar: calendar)
     }
+
+    // The person's first recorded day, from dataset_person. "Across my full record" cannot be
+    // placed from the clock — it needs the day data begins — and only the source knows it.
+    // Without this the app's "whole record" questions throw recordExtentUnknown and abstain,
+    // while the console answers them, which makes an app/console comparison unsound for those
+    // cases. Mirrors BridgeDatasetSource.recordExtent. (Round2 item 18)
+    //
+    // nil on any failure, which is the safe outcome: the question abstains rather than being
+    // answered over some other window.
+    func recordExtent() async -> DateInterval? {
+        let rows: [PersonExtentRow]
+        do {
+            rows = try await client
+                .from("dataset_person")
+                .select("record_start")
+                .eq("person_id", value: personID)
+                .limit(1)
+                .execute()
+                .value
+        } catch {
+            return nil
+        }
+        guard let startText = rows.first?.recordStart,
+              let start = DatasetReference.date(fromLocalDate: startText) else { return nil }
+        let startDay = calendar.startOfDay(for: start)
+        // The extent ends on the dataset's last day (the reference instant): the record_days
+        // count is not read, because a count that disagreed would move the window off real data.
+        let end = calendar.startOfDay(for: DatasetReference.today)
+        guard startDay <= end else { return nil }
+        return DateInterval(start: startDay, end: end)
+    }
+}
+
+// Just the field "across my full record" needs from dataset_person.
+private struct PersonExtentRow: Decodable {
+    let recordStart: String?
+
+    enum CodingKeys: String, CodingKey {
+        case recordStart = "record_start"
+    }
 }
 
 // Pure mapping from fetched rows to a HealthResult. No Supabase or client dependency, so the
