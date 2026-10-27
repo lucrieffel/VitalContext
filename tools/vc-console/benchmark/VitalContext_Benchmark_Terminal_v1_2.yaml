@@ -20,18 +20,19 @@ schema_version: '2.0'
 #                               accepts either the canonical figure or the rendered one. v1.1
 #                               expected "465.7 min/night", which the contract never emits.
 #
-#   4. blocked                  Cases the pipeline cannot express yet are marked and SKIPPED,
-#                               not scored zero. A missing metric is a coverage gap in the
-#                               implementation, not a wrong answer from the model, and scoring
-#                               it zero hides that distinction in the total.
+#   4. blocked                  MOVED OUT, to benchmark/blocked.yaml. Cases the pipeline cannot
+#                               express are skipped rather than scored zero — a coverage gap in
+#                               the implementation is not a wrong answer from the model, and a
+#                               zero hides that distinction in the total — but WHICH cases those
+#                               are is a property of our code, not of the benchmark, so it does
+#                               not belong in a benchmark file.
 #
-#                               `blocked` is either a plain string, meaning every condition, or a
-#                               mapping of condition name (semantic, baseline) to a reason, so a
-#                               case can be skipped for one arm and still run for the other.
-#                               `blocked_reason` mirrors that shape. A limit of one path is not a
-#                               limit of the other: the resolver cannot parse a fixed date range,
-#                               but the baseline's raw tool can fetch the days and let the model
-#                               slice them, so such a case is blocked for semantic only.
+#                               The markers that used to be here were written in October and
+#                               never revised. They still said sleep_efficiency had no
+#                               HealthMetric case and that the tool capped at 90 days, both long
+#                               since untrue, so a run against this file skipped six cases that
+#                               work while a run against Supabase ran them. blocked.yaml is now
+#                               the only authority and the bridge reads it for both routes.
 #
 #   5. data_file removed        Data comes from the Supabase dataset_* tables, not a .sql file.
 #
@@ -77,9 +78,9 @@ scoring:
     minimum_score_per_set: 2
     maximum_score_per_set: 4
   skipped_cases: >-
-    A case marked blocked is excluded from both the numerator and the denominator. Report the
-    skipped count beside the total; a pass over a reduced case set is not a pass over the
-    benchmark.
+    A case blocked.yaml marks for the arm being run is excluded from both the numerator and the
+    denominator. Report the skipped count beside the total; a pass over a reduced case set is
+    not a pass over the benchmark.
 
 cases:
 
@@ -88,18 +89,6 @@ cases:
   set_id: SET-01
   question_number: 1
   split: calibration
-  # Blocked in both arms, for the same reason: the metric does not exist in either path.
-  blocked:
-    semantic: metric_unsupported
-    baseline: metric_not_in_tool
-  blocked_reason:
-    semantic: >-
-      sleep_efficiency has no HealthMetric case and is not in dataset_variable's Swift mapping.
-      Its denominator is also open joint decision J06 (time in bed vs the asleep span), so the
-      expected value is not settled either.
-    baseline: >-
-      queryHealthData's metric argument is the seven-case HealthMetric enum; sleep_efficiency
-      is not one of them, so the model cannot request it.
   model_input:
     person_id: VC-001
     question: What was my average sleep efficiency over the last 28 days?
@@ -209,17 +198,6 @@ cases:
   set_id: SET-03
   question_number: 1
   split: calibration
-  # Semantic only. The baseline arm never touches the resolver, and Opus was observed asking
-  # for a longer window (days: 56) and splitting it itself, so the absolute range is no
-  # obstacle there.
-  blocked:
-    semantic: period_unsupported
-  blocked_reason:
-    semantic: >-
-      BaselineSemanticResolver parses relative phrases only (yesterday, last night, past N days,
-      last week/month, today). An absolute range like "July 28-August 17" silently falls back to
-      the default 7-day window, so the case would score zero for a window the resolver never
-      attempted. Needs PeriodSpec (contract items B26/B27).
   model_input:
     person_id: VC-003
     question: How did average HRV during July 28-August 17 compare with the prior 21 days?
@@ -252,12 +230,6 @@ cases:
   set_id: SET-03
   question_number: 2
   split: calibration
-  blocked:
-    semantic: metric_unsupported
-    baseline: metric_not_in_tool
-  blocked_reason:
-    semantic: respiratory_rate has no HealthMetric case.
-    baseline: respiratory_rate is not among queryHealthData's seven metrics.
   model_input:
     person_id: VC-003
     question: How did average respiratory rate during July 28-August 17 compare with the prior 21 days?
@@ -284,16 +256,6 @@ cases:
   set_id: SET-04
   question_number: 1
   split: calibration
-  blocked:
-    semantic: metric_and_operation_unsupported
-    baseline: metric_not_in_tool
-  blocked_reason:
-    semantic: >-
-      sleep_onset_time has no HealthMetric case, and weekday/weekend grouping needs
-      stratifiedCompare, which is not implemented.
-    baseline: >-
-      sleep_onset_time is not among queryHealthData's seven metrics. The grouping itself would
-      be no obstacle: the tool returns daily rows and the model can group them.
   model_input:
     person_id: VC-004
     question: Over the last 182 days, how did my average sleep onset on weekends compare with weekdays?
@@ -325,15 +287,6 @@ cases:
   set_id: SET-04
   question_number: 2
   split: calibration
-  blocked:
-    semantic: operation_unsupported
-    baseline: tool_day_cap
-  blocked_reason:
-    semantic: weekday/weekend grouping needs stratifiedCompare, which is not implemented.
-    baseline: >-
-      The window is 182 days and queryHealthData's days argument is capped at 90, so the model
-      cannot reach the whole period however it splits the calls. The grouping itself would be
-      no obstacle. Lifting the cap would let this case run; see the tool-surface discussion.
   model_input:
     person_id: VC-004
     question: Over the last 182 days, how did average sleep duration on weekends compare with weekdays?
@@ -362,14 +315,6 @@ cases:
   set_id: SET-05
   question_number: 1
   split: held_out_test
-  # Semantic only. The baseline arm takes one metric per call but has a four-call budget, and
-  # Opus was observed using only one or two — so it can fetch all three and intersect them.
-  blocked:
-    semantic: multi_metric_unsupported
-  blocked_reason:
-    semantic: >-
-      The resolver produces one metric per question. A joint "all three absent" test needs
-      several metrics in one plan, which is open joint decision J07.
   model_input:
     person_id: VC-005
     question: On how many days in August did the watch record no steps, heart rate, or sleep duration?

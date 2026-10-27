@@ -3,10 +3,10 @@ import Foundation
 // The metric ontology as data. Every `HealthMetric` case has exactly one `MetricDefinition`
 // here (guaranteed by MetricRegistryTests). Five are in scope for the benchmark; the others
 // (`heartRate`, `activeEnergy`, `sleepEfficiency`, `respiratoryRate`, `sleepOnsetTime`,
-// `workoutDuration`) are registered but marked out of scope so they can still be listed,
-// resolved and queried without widening the generable set. The remaining deferred metrics named in the design doc
-// (time in daylight, walking speed) have no `HealthMetric` case yet and are tracked in
-// docs/SemanticLayerDesign.md §2.3 until promoted.
+// `workoutDuration`, `walkingDistance`, `vo2Max`) are registered but marked out of scope so they
+// can still be listed, resolved and queried without widening the generable set. The remaining
+// deferred metrics named in the design doc (time in daylight, walking speed) have no
+// `HealthMetric` case yet and are tracked in docs/SemanticLayerDesign.md §2.3 until promoted.
 public enum MetricRegistry {
     /// Every registered metric, in a stable display order.
     public static let all: [MetricDefinition] = [
@@ -20,7 +20,9 @@ public enum MetricRegistry {
         sleepEfficiency,
         respiratoryRate,
         sleepOnsetTime,
-        workoutDuration
+        workoutDuration,
+        walkingDistance,
+        vo2Max
     ]
 
     private static let byMetric: [HealthMetric: MetricDefinition] =
@@ -268,6 +270,49 @@ public enum MetricRegistry {
         sensitivity: .routine,
         domain: .activity,
         semanticDescription: "Minutes spent in recorded workouts, summed over the window; distinct from Apple exercise minutes.",
+        inScope: false
+    )
+
+    // Walking distance and VO2 max. Both are in the contract's cause_list, and before this they
+    // had no HealthMetric case, so a cause question carried nine of the eleven measurements and
+    // said nothing about the two it could not. inScope stays FALSE for the same guided-decoding
+    // reason as the metrics above. Ranges come from the dataset's own validator. (Round2 item 11b)
+
+    static let walkingDistance = MetricDefinition(
+        id: .walkingDistance,
+        displayName: "Walking distance",
+        aliases: ["walking distance", "distance walked", "walked distance", "walking"],
+        hkTypeIdentifier: "HKQuantityTypeIdentifierDistanceWalkingRunning",
+        sampleClass: .quantity,
+        kind: .cumulative,
+        canonicalUnit: "m",
+        aggregationSemantics: .cumulativeSum,
+        validStatistics: [.sum, .mean, .min, .max, .dailySeries],
+        plausibleRange: 0...60_000,
+        expectedRange: 0...30_000,
+        sensitivity: .routine,
+        domain: .activity,
+        semanticDescription: "Distance walked and run per day in metres, summed over the window.",
+        inScope: false
+    )
+
+    static let vo2Max = MetricDefinition(
+        id: .vo2Max,
+        displayName: "VO2 max",
+        aliases: ["vo2 max", "vo2max", "vo2", "maximal oxygen uptake", "cardio fitness"],
+        hkTypeIdentifier: "HKQuantityTypeIdentifierVO2Max",
+        sampleClass: .quantity,
+        kind: .discrete,
+        canonicalUnit: "mL/(kg*min)",
+        // The latest reading, not an average of readings; VO2 max moves slowly and the dataset
+        // carries one figure per measured day.
+        aggregationSemantics: .discreteMostRecent,
+        validStatistics: [.mean, .min, .max, .latest, .dailySeries],
+        plausibleRange: 15...70,
+        expectedRange: 15...70,
+        sensitivity: .routine,
+        domain: .cardio,
+        semanticDescription: "Cardiorespiratory fitness in millilitres of oxygen per kilogram of body mass per minute; higher is fitter.",
         inScope: false
     )
 }

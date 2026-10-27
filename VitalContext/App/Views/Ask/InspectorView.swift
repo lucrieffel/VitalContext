@@ -48,7 +48,9 @@ struct InspectorView: View {
 
     private var contextWindowSection: some View {
         let used = record.estimatedTokens
-        let limit = ModelLimits.contextWindowTokens
+        // The usable ceiling after instructions, question and output are reserved (~1,113), not
+        // the raw 4,096 window: a pack inside the window can still not fit on device. (item 21)
+        let limit = ModelLimits.maximumContextTokens
         let fraction = min(1, Double(used) / Double(limit))
         return card("Context window (\(record.contextStrategy))") {
             Text("~\(used) / \(limit) tokens (est.)")

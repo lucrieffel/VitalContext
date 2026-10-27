@@ -141,3 +141,50 @@ public func makeContextBuilder(_ strategy: ContextStrategy) -> ContextBuilder {
         return FactPackContextBuilder(config: LayerConfig(representation: .full, referenceDate: Date()))
     }
 }
+
+/// One named measurement over both periods, in HealthDataKit-only types so a caller that does
+/// not link SemanticLayerKit (the app target) can still assemble a grouped or
+/// several-measurement pack. Maps to `FactPackBuilder.Measurement` inside this module.
+public struct FactPackMeasurement: Sendable {
+    public let metric: HealthMetric
+    public let current: HealthResult
+    public let prior: HealthResult?
+
+    public init(metric: HealthMetric, current: HealthResult, prior: HealthResult? = nil) {
+        self.metric = metric
+        self.current = current
+        self.prior = prior
+    }
+}
+
+/// Builds a fact-pack context that carries the grouping series and the several-measurement set,
+/// which the `ContextBuilder` protocol's three-argument `build` cannot. The app calls this for
+/// its fact-pack arm so grouped and cause/stated-measurement questions are answered rather than
+/// collapsed to one overall average (Round2 item 17), and it threads the dataset's reference
+/// instant and calendar instead of the wall clock and host zone (item 20).
+///
+/// Mirrors `ConsolePipeline.runSemantic`'s fact-pack branch; kept here so the app does not have
+/// to link SemanticLayerKit to name `LayerConfig` and `FactPackBuilder.Measurement`.
+public func buildFactPackContext(
+    plan: QueryPlan,
+    primary: HealthResult,
+    comparison: HealthResult?,
+    grouping: HealthResult?,
+    measurements: [FactPackMeasurement],
+    referenceDate: Date,
+    calendar: Calendar
+) -> BuiltContext {
+    let pack = FactPackBuilder(
+        config: LayerConfig(representation: .full, referenceDate: referenceDate),
+        calendar: calendar
+    ).build(
+        plan: plan,
+        primary: primary,
+        comparison: comparison,
+        grouping: grouping,
+        measurements: measurements.map {
+            FactPackBuilder.Measurement(metric: $0.metric, current: $0.current, prior: $0.prior)
+        }
+    )
+    return BuiltContext(text: pack.rendered, estimatedTokens: pack.totalTokens, strategy: .factPack)
+}

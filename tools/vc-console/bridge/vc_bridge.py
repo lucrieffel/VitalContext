@@ -74,22 +74,37 @@ def subprocess_env():
 
 def run_cli(prompt, model):
     """One `claude -p` invocation. Returns {"text": ...} or {"error": ...}."""
-    command = [CLAUDE, "-p", prompt, "--output-format", "json", "--max-turns", "1"]
+    # The prompt goes in on STDIN, not as an argv element.
+    #
+    # Windows caps a whole command line at 32,767 characters (CreateProcess), and the baseline
+    # loop accumulates every tool result into the next round's prompt. That was comfortable
+    # while the tool capped at 90 days, but it now reaches 400: one 400-day dailySeries
+    # rendering is about 8,800 characters, so by the third or fourth call the prompt passes the
+    # limit and the call fails for the length of the argument rather than for anything about
+    # the question. `claude -p` with no positional prompt reads it from stdin instead.
+    command = [CLAUDE, "-p", "--output-format", "json", "--max-turns", "1"]
     if model:
         command += ["--model", model]
 
     try:
         completed = subprocess.run(
-            command, capture_output=True, text=True, timeout=150,
+            command, input=prompt, capture_output=True, text=True, timeout=150,
             env=subprocess_env(), cwd=WORKDIR,
             # text=True alone decodes with the LOCALE encoding, which is cp1252 on Windows
             # while the CLI emits UTF-8. Every en-dash, em-dash and accented character in an
-            # answer came back double-encoded ("Aug 24 â€“ Sep 20") and was written to the
+            # answer came back double-encoded ("Aug 24 – Sep 20") and was written to the
             # results file and pushed to Supabase that way.
             encoding="utf-8", errors="replace",
         )
     except subprocess.TimeoutExpired:
         return {"error": "claude CLI timed out after 150s"}
+    except OSError as error:
+        # The process could not be started at all: the CLI is not on PATH, or Windows
+        # refused the command line. Unhandled, this propagated out of the request handler
+        # and the console reported the bridge as unreachable, which sent anyone debugging it
+        # to the wrong place. WinError 206 in particular says "the filename or extension is
+        # too long", which reads as a bad path to the executable and is not.
+        return {"error": f"could not start the claude CLI ({CLAUDE}): {error}"}
 
     if completed.returncode != 0:
         detail = (completed.stderr or completed.stdout or "").strip()[:400]
@@ -142,6 +157,39 @@ def parse_json_object(text):
         return None
 
 
+#: A number written with thousands separators and nothing else: "5,245" or "-1,234.5".
+#: Deliberately strict, so a decimal comma ("7,5") is never read as seventy-five.
+THOUSANDS = re.compile(r"^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
+
+
+def as_number(value):
+    """The model's headline figure as a float, however it wrote it, or None.
+
+    Two ways this used to lose a figure that the model got right.
+
+    A numeric STRING was dropped. `isinstance(value, (int, float))` is False for "5245", so a
+    model answering `"value": "5245"` had its headline recorded as null and the row scored as
+    having produced no number — while the comment beside that check said numeric strings were
+    being coerced.
+
+    A boolean was kept. `bool` is a subclass of `int` in Python, so `"value": true` passed that
+    same check and was stored as the number 1.0, which is a figure the model never gave.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if THOUSANDS.match(text):
+            text = text.replace(",", "")
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    return None
+
+
 def call_claude(instructions, question, context, model):
     prompt = (
         f"{instructions}\n\n"
@@ -162,16 +210,29 @@ def call_claude(instructions, question, context, model):
         return {"prose": raw["text"], "value": None, "unit": None,
                 "direction": "notApplicable", "insufficientData": False, "usage": usage}
 
-    value = answer.get("value")
-    return {
-        "prose": str(answer.get("prose", "")),
-        # Swift reads this as Double; ints and numeric strings both need coercing.
-        "value": float(value) if isinstance(value, (int, float)) else None,
+    raw_prose = answer.get("prose")
+    # Not str(): a null prose became the literal string "None", which is then scored as the
+    # model's answer. The baseline path has always done this correctly.
+    prose = raw_prose.strip() if isinstance(raw_prose, str) else ""
+
+    reply = {
+        "prose": prose,
+        "value": as_number(answer.get("value")),
         "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
         "direction": answer.get("direction", "notApplicable"),
         "insufficientData": bool(answer.get("insufficientData", False)),
         "refused": False,
+        # The model's own accounting. This was returned only when the reply failed to parse, so
+        # the semantic arm recorded usage on no run that worked: results.json carries
+        # reported_usage on 0 of 10 rows where the baseline file carries it on 12 of 12, and the
+        # cost half of the research question was unmeasured for the arm the study is about.
+        "usage": usage,
     }
+    # An answer with no prose is a defective run, not an empty answer: reported, never patched,
+    # because writing a sentence here would score text the model never produced.
+    if not prose:
+        reply["warning"] = "model returned an answer object with no prose"
+    return reply
 
 
 # ---------------------------------------------------------------------------
@@ -314,6 +375,12 @@ def fetch_benchmark_cases(blocked_path=None):
     express is a property of THIS implementation, not of the benchmark. Keeping them out of
     the shared table means our coverage gaps never look like benchmark content.
     """
+    # Read before the network call: a missing or broken blocked.yaml fails the run here rather
+    # than after 24 questions have been answered against the wrong set of skips.
+    blocked, runs, blocked_error = _read_blocked(blocked_path)
+    if blocked_error:
+        return {"error": blocked_error}
+
     rows, error = supabase_select("benchmark_questions", [
         # Note the absent column: expected_answer.
         ("select", "question_id,set_id,question_no,person_id,split,metrics,critical,question_text,max_score"),
@@ -322,11 +389,20 @@ def fetch_benchmark_cases(blocked_path=None):
     if error:
         return {"error": error}
 
-    blocked = _read_blocked(blocked_path)
+    # A question in neither map has not been judged by anyone. Defaulting it to unblocked is
+    # the silent failure above in another guise, so it is named and the run refused.
+    unjudged = [
+        row.get("question_id") for row in rows or []
+        if blocking_marker(row.get("question_id"), blocked, runs) is None
+    ]
+    if unjudged:
+        return {"error": "blocked.yaml judges neither way on " + ", ".join(sorted(unjudged))
+                         + "; add each to `cases` or to `runs`"}
+
     cases = []
     for row in rows or []:
         question_id = row.get("question_id")
-        marker = blocked.get(question_id, {})
+        marker = blocking_marker(question_id, blocked, runs) or {}
         cases.append({
             "case_id": question_id,
             "set_id": row.get("set_id"),
@@ -352,23 +428,63 @@ def fetch_benchmark_cases(blocked_path=None):
     }
 
 
+#: A case id with an optional person prefix: VC003-SET-01-Q1 is SET-01-Q1 asked of VC-003.
+OFFICIAL_CASE_ID = re.compile(r"^(?:VC\d{3}-)?(SET-\d{2}-Q\d+)$")
+
+
 def _read_blocked(path=None):
-    """{question_id: {blocked: {...}, blocked_reason: {...}}} from benchmark/blocked.yaml."""
+    """The blocking judgements: ({case_id: marker}, {case_id judged to run}, error).
+
+    An ERROR, never an empty dict. Every failure here used to return {}, and an empty map
+    UNBLOCKS all 24 cases: the nine the semantic arm cannot express would then run, fail to
+    resolve, and score zero instead of being skipped — which this file's own header calls worse
+    than leaving them skipped, and which quietly moves the Accuracy Recovery denominator. A
+    missing PyYAML did it silently, and so did a missing file, a wrong path and a parse error.
+    load_benchmark already refuses loudly for exactly these; this now matches it.
+    """
     try:
         import yaml
     except ImportError:
-        return {}
+        return None, None, "PyYAML is not installed, so blocked.yaml cannot be read: pip install pyyaml"
+
     resolved = path or os.path.join(WORKDIR, "benchmark", "blocked.yaml")
     if not os.path.isabs(resolved):
         resolved = os.path.join(WORKDIR, resolved)
     try:
         with open(resolved, "r", encoding="utf-8") as handle:
-            return (yaml.safe_load(handle) or {}).get("cases", {}) or {}
-    except OSError:
+            document = yaml.safe_load(handle) or {}
+    except OSError as error:
+        return None, None, f"blocked.yaml could not be read ({resolved}): {error}"
+    except Exception as error:  # yaml.YAMLError and friends
+        return None, None, f"blocked.yaml could not be parsed ({resolved}): {error}"
+
+    if not isinstance(document, dict) or "cases" not in document:
+        return None, None, f"blocked.yaml has no top-level `cases` ({resolved})"
+    cases = document.get("cases") or {}
+    runs = document.get("runs") or []
+    if not isinstance(cases, dict) or not isinstance(runs, list):
+        return None, None, f"blocked.yaml: `cases` must be a map and `runs` a list ({resolved})"
+
+    runs = set(runs)
+    both = sorted(runs & set(cases))
+    if both:
+        return None, None, f"blocked.yaml contradicts itself: {', '.join(both)} is in cases AND runs"
+    return cases, runs, None
+
+
+def blocking_marker(case_id, blocked, runs, fallback=None):
+    """One case's marker, from blocked.yaml, with the person prefix stripped.
+
+    A case blocked.yaml has never heard of falls back to whatever the caller has — which is
+    nothing for the Supabase route, where an unjudged case is refused outright.
+    """
+    match = OFFICIAL_CASE_ID.match(case_id or "")
+    key = match.group(1) if match else case_id
+    if key in blocked:
+        return blocked[key]
+    if key in runs:
         return {}
-    except Exception as error:
-        print(f"  blocked.yaml could not be parsed: {error}", flush=True)
-        return {}
+    return fallback
 
 
 def push_runs(records, case_ids=None):
@@ -400,7 +516,7 @@ def push_runs(records, case_ids=None):
         # is for the team by definition.
         row["shared"] = True
         # Columns that exist only in the result file, not in the table.
-        for key in ("case_id", "set_id", "split", "critical", "max_score",
+        for key in ("case_id", "set_id", "split",
                     "blocked", "blocked_reason", "status", "tool_calls", "warnings"):
             row.pop(key, None)
         rows.append(row)
@@ -426,8 +542,12 @@ def fetch_dataset_days(person_id, variable_id, date_from, date_to):
 
 
 def fetch_persons():
+    # record_start and record_days are what a "full record" question needs: the resolver cannot
+    # place that period from the clock, only from the day the data begins. Both columns have
+    # been in dataset_person since the dataset was exported and neither reader selected them,
+    # so "across my full record" silently became the default last seven days.
     rows, error = supabase_select("dataset_person", [
-        ("select", "person_id,label"),
+        ("select", "person_id,label,record_start,record_days"),
         ("order", "person_id.asc"),
     ])
     if error:
@@ -451,7 +571,7 @@ ANSWER_SHAPE = (
 
 BASELINE_SHAPE = (
     'Reply with EXACTLY ONE of these JSON objects and nothing else:\n'
-    '  {"tool": {"metric": "<name>", "days": <1-90>, "aggregation": "<name>"}}\n'
+    '  {"tool": {"metric": "<name>", "days": <1-400>, "aggregation": "<name>"}}\n'
     '  ' + ANSWER_SHAPE
 )
 
@@ -495,7 +615,7 @@ def call_claude_baseline(request):
         prose = raw_prose.strip() if isinstance(raw_prose, str) else ""
         reply = {"usage": usage, "answer": {
             "prose": prose,
-            "value": float(value) if isinstance(value, (int, float)) else None,
+            "value": as_number(value),
             "unit": answer.get("unit") if isinstance(answer.get("unit"), str) else None,
             "direction": answer.get("direction", "notApplicable"),
             "insufficientData": bool(answer.get("insufficientData", False)),
@@ -506,9 +626,18 @@ def call_claude_baseline(request):
         if not prose:
             reply["warning"] = "model returned an answer object with no prose"
         return reply
-    # Neither shape: treat whatever came back as prose rather than failing the turn.
-    return {"answer": {"prose": raw["text"][:400], "value": None, "unit": None,
-                       "direction": "notApplicable", "insufficientData": False}}
+    # Neither shape: treat whatever came back as prose rather than failing the turn, and say so.
+    #
+    # The forced round reaches here whenever the model answers with a tool call — its budget is
+    # spent, so the call is not honoured and the object is not an answer. Without the warning
+    # the row stored a line of raw JSON as the model's prose and scored as an ordinary answer,
+    # and without the usage the round's tokens went unaccounted for.
+    return {
+        "usage": usage,
+        "warning": "model replied in neither shape; raw text stored as prose",
+        "answer": {"prose": raw["text"][:400], "value": None, "unit": None,
+                   "direction": "notApplicable", "insufficientData": False},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -540,11 +669,28 @@ def load_benchmark(path):
     if not isinstance(document, dict) or "cases" not in document:
         return {"error": "not a benchmark file: no top-level 'cases'"}
 
+    # Blocking comes from blocked.yaml here too, so a file run and a Supabase run skip the same
+    # cases. These files carried their own `blocked:` markers, written in October and never
+    # revised — still claiming sleep_efficiency has no HealthMetric case and that the tool caps
+    # at 90 days — so the default bench.ps1 run skipped six cases that work while `-Cases db`
+    # ran them. The markers are gone from the files; a case blocked.yaml has not judged (the
+    # per-person refusal questions) keeps whatever the file says, which is now nothing.
+    blocked, runs, blocked_error = _read_blocked()
+    if blocked_error:
+        return {"error": blocked_error}
+
     meta = document.get("benchmark", {}) or {}
     cases = []
     for raw in document.get("cases") or []:
+        # evaluator_only is NOT read here, not even for metadata. It is filled in by hand so
+        # the team has one place to compare the console's output against, and the answering
+        # process must not touch it. load_answer_key is the only reader, and only the scorer
+        # calls that. (Team rule, 2026-10-26.)
         model_input = raw.get("model_input", {}) or {}
-        evaluator = raw.get("evaluator_only", {}) or {}
+        marker = blocking_marker(
+            raw.get("case_id"), blocked, runs,
+            fallback={"blocked": raw.get("blocked"), "blocked_reason": raw.get("blocked_reason")},
+        ) or {}
         cases.append({
             "case_id": raw.get("case_id"),
             "set_id": raw.get("set_id"),
@@ -561,14 +707,11 @@ def load_benchmark(path):
             # arms have different capabilities: the baseline arm does not use the resolver at
             # all, so "the resolver cannot parse absolute dates" is not a reason to skip a case
             # for it. The runner resolves this against the condition it is running.
-            "blocked": raw.get("blocked"),
-            "blocked_reason": raw.get("blocked_reason"),
+            "blocked": marker.get("blocked"),
+            "blocked_reason": marker.get("blocked_reason"),
             # Which conditions the block applies to, e.g. ["semantic"]. Absent means every
             # condition. Skip metadata, not an answer and not a hint — the model never sees it.
             "blocked_conditions": raw.get("blocked_conditions"),
-            # Scoring metadata that is not an answer: needed to total a run, safe to carry.
-            "max_score": evaluator.get("max_score", 2),
-            "critical": bool(evaluator.get("critical", False)),
         })
 
     return {

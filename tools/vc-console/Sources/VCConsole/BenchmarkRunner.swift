@@ -6,15 +6,17 @@
 // never `evaluator_only` — not in prompts, context, logs the model sees, or retries.
 //
 // That is enforced by construction rather than by discipline: this process fetches cases from
-// the bridge's `/benchmark` route, which strips the answer keys before they cross the wire.
-// The keys are only reachable through `/answer_key`, which nothing here calls. Scoring is a
-// separate pass over the written results.
+// the bridge's `/benchmark` route, which does not read `evaluator_only` at all — not the
+// answers and not the scoring metadata either, so there is no partial exception to argue
+// about. The keys are reachable only through `/answer_key`, which nothing here calls. Scoring
+// is a separate pass over the written results, against the YAML the team fills in by hand.
 //
 // Each case runs in its own chat, so no conversation anchor leaks from one case into the next
 // and a metric-less question cannot silently inherit the previous case's metric.
 
 import Foundation
 import HealthDataKit
+import InferenceKit
 import SemanticLayerKit
 
 struct BenchmarkCase {
@@ -24,8 +26,6 @@ struct BenchmarkCase {
     let personID: String
     let question: String
     let metrics: [String]
-    let maxScore: Int
-    let critical: Bool
     /// `blocked`/`blocked_reason` from the YAML: either a plain string, meaning every arm, or a
     /// mapping of condition name to reason.
     private let blockedRaw: Any?
@@ -33,8 +33,7 @@ struct BenchmarkCase {
 
     init(
         caseID: String, setID: String, split: String, personID: String, question: String,
-        metrics: [String], maxScore: Int, critical: Bool,
-        blocked: Any?, blockedReason: Any?
+        metrics: [String], blocked: Any?, blockedReason: Any?
     ) {
         self.caseID = caseID
         self.setID = setID
@@ -42,8 +41,6 @@ struct BenchmarkCase {
         self.personID = personID
         self.question = question
         self.metrics = metrics
-        self.maxScore = maxScore
-        self.critical = critical
         self.blockedRaw = blocked
         self.blockedReasonRaw = blockedReason
     }
@@ -86,6 +83,17 @@ enum BenchmarkRunner {
         values.mapValues { $0.isFinite ? $0 as Any : NSNull() }
     }
 
+    /// A pack's value mirror, where a key may be present with no figure. A withheld value and a
+    /// non-finite one both become JSON null, but they arrive here for different reasons: the
+    /// first is the contract stating that a difference is not given, the second is arithmetic
+    /// that went wrong.
+    private static func json(_ values: [String: Double?]) -> [String: Any] {
+        values.mapValues { value -> Any in
+            guard let value, value.isFinite else { return NSNull() }
+            return value
+        }
+    }
+
     static func run(
         casesPath: String,
         outputPath: String,
@@ -122,8 +130,6 @@ enum BenchmarkRunner {
                 personID: row["person_id"] as? String ?? settings.personID,
                 question: row["question"] as? String ?? "",
                 metrics: row["metrics"] as? [String] ?? [],
-                maxScore: row["max_score"] as? Int ?? 2,
-                critical: row["critical"] as? Bool ?? false,
                 blocked: row["blocked"],
                 blockedReason: row["blocked_reason"]
             )
@@ -136,9 +142,17 @@ enum BenchmarkRunner {
 
         print("  benchmark \(meta["id"] as? String ?? "?") v\(meta["benchmark_version"] as? String ?? "?")")
         print("  cases    \(cases.count)")
-        print("  arm      \(settings.condition.rawValue) / \(settings.strategy.rawValue) / \(settings.representation.rawValue)")
-        print("  engine   \(settings.useEcho ? "echo" : settings.model)")
-        print("  config   \(settings.layerConfig.hash)\n")
+        // The baseline arm has no pack, so printing a strategy, a representation and a config
+        // hash for it describes a configuration the run does not use.
+        if settings.condition == .baseline {
+            print("  arm      baseline (the model drives the tool; no pack)")
+            print("  engine   \(settings.useEcho ? "echo" : settings.model)\n")
+        } else {
+            let degraded = settings.degradedContext ? " / degraded" : ""
+            print("  arm      \(settings.condition.rawValue) / \(settings.strategy.rawValue) / \(settings.representation.rawValue)\(degraded)")
+            print("  engine   \(settings.useEcho ? "echo" : settings.model)")
+            print("  config   \(settings.layerConfig.hash)\n")
+        }
 
         var records: [[String: Any]] = []
         var ran = 0
@@ -192,23 +206,20 @@ enum BenchmarkRunner {
             ran += 1
         }
 
+        var run: [String: Any] = [
+            "started_at": ISO8601DateFormatter().string(from: Date()),
+            "condition": settings.condition.rawValue,
+            "model_identifier": settings.useEcho ? "echo-noop-v0" : "claude-cli-bridge/\(settings.model)",
+            "data_source": settings.source.rawValue,
+            "reference_date": meta["reference_date"] as? String ?? "",
+            "cases_run": ran,
+            "cases_skipped": skipped
+        ]
+        run.merge(packConfiguration(settings)) { _, new in new }
+
         let document: [String: Any] = [
             "benchmark": meta,
-            "run": [
-                "started_at": ISO8601DateFormatter().string(from: Date()),
-                "condition": settings.condition.rawValue,
-                "context_strategy": settings.strategy.rawValue,
-                "representation": settings.representation.rawValue,
-                "degraded": settings.layerConfig.degradedContext,
-                "ablation": settings.layerConfig.ablation.map(\.rawValue),
-                "rendering": settings.layerConfig.rendering.rawValue,
-                "config_hash": settings.layerConfig.hash,
-                "model_identifier": settings.useEcho ? "echo-noop-v0" : "claude-cli-bridge/\(settings.model)",
-                "data_source": settings.source.rawValue,
-                "reference_date": meta["reference_date"] as? String ?? "",
-                "cases_run": ran,
-                "cases_skipped": skipped
-            ],
+            "run": run,
             "results": records
         ]
 
@@ -227,6 +238,16 @@ enum BenchmarkRunner {
         print("Answers are unscored. The answer keys were never fetched by this process.")
 
         if push {
+            // A pushed row carries a real person_id, and v_benchmark_results joins it to that
+            // person's expected answers. Generator data is not that person's data however the
+            // seed is chosen, so pushing it would score one person's synthetic series against
+            // another person's answer key and look like a model failure.
+            guard settings.source == .dataset else {
+                print("\nNot pushed: --source \(settings.source.rawValue) is not this person's data,")
+                print("and v_benchmark_results joins a run to its question by person_id.")
+                print("The results file is intact; rerun with --source dataset to push.")
+                return 1
+            }
             return await pushToSupabase(records: records, casesPath: casesPath, settings: settings)
         }
         print("Not pushed. Add --push to upsert these into Supabase.")
@@ -274,6 +295,35 @@ enum BenchmarkRunner {
 
     /// Keys mirror the 0005 migration's `query_runs` columns, so loading a result file into
     /// Supabase is a direct field mapping rather than a translation.
+    /// The pack's configuration, or nulls for an arm that builds no pack.
+    ///
+    /// The baseline arm used to be labelled with the semantic arm's configuration — the same
+    /// `context_strategy: "factPack"`, the same `representation`, and crucially the same
+    /// `config_hash`, which is the column the ablation matrix groups by. Grouping by it merged
+    /// the control into the treatment, and `degraded`/`rendering` described a pack that was
+    /// never built. Every one of those columns is nullable in migration 0005, so "does not
+    /// apply" is said with a null rather than with a value that reads as a measurement.
+    private static func packConfiguration(_ settings: Settings) -> [String: Any] {
+        guard settings.condition != .baseline else {
+            return [
+                "context_strategy": NSNull(),
+                "representation": NSNull(),
+                "degraded": false,
+                "ablation": [String](),
+                "rendering": NSNull(),
+                "config_hash": NSNull(),
+            ]
+        }
+        return [
+            "context_strategy": settings.strategy.rawValue,
+            "representation": settings.representation.rawValue,
+            "degraded": settings.layerConfig.degradedContext,
+            "ablation": settings.layerConfig.ablation.map(\.rawValue),
+            "rendering": settings.layerConfig.rendering.rawValue,
+            "config_hash": settings.layerConfig.hash,
+        ]
+    }
+
     private static func record(
         _ benchmarkCase: BenchmarkCase,
         artifacts: TurnArtifacts,
@@ -288,18 +338,16 @@ enum BenchmarkRunner {
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
             "split": benchmarkCase.split,
-            "critical": benchmarkCase.critical,
-            "max_score": benchmarkCase.maxScore,
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "condition": settings.condition.rawValue,
-            "context_strategy": settings.strategy.rawValue,
-            "representation": settings.representation.rawValue,
-            "degraded": settings.layerConfig.degradedContext,
-            "ablation": settings.layerConfig.ablation.map(\.rawValue),
-            "rendering": settings.layerConfig.rendering.rawValue,
-            "config_hash": settings.layerConfig.hash,
             "model_identifier": artifacts.modelIdentifier,
+            // Which instruction text produced this row. Both columns were added in migration
+            // 0005 with the comment "the hash is what proves a run used the approved text",
+            // and neither had ever been written: every row the console has produced carries
+            // NULL for both.
+            "instructions_version": InferenceInstructions.version(for: settings.instructionsArm),
+            "instructions_sha256": InferenceInstructions.sha256(for: settings.instructionsArm),
             "data_source": settings.source.rawValue,
             "resolve_ms": artifacts.resolveMs,
             "query_ms": artifacts.queryMs,
@@ -308,6 +356,7 @@ enum BenchmarkRunner {
             "total_ms": artifacts.totalMs,
             "status": artifacts.error != nil ? "error" : (artifacts.abstained ? "abstained" : "ok")
         ]
+        row.merge(packConfiguration(settings)) { _, new in new }
 
         if let error = artifacts.error { row["error_type"] = error }
         if artifacts.abstained { row["answer_text"] = artifacts.abstainMessage ?? "" }
@@ -391,8 +440,6 @@ enum BenchmarkRunner {
             "case_id": benchmarkCase.caseID,
             "set_id": benchmarkCase.setID,
             "split": benchmarkCase.split,
-            "critical": benchmarkCase.critical,
-            "max_score": benchmarkCase.maxScore,
             "person_id": benchmarkCase.personID,
             "question": benchmarkCase.question,
             "status": "skipped",
@@ -401,7 +448,8 @@ enum BenchmarkRunner {
             "condition": settings.condition.rawValue,
             "blocked": blocked.reason,
             "blocked_reason": json(blocked.detail),
-            "config_hash": settings.layerConfig.hash
+            // Null for the baseline arm, which has no pack configuration to be skipped under.
+            "config_hash": packConfiguration(settings)["config_hash"] ?? NSNull()
         ]
     }
 

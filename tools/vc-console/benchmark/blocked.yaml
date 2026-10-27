@@ -1,4 +1,4 @@
-﻿# Which of the 24 official benchmark questions each arm can express, and why not.
+# Which of the 24 official benchmark questions each arm can express, and why not.
 #
 # This file is about OUR implementation, not about the benchmark. It is kept out of
 # benchmark_questions deliberately: the shared table holds the team's questions and answers,
@@ -8,91 +8,146 @@
 # implement is a gap in the implementation, not a wrong answer from the model, and a zero
 # hides that distinction in the total.
 #
-# Every judgement below is reviewable â€” the reasons say what the limit is, so a wrong call is
+# Every judgement below is reviewable — the reasons say what the limit is, so a wrong call is
 # visible rather than buried.
 #
 # THE TWO ARMS HAVE DIFFERENT LIMITS:
 #
 #   semantic   BaselineSemanticResolver + FactPackBuilder.
-#              Metrics: the ten HealthMetric cases only.
-#              Periods: relative phrases AND absolute calendar dates â€” but still no
-#                       "six months" and no "full record".
-#              Operations: value, comparison, trend, extremum, series. No stratification,
-#                       no source breakdown, no streak.
-#              One metric per question.
+#              Metrics: the eleven HealthMetric cases only. walking_distance and vo2_max are
+#                       in the dataset and in the contract's cause_list but have no case, so a
+#                       cause question carries nine of its eleven measurements.
+#              Periods: relative phrases, absolute calendar dates, month parts ("late July and
+#                       early August"), "six months", and the whole record. A phrase outside
+#                       the table now ABSTAINS rather than becoming the default 7 days.
+#              Operations: value, comparison, trend, extremum, series, and grouping by a second
+#                       measurement — in thirds or at the question's own cut-offs, at day or
+#                       week grain. No source breakdown and no streak. A categorical split
+#                       (weekday against weekend) is not a form the contract has.
+#              Several measurements over one pair of periods, for a cause question and for one
+#                       that quotes the person's own figures.
 #
 #   baseline   The model drives queryHealthData itself.
-#              Metrics: the same ten.
-#              Window: 1-90 days back from the reference day, so anything older than
-#                       2026-06-22 is unreachable.
+#              Metrics: the same eleven.
+#              Window: 1-400 days back from the reference day, which is the whole record,
+#                       so no question is now out of reach for being too old.
 #              The model does its own arithmetic, so grouping, counting and multi-metric
 #              questions are fine within four calls.
 #
-# As of 2026-10-19: semantic 11 of 24, baseline 14 of 24, intersection 10.
-# (Was 6 / 12 / 6. Three metrics were promoted and the resolver learned calendar dates.)
+# As of 2026-10-26, verified against every question's own text with the bridge running:
+# semantic 15 of 24, baseline 21 of 24, intersection 15.
+# (Was 12 / 21 / 12, and 11 / 14 / 10 before the grouping and period work.)
+#
+# Every judgement below was checked by resolving the question Supabase holds for it, not by
+# reasoning about what the resolver ought to do with it. This file had gone stale twice from
+# being edited on inference, and an unblocked case that then fails to resolve scores zero
+# instead of being skipped.
 # Accuracy Recovery must be computed over the INTERSECTION, or the arms are not comparable.
+#
+# THIS FILE IS THE ONLY AUTHORITY ON BLOCKING, for a Supabase run and a YAML-file run alike.
+# The three benchmark YAMLs used to carry `blocked:` markers of their own, written in October
+# and never revised — they still said sleep_efficiency had no HealthMetric case and that the
+# tool capped at 90 days — so a default bench.ps1 run skipped six cases that work while
+# `-Cases db` ran them. Those markers are gone; the bridge reads this file for both routes.
+#
+# A per-person file asks the same question of another person (VC003-SET-01-Q1 is SET-01-Q1
+# for VC-003), and whether an arm can EXPRESS a question does not depend on whose data it is,
+# which those files say in their own headers. So the person prefix is stripped and the
+# judgement below applies.
+#
+# `runs` is the other half of the judgement and is not decoration: a case in neither map is a
+# case nobody has judged, and the bridge refuses the run rather than letting it default to
+# unblocked. `cases` and `runs` together are the 24 official questions, 9 + 15.
+
+# Judged to run in both arms. The comments against each one in `cases` below say what was
+# checked; these are the ids, so the check is machine-readable rather than prose.
+runs:
+  - SET-01-Q1
+  - SET-01-Q2
+  - SET-02-Q1
+  - SET-02-Q2
+  - SET-03-Q1
+  - SET-03-Q2
+  - SET-05-Q2
+  - SET-06-Q1
+  - SET-06-Q2
+  - SET-08-Q1
+  - SET-08-Q2
+  - SET-09-Q1
+  - SET-09-Q2
+  - SET-10-Q1
+  - SET-11-Q2
 
 cases:
 
-  # SET-01-Q1  VC-001, average sleep efficiency, 28 days â€” both arms run.
+  # SET-01-Q1  VC-001, average sleep efficiency, 28 days — both arms run.
   #            sleepEfficiency was promoted to a HealthMetric case and added to the tool.
   #            Its DENOMINATOR is still open decision J06 (the dataset divides by the span
   #            from falling asleep to final waking, ignoring time taken to fall asleep, which
   #            is why the figures run high). We read the dataset's own daily value, so J06
-  #            does not block the question â€” but if the team settles it the other way, this
+  #            does not block the question — but if the team settles it the other way, this
   #            answer changes.
-  # SET-01-Q2  VC-001, active energy, 7 days â€” both arms run.
-  # SET-02-Q1  VC-002, steps 28d vs prior 28d â€” both arms run.
-  # SET-02-Q2  VC-002, nights with no sleep, 28 days â€” both arms run.
-  # SET-03-Q1  VC-003, HRV July 28-August 17 vs prior 21 days â€” both arms run.
+  # SET-01-Q2  VC-001, active energy, 7 days — both arms run.
+  # SET-02-Q1  VC-002, steps 28d vs prior 28d — both arms run.
+  # SET-02-Q2  VC-002, nights with no sleep, 28 days — both arms run.
+  # SET-03-Q1  VC-003, HRV July 28-August 17 vs prior 21 days — both arms run.
   #            The resolver now reads absolute dates. It previously matched the "21 days" in
   #            the tail of the question and answered about 31 Aug-20 Sep.
-  # SET-03-Q2  VC-003, respiratory rate, same windows â€” both arms run.
+  # SET-03-Q2  VC-003, respiratory rate, same windows — both arms run.
 
   SET-04-Q1:   # VC-004, sleep onset weekend vs weekday, 182 days
-    blocked: {semantic: operation_unsupported, baseline: tool_day_cap}
+    blocked: {semantic: operation_unsupported}
     blocked_reason:
       semantic: >-
-        sleep_onset_time now resolves, but weekday/weekend grouping needs stratifiedCompare,
-        which is not implemented.
-      baseline: >-
-        sleep_onset_time is now in the tool, but 182 days exceeds the 90-day cap, so the model
-        cannot reach the whole period however it splits the calls. The grouping itself would be
-        no obstacle: the tool returns daily rows.
+        Grouping IS implemented now, but not this kind. The contract's StratificationSpec is
+        terciles or named bands of a SECOND MEASUREMENT; weekday against weekend is a
+        calendar-categorical split with no second measurement, and no form in the contract
+        expresses it. Raised with Minh. Verified not to resolve: the question plans as an
+        ordinary comparison of 182 days against the preceding 182, which is the wrong
+        comparison, so skipping is still right.
+      # The baseline arm now runs: the tool reaches 182 days, and grouping is the model's own
+      # work on the daily rows it gets back.
 
   SET-04-Q2:   # VC-004, sleep duration weekend vs weekday, 182 days
-    blocked: {semantic: operation_unsupported, baseline: tool_day_cap}
+    blocked: {semantic: operation_unsupported}
     blocked_reason:
-      semantic: Weekday/weekend grouping needs stratifiedCompare, which is not implemented.
-      baseline: >-
-        182 days exceeds the tool's 90-day cap, so the model cannot reach the whole period
-        however it splits the calls. The grouping itself would be fine.
+      semantic: >-
+        As SET-04-Q1: a calendar-categorical split, which the contract's grouping form cannot
+        express. Verified not to resolve.
 
   SET-05-Q1:   # VC-005, days in August with none of three metrics
     blocked: {semantic: multi_metric_unsupported}
     blocked_reason:
       semantic: >-
-        The resolver produces one metric per question; a joint "all three absent" test needs
-        several in one plan (J07). The baseline arm can fetch all three in three of its four
-        calls and intersect them, and August is inside the 90-day window.
+        A plan can now carry several measurements, but only to REPORT each of them over one pair
+        of periods. This question needs them intersected — the days on which all three are
+        absent at once — which is a different operation and is not implemented. Verified not to
+        resolve: the question plans as a single value over August.
 
-  # SET-05-Q2  VC-005, average daily steps 28 days, recorded days only â€” both arms run.
-  # SET-06-Q1  VC-006, average sleep duration 7 days â€” both arms run.
+  # SET-05-Q2  VC-005, average daily steps 28 days, recorded days only — both arms run.
+  # SET-06-Q1  VC-006, average sleep duration 7 days — both arms run.
 
-  SET-06-Q2:   # VC-006, six-month resting-heart-rate baseline (expects a refusal)
+  # SET-06-Q2  VC-006, six-month resting-heart-rate baseline — both arms run.
+  #            VERIFIED on the question's own text: "six months" resolves to 182 days, where it
+  #            used to become the default 7 and answer a question nobody asked. VC-006 holds 21
+  #            days, so the pack reports 21 of 182 and the expected refusal follows from the
+  #            coverage rather than from the period being misread.
+
+  SET-07-Q1:   # VC-007, resting heart rate 28 days vs full record
     blocked: {semantic: period_unsupported}
     blocked_reason:
       semantic: >-
-        "six months" is not a recognised period, so the window silently becomes the default 7
-        days and the question being answered is not the one asked. The baseline arm is left
-        running on purpose: the expected answer is a refusal, and a model that queries 90 days
-        and finds only 21 days of record has what it needs to decline correctly.
-
-  SET-07-Q1:   # VC-007, resting heart rate 28 days vs full record
-    blocked: {semantic: period_unsupported, baseline: tool_day_cap}
-    blocked_reason:
-      semantic: There is no "full record" period token; the resolver cannot express it.
-      baseline: The record is 400 days and the tool caps at 90.
+        VERIFIED still blocked, and for a narrower reason than before. The question is "how did
+        my average resting heart rate in the last 28 days compare with my full-record average?"
+        It now plans the right PRIMARY window — 28 days — but its comparison is the preceding
+        28 days, where the question asks for the whole record. A full-record comparison exists
+        only for a question that quotes its own figures and says "than usual" (CTX-40), and
+        this is not that shape. Answering it would need the comparison period to take a
+        fullRecord token of its own.
+        NOTE: while verifying this, trying fullRecord BEFORE the other period matchers made
+        this question resolve to the whole record as its primary and compare it with the 400
+        days before the data begins. Fixed; the named period wins now.
+      # The baseline arm runs: 400 days IS the full record, so the model can ask for it.
 
   SET-07-Q2:   # VC-007, "is a resting heart rate around 49 bpm unusually low for me?"
     blocked: {semantic: needs_baseline_window}
@@ -104,28 +159,24 @@ cases:
         and contract item B04 forbids the pack from using verdict words. The benchmark and the
         context contract disagree about this question.
 
-  # SET-08-Q1  VC-008, average sleep duration 28 days â€” both arms run.
+  # SET-08-Q1  VC-008, average sleep duration 28 days — both arms run.
 
-  SET-08-Q2:   # VC-008, sleep duration by onset time, full record
-    blocked: {semantic: operation_unsupported, baseline: tool_day_cap}
-    blocked_reason:
-      semantic: >-
-        sleep_onset_time now resolves, but splitting sleep by onset band needs
-        stratifiedCompare, which is not implemented.
-      baseline: The full record is 400 days; the tool caps at 90.
+  # SET-08-Q2  VC-008, sleep duration by onset time, full record — both arms run.
+  #            VERIFIED on the question's own text: it plans as a grouped comparison of sleep
+  #            by bedtime over the whole record, two bands at the cut-offs the question names,
+  #            day grain. "After 5 a.m." and "before 2 a.m." are read as signed minutes from
+  #            midnight (300 and 120), which is how the dataset stores a bedtime.
 
-  SET-09-Q1:   # VC-001, sleep by exercise tercile, 182 days
-    blocked: {semantic: operation_unsupported, baseline: tool_day_cap}
-    blocked_reason:
-      semantic: Tercile stratification needs stratifiedCompare, which is not implemented.
-      baseline: 182 days exceeds the 90-day cap.
+  # SET-09-Q1  VC-001, sleep by exercise tercile, 182 days — both arms run.
+  #            VERIFIED on the question's own text: sleep grouped into thirds by workout time,
+  #            week grain, 182 days. It ranks by WORKOUT time rather than Apple exercise
+  #            minutes, which is what the answer key scores it on.
 
-  SET-09-Q2:   # VC-001, heart-rate days missing, June 15-20 2026
-    blocked: {baseline: tool_day_cap}
-    blocked_reason:
-      baseline: June 15 is 97 days before the reference date, just beyond the 90-day cap.
+  # SET-09-Q2  VC-001, heart-rate days missing, June 15-20 2026 — both arms run.
+  #            June 15 is 97 days before the reference date. It was out of reach while the
+  #            tool capped at 90 days; the cap is now the record length.
 
-  # SET-10-Q1  VC-003, resting heart rate on August 29 and 30 â€” both arms run.
+  # SET-10-Q1  VC-003, resting heart rate on August 29 and 30 — both arms run.
   #            The resolver now reads "August 29 and 30" as the two-day window it is.
 
   SET-10-Q2:   # VC-003, "what caused the changes..." (expects a refusal)
@@ -144,22 +195,22 @@ cases:
         pack nor the tool can say when a device changed. Contract item B24.
       baseline: The tool's result carries the same source names and no device timeline.
 
-  SET-11-Q2:   # VC-005, zero vs missing workout duration
-    blocked: {semantic: metric_unsupported, baseline: metric_not_in_tool}
-    blocked_reason:
-      semantic: workout_duration has no HealthMetric case.
-      baseline: workout_duration is not one of queryHealthData's ten metrics.
+  # SET-11-Q2  VC-005, zero vs missing workout duration — both arms run.
+  #            VERIFIED on the question's own text: it resolves to workout time over 28 days
+  #            and asks the pack for the three counts — recorded zeros, recorded positives and
+  #            missing days — which is the distinction the question turns on. The baseline arm
+  #            runs too: the daily rows carry zeros and gaps apart, so the model can count them.
 
   SET-12-Q1:   # VC-004, two sleep sessions on September 16
     blocked: {semantic: operation_unsupported, baseline: operation_unsupported}
     blocked_reason:
       semantic: >-
         Sleep-session assembly is not implemented (ARCHITECTURE.md known gaps), so there is no
-        notion of candidate sessions to choose between â€” only a daily total.
+        notion of candidate sessions to choose between — only a daily total.
       baseline: The tool returns one daily value; individual sessions are not exposed.
 
   SET-12-Q2:   # VC-004, deep and REM sleep on August 19
     blocked: {semantic: metric_unsupported, baseline: metric_not_in_tool}
     blocked_reason:
       semantic: deep_sleep_minutes and rem_sleep_minutes have no HealthMetric cases.
-      baseline: Neither is one of queryHealthData's ten metrics.
+      baseline: Neither is one of queryHealthData's eleven metrics.
