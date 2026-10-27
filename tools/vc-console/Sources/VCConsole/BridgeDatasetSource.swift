@@ -43,11 +43,13 @@ struct BridgeDatasetSource: HealthDataSource {
 
     private var calendar: Calendar { ReferenceClock.calendar }
 
-    /// The ten measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
-    /// The other six dataset measures have no enum case yet.
+    /// The thirteen measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
+    /// The remaining dataset measures have no enum case yet.
     ///
-    /// The app's SupabaseDatasetSource.variableID is the same map and still has the original
-    /// seven; adding the three below there is Luc's half of the missing-metrics fix.
+    /// The same map as the app's SupabaseDatasetSource.variableID, which Luc keeps in step.
+    /// Both switches are exhaustive on purpose: a metric added to the enum breaks this file
+    /// until it is mapped, rather than silently reporting the measure as absent from the
+    /// dataset. workoutDuration arrived that way and did exactly that.
     static func variableID(for metric: HealthMetric) -> String? {
         switch metric {
         case .stepCount: return "steps"
@@ -60,7 +62,42 @@ struct BridgeDatasetSource: HealthDataSource {
         case .sleepEfficiency: return "sleep_efficiency"
         case .respiratoryRate: return "respiratory_rate"
         case .sleepOnsetTime: return "sleep_onset_time"
+        // Time in recorded workouts, NOT Apple exercise minutes (.exerciseTime -> the separate
+        // exercise_minutes variable). The benchmark keys score "exercise" and "workout"
+        // questions on this one. (scorecard round 2)
+        case .workoutDuration: return "workout_duration"
+        case .walkingDistance: return "walking_distance"
+        case .vo2Max: return "vo2_max"
         }
+    }
+
+    /// The person's first and last recorded day, from dataset_person.
+    ///
+    /// Asked once per question rather than cached, because a run can switch person between
+    /// questions and a stale extent would place a "full record" window over the wrong span.
+    func recordExtent() async -> DateInterval? {
+        // The route answers under "persons", not "rows". Read the wrong key and this returns
+        // nil silently, so every "full record" question throws recordExtentUnknown and the
+        // period looks unsupported rather than unplumbed. Found by running the bridge.
+        guard let reply = await client.post("/persons", body: [:]),
+              let rows = reply["persons"] as? [[String: Any]] else { return nil }
+        guard let row = rows.first(where: { $0["person_id"] as? String == personID }),
+              let startText = row["record_start"] as? String,
+              let start = Self.date(fromLocalDate: startText, calendar: calendar)
+        else { return nil }
+
+        // The extent ends on the reference day: the dataset's last day is the clock's, and a
+        // record_days count that disagreed would move the window off real data.
+        let end = calendar.startOfDay(for: ReferenceClock.datasetEnd)
+        guard start <= end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// A YYYY-MM-DD day in the reference calendar.
+    static func date(fromLocalDate text: String, calendar: Calendar) -> Date? {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
     func availability(for metric: HealthMetric) async -> MetricAvailability {

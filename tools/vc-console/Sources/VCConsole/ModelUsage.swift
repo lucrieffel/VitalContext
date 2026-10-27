@@ -79,6 +79,28 @@ struct ModelUsage: Sendable, Equatable {
     }
 }
 
+/// The same mailbox for the bridge's `warning`, which says a run was defective — an answer
+/// object with no prose, or a reply in neither shape. The baseline loop has always recorded
+/// these; the semantic arm discarded them, so a row with raw JSON for prose was indistinguishable
+/// from an ordinary answer.
+final class WarningBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+
+    func add(_ warning: String?) {
+        guard let warning, !warning.isEmpty else { return }
+        lock.lock(); defer { lock.unlock() }
+        stored.append(warning)
+    }
+
+    func take() -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        let value = stored
+        stored = []
+        return value
+    }
+}
+
 /// A one-slot mailbox so a `Sendable` engine struct can hand usage back out of `answer()`,
 /// which the InferenceEngine protocol gives no return channel for.
 final class UsageBox: @unchecked Sendable {

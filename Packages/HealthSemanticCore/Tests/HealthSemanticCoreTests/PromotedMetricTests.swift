@@ -124,7 +124,10 @@ struct PromotedMetricTests {
         // All three are blank when no sleep was recorded, so "27 of 28 days" would misstate
         // the denominator.
         #expect(MetricID.countNoun(for: .sleepEfficiency) == "nights")
-        #expect(MetricID.countNoun(for: .respiratoryRate) == "nights")
+        // Breathing rate is NOT one of the contract's sleep metrics -- those are the six
+        // sleep_* ids plus deep and REM sleep -- so it counts in days, as its own reference
+        // pack does ("across 2 of 7 days"). This file previously said nights.
+        #expect(MetricID.countNoun(for: .respiratoryRate) == "days")
         #expect(MetricID.countNoun(for: .sleepOnsetTime) == "nights")
         #expect(MetricID.countNoun(for: .stepCount) == "days")
     }

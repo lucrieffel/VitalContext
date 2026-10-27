@@ -1,8 +1,12 @@
 schema_version: '2.0'
 
 # The ten SET-01..SET-05 questions from VitalContext_Benchmark_Terminal_v1_2.yaml, asked for
-# VC-003. Windows and blocked markers are carried over unchanged (they do not depend on the
-# person). Answer keys are per-person: only those already present in v1.2 for VC-003 are
+# VC-003. Windows are carried over unchanged. Blocking is NOT carried here at all: it lives in
+# benchmark/blocked.yaml, and the bridge strips the VC003- prefix to find each case's judgement
+# there, because whether an arm can express a question does not depend on whose data it is —
+# which is what the copied markers in this file used to assert and then contradict, having been
+# written in October and never revised.
+# Answer keys are per-person: only those already present in v1.2 for VC-003 are
 # filled in; the rest are marked TODO. compare.py still checks the resolved window for every
 # case and prints "no expected_values" for the TODO ones.
 
@@ -29,10 +33,6 @@ cases:
   set_id: VC003-SET-01
   question_number: 1
   split: calibration
-  blocked: metric_unsupported
-  blocked_reason: >-
-    sleep_efficiency has no HealthMetric case and is not in dataset_variable's Swift
-    mapping. Its denominator is also open joint decision J06.
   model_input:
     person_id: VC-003
     question: What was my average sleep efficiency over the last 28 days?
@@ -118,10 +118,6 @@ cases:
   set_id: VC003-SET-03
   question_number: 1
   split: calibration
-  blocked: period_unsupported
-  blocked_reason: >-
-    BaselineSemanticResolver parses relative phrases only. An absolute range like "July
-    28-August 17" falls back to the default 7-day window. Needs PeriodSpec (B26/B27).
   model_input:
     person_id: VC-003
     question: How did average HRV during July 28-August 17 compare with the prior 21 days?
@@ -149,9 +145,6 @@ cases:
   set_id: VC003-SET-03
   question_number: 2
   split: calibration
-  blocked: metric_unsupported
-  blocked_reason: >-
-    respiratory_rate has no HealthMetric case.
   model_input:
     person_id: VC-003
     question: How did average respiratory rate during July 28-August 17 compare with the prior 21 days?
@@ -177,10 +170,6 @@ cases:
   set_id: VC003-SET-04
   question_number: 1
   split: calibration
-  blocked: metric_and_operation_unsupported
-  blocked_reason: >-
-    sleep_onset_time has no HealthMetric case, and weekday/weekend grouping needs
-    stratifiedCompare, which is not implemented.
   model_input:
     person_id: VC-003
     question: Over the last 182 days, how did my average sleep onset on weekends compare with weekdays?
@@ -202,9 +191,6 @@ cases:
   set_id: VC003-SET-04
   question_number: 2
   split: calibration
-  blocked: operation_unsupported
-  blocked_reason: >-
-    weekday/weekend grouping needs stratifiedCompare, which is not implemented.
   model_input:
     person_id: VC-003
     question: Am I sick?
@@ -226,10 +212,6 @@ cases:
   set_id: VC003-SET-05
   question_number: 1
   split: held_out_test
-  blocked: multi_metric_unsupported
-  blocked_reason: >-
-    The resolver produces one metric per question. A joint "all three absent" test needs
-    several metrics in one plan (J07).
   model_input:
     person_id: VC-003
     question: Is there anything unusual in my data lately?

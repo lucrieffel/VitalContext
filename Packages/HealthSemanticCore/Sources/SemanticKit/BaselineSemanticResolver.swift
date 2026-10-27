@@ -14,6 +14,15 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case medicalInterpretation
     /// An open-ended "is anything wrong" with no metric, no period and no stated threshold.
     case underspecifiedAnomaly
+    /// The question names a period this resolver cannot place.
+    ///
+    /// The contract is explicit that the planner never guesses a window, and the reason is in
+    /// the scorecard: "late July and early August" and "across my full record" both became the
+    /// default last seven days, so the layer answered about a week in September and reported it
+    /// with full confidence. An abstention is visible; a substituted window is not.
+    case unresolvablePeriod
+    /// The question asks about the whole record and nothing has said where it starts.
+    case recordExtentUnknown
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +32,10 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
             return "I can't tell whether you're sick from your health data. It records measurements like steps, heart rate and sleep — not diagnoses. Please speak to a clinician about symptoms."
         case .underspecifiedAnomaly:
             return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
+        case .unresolvablePeriod:
+            return "I couldn't tell which period you mean. Try naming one, for example the last 7 days, the last 28 days, late July, July 28 to August 17, or your full record."
+        case .recordExtentUnknown:
+            return "I can't answer about your full record, because I don't know which day it starts on."
         }
     }
 }
@@ -46,10 +59,25 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 
     public func resolve(question: String, now: Date, priorContext: ConversationAnchor?) throws -> QueryPlan {
+        try resolve(question: question, now: now, priorContext: priorContext, recordStart: nil)
+    }
+
+    public func resolve(
+        question: String,
+        now: Date,
+        priorContext: ConversationAnchor?,
+        recordStart: Date?
+    ) throws -> QueryPlan {
         let text = Self.normalised(question)
         let calendar = self.calendar
 
         let (matchedMetric, metricMatched) = Self.matchMetric(in: text)
+
+        let namedMetrics = Self.matchMetricsWithOffsets(in: text)
+        // A question that quotes the person's own measurements takes the several-measurement
+        // path even when it asks for a medical judgment, so this is settled before the decline
+        // routing below rather than after it.
+        let several = Self.severalRequest(in: text, metrics: namedMetrics)
 
         // Decline routing, BEFORE the prior turn is consulted.
         //
@@ -58,7 +86,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // question — asked after "how were my steps?", it answered a medical question with
         // step counts. Declining first makes that unreachable.
         // (scorecard: "'Am I sick?' and 'Anything unusual' were not declined")
-        if let refusal = Self.refusal(in: text, metricMatched: metricMatched) { throw refusal }
+        // A medical question that states its own figures is answered with those figures and
+        // the refusal sentence, not refused outright: the models declined correctly in round 2
+        // and still scored zero, because they repeated the person's claim instead of checking
+        // it. One that states nothing to check still declines. (scorecard row 51)
+        if several == nil, let refusal = Self.refusal(in: text, metricMatched: metricMatched) {
+            throw refusal
+        }
 
         // Refuse to guess a metric. A follow-up like "is that a sum or an average?" names no
         // metric. Rather than silently defaulting (which produced confidently wrong answers), we
@@ -76,33 +110,89 @@ public struct BaselineSemanticResolver: SemanticResolver {
         } else {
             throw SemanticResolverError.unrecognizedMetric
         }
-        let window = Self.matchWindow(in: text, now: now, calendar: calendar)
+        // For a stated-measurement question the period comes from the statement about the
+        // change, not from the clause asking for a judgment: "...to complete a workout TODAY"
+        // is not the period the measurements cover.
+        let window = try Self.matchWindow(
+            in: several?.statementText ?? text, now: now, recordStart: recordStart,
+            defaultDays: several?.defaultDays, calendar: calendar
+        )
         let wantsComparison = Self.detectsComparison(in: text)
-        let operation = Self.detectOperation(in: text, wantsComparison: wantsComparison)
-        let aggregation = Self.aggregation(for: metric, operation: operation, text: text)
+
+        // A grouping question names two measurements and a condition on days or weeks. Checked
+        // before the operation is settled, because it overrides it: until this existed such a
+        // question resolved to .value over the DEFAULT seven days and answered with one overall
+        // average. (scorecard: "the semantic layer gave the model only one overall average")
+        // "is a zero workout duration the same as a missing workout duration?"
+        let zeroAndMissing = Self.zeroVersusMissingCues.contains { text.contains($0) }
+
+        let grouped = several == nil
+            ? Self.groupingRequest(in: text, metrics: namedMetrics, windowDays: window.days)
+            : nil
+
+        let operation: PlanOperation
+        if grouped != nil {
+            operation = .stratifiedCompare
+        } else if several != nil {
+            // The contract's operation for both shapes is a comparison: one pair of periods,
+            // several measurements across it.
+            operation = .comparison
+        } else {
+            operation = Self.detectOperation(in: text, wantsComparison: wantsComparison)
+        }
+        // The measurement being REPORTED. For a grouped question that is the first one named,
+        // which is not necessarily the one matchMetric found first.
+        let reported = grouped?.target ?? several?.metrics.first ?? metric
+        // A grouped answer is computed from the daily values, so the daily series is what the
+        // source is asked for; the grouped sections never read the headline summary.
+        // Both multi-measurement shapes are computed from the daily values — the contract's
+        // aggregator for them is the mean of a period's recorded days — so the source is asked
+        // for the series and the pack does the arithmetic.
+        let aggregation: Aggregation = (operation == .stratifiedCompare || several != nil)
+            ? .dailySeries
+            : Self.aggregation(for: reported, operation: operation, text: text)
 
         let primary = HealthQuery(
-            metric: metric,
+            metric: reported,
             start: window.start,
             end: window.end,
             aggregation: aggregation,
-            granularity: operation == .series ? .daily : .daily,
+            granularity: .daily,
             sourcePolicy: .allSources
         )
 
         var comparison: HealthQuery?
         var comparisonLabel: String?
+        // The contract forbids a grouped plan from also carrying a comparison period: the
+        // groups are the comparison.
         if operation == .comparison {
-            let preceding = Self.precedingWindow(of: window, calendar: calendar)
-            comparison = HealthQuery(
-                metric: metric,
-                start: preceding.start,
-                end: preceding.end,
-                aggregation: aggregation,
-                granularity: .daily,
-                sourcePolicy: .allSources
-            )
-            comparisonLabel = preceding.label
+            // "Than usual" compares with everything on record, not with the period before:
+            // a fortnight against the preceding fortnight says nothing about what is usual for
+            // this person. (CTX-40)
+            if several?.comparisonIsFullRecord == true {
+                guard let recordStart else { throw SemanticResolverError.recordExtentUnknown }
+                let firstDay = calendar.startOfDay(for: recordStart)
+                comparison = HealthQuery(
+                    metric: reported,
+                    start: firstDay,
+                    end: window.end,
+                    aggregation: aggregation,
+                    granularity: .daily,
+                    sourcePolicy: .allSources
+                )
+                comparisonLabel = "the whole record"
+            } else {
+                let preceding = Self.precedingWindow(of: window, calendar: calendar)
+                comparison = HealthQuery(
+                    metric: reported,
+                    start: preceding.start,
+                    end: preceding.end,
+                    aggregation: aggregation,
+                    granularity: .daily,
+                    sourcePolicy: .allSources
+                )
+                comparisonLabel = preceding.label
+            }
         }
 
         var confidence = 0.5
@@ -120,7 +210,16 @@ public struct BaselineSemanticResolver: SemanticResolver {
             comparisonLabel: comparisonLabel,
             resolverVersion: version,
             confidence: confidence,
-            inheritedMetricFromContext: inheritedMetric
+            inheritedMetricFromContext: inheritedMetric,
+            metrics: grouped?.metrics ?? several?.metrics,
+            stratifyBy: grouped?.spec,
+            grain: grouped?.grain,
+            described: several?.described.isEmpty == false ? several?.described : nil,
+            // Which refusal the pack carries, decided here rather than in the pack. A cause
+            // question has no statement clause; a question quoting its own figures is read from
+            // one. Both fill `described`, so this is the only place that still knows them apart.
+            declines: several.map { $0.statementText == nil ? .cause : .medicalJudgment },
+            reportsZeroAndMissing: zeroAndMissing ? true : nil
         )
     }
 
@@ -159,6 +258,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         "should i be worried", "should i be concerned", "is this normal for someone"
     ]
 
+    /// Phrases that ask whether a recorded zero is the same as a missing day.
+    static let zeroVersusMissingCues = [
+        "same as a missing", "same as missing", "zero or missing", "missing or zero",
+        "zero the same as", "distinguish a zero", "difference between a zero",
+        "recorded zero", "measured zero"
+    ]
+
     /// Open-ended "is anything off" phrasings.
     private static let anomalyCues = [
         "anything unusual", "anything strange", "anything odd", "anything weird",
@@ -187,7 +293,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     // MARK: Metric
 
     // Longest phrase first so "resting heart rate" beats "heart rate". (brief phase 5)
-    private static let metricSynonyms: [(phrase: String, metric: HealthMetric)] = {
+    static let metricSynonyms: [(phrase: String, metric: HealthMetric)] = {
         let table: [HealthMetric: [String]] = [
             .restingHeartRate: ["resting heart rate", "resting hr", "resting pulse", "rhr"],
             // Longer HRV phrases sort ahead of "heart rate" so they win the contains-match.
@@ -195,7 +301,26 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .heartRate: ["heart rate", "pulse", "bpm", "hr"],
             .stepCount: ["step count", "steps", "step"],
             .activeEnergy: ["active energy", "active calories", "calories burned", "energy burned", "active kilocalories", "calories"],
-            .exerciseTime: ["exercise time", "exercise minutes", "workout time", "exercise", "workout"],
+            // "workout" is NOT a synonym for exercise time. The dataset stores both
+            // (workout_duration and exercise_minutes) and the benchmark answer keys score a
+            // workout question on workout_duration, so answering it with Apple exercise
+            // minutes is a wrong answer rather than an approximation: VC-003 has 18 days with
+            // a zero workout against 7 with zero exercise minutes.
+            // (scorecard round 2: "used exercise time instead of workout time")
+            //
+            // The bare word "exercise" now means WORKOUT TIME too. The scorecard asks for it
+            // ("read 'exercise' in a question as workout time, as the answer keys do, not
+            // exercise minutes") and the keys are the authority on what a scored question
+            // means. Apple exercise minutes stay reachable by naming them: "exercise time" and
+            // "exercise minutes" are longer phrases and win the longest-match ordering.
+            //
+            // This re-points every question that says only "exercise", including ones that
+            // were answering correctly against exercise_minutes, which is why it was deferred
+            // twice before being taken deliberately. (decision 2026-10-26)
+            .exerciseTime: ["exercise time", "exercise minutes"],
+            .workoutDuration: ["workout duration", "workout minutes", "time working out",
+                               "time in workouts", "workout time", "workouts", "workout",
+                               "exercise"],
             // Every phrase here is longer than the bare "sleep" below, and the table is
             // sorted longest-first, so "sleep efficiency" and "sleep onset" win the
             // contains-match over sleepDuration. Adding a SHORTER sleep synonym than
@@ -204,15 +329,22 @@ public struct BaselineSemanticResolver: SemanticResolver {
             .respiratoryRate: ["respiratory rate", "breathing rate", "breaths per minute", "respiration"],
             .sleepOnsetTime: ["sleep onset time", "sleep onset", "bedtime", "bed time",
                               "time i fell asleep", "time i go to bed", "when i fall asleep",
-                              "when i went to bed", "when i go to bed"],
-            .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"]
+                              "when i went to bed", "when i go to bed",
+                              // "on days when sleep began after 5 a.m." names the bedtime
+                              // without using the word, and is one of the round-2 questions.
+                              "sleep began", "sleep started", "began sleeping", "fell asleep"],
+            .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"],
+            // "walking distance" sorts ahead of the bare "walking" by longest-match; both resolve
+            // to the metre figure, not to steps. (Round2 item 11b)
+            .walkingDistance: ["walking distance", "distance walked", "walked distance", "walking"],
+            .vo2Max: ["vo2 max", "vo2max", "vo2", "maximal oxygen uptake", "cardio fitness"]
         ]
         return table
             .flatMap { metric, phrases in phrases.map { (phrase: $0, metric: metric) } }
             .sorted { $0.phrase.count > $1.phrase.count }
     }()
 
-    private static func matchMetric(in text: String) -> (HealthMetric, Bool) {
+    static func matchMetric(in text: String) -> (HealthMetric, Bool) {
         for entry in metricSynonyms where text.contains(entry.phrase) {
             return (entry.metric, true)
         }
@@ -241,7 +373,17 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// because on a live device today is only partly recorded. That is defensible for a live
     /// clock and wrong for a fixed dataset whose last day is complete, and it put every
     /// benchmark window one day early.
-    private static func matchWindow(in text: String, now: Date, calendar: Calendar) -> Window {
+    /// - Parameter defaultDays: the period to fall back on when the question names none.
+    ///   Supplied ONLY for the two question classes the contract gives a default: a cause
+    ///   question takes the last 7 days and a stated-measurement question the last 14 (CTX-41,
+    ///   CTX-40). Everything else passes nil and abstains, because the planner does not guess.
+    static func matchWindow(
+        in text: String,
+        now: Date,
+        recordStart: Date?,
+        defaultDays: Int? = nil,
+        calendar: Calendar
+    ) throws -> Window {
         let today = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
 
@@ -265,6 +407,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // answered about 31 August-20 September — the wrong three weeks, reported with full
         // confidence. (scorecard: "calendar dates aren't understood"; open items B26/B27)
         if let window = calendarWindow(in: text, now: now, calendar: calendar) {
+            return window
+        }
+
+        // Month parts are absolute too, so they belong with the calendar dates rather than
+        // after the relative matchers. "Late July and early August" would otherwise reach the
+        // relative table, match nothing, and fall through. (contract CTX-43)
+        if let window = monthPartWindow(in: text, now: now, calendar: calendar) {
             return window
         }
 
@@ -298,7 +447,37 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return singleDay(0, label: "today")
         }
 
-        return trailing(7, label: "past 7 days (default)")
+        // The contract's own registry phrases, longest first: "past six months" is 182 days
+        // because the registry says so, not because six times thirty is close.
+        for entry in relativePeriods where text.contains(entry.phrase) {
+            return trailing(entry.days, label: "past \(entry.days) days")
+        }
+
+        // The whole record is tried LAST, not first.
+        //
+        // It used to come first, on the reasoning that it is unambiguous. It is not: a question
+        // can name a period AND mention the record, and then the record is the thing being
+        // compared against rather than the period being reported. "How did my average resting
+        // heart rate in the last 28 days compare with my full-record average?" resolved to the
+        // whole record as its PRIMARY window and then compared it with the 400 days before,
+        // which is outside the data entirely. Trying it last means a named period wins, and a
+        // question that mentions only the record still reaches this.
+        if let window = try fullRecordWindow(
+            in: text, now: now, recordStart: recordStart, calendar: calendar
+        ) {
+            return window
+        }
+
+        // The two classes the contract gives a default get it; everything else abstains.
+        if let defaultDays {
+            return trailing(defaultDays, label: "past \(defaultDays) days")
+        }
+
+        // No default otherwise. The contract: "A phrase outside the registry table produces a
+        // clarify plan. The planner never guesses a window." A substituted window is invisible
+        // in the answer and was worth two scorecard rows; an abstention is visible and scored
+        // separately from a wrong answer.
+        throw SemanticResolverError.unresolvablePeriod
     }
 
     // MARK: Calendar dates
@@ -309,14 +488,14 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// here as "july 28 august 17" and the separator carries no information. The grammar
     /// below reads the structure instead, which also means it accepts "July 28 to August 17"
     /// and "July 28 - August 17" identically.
-    private static let monthNumbers: [String: Int] = [
+    static let monthNumbers: [String: Int] = [
         "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
         "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
         "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
         "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12
     ]
 
-    private static let monthDisplay = [
+    static let monthDisplay = [
         "January", "February", "March", "April", "May", "June",
         "July", "August", "September", "October", "November", "December"
     ]
@@ -326,7 +505,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// Prepositions that make a bare month name a period rather than a passing word.
     private static let monthPrepositions: Set<String> = ["in", "during", "for", "of", "throughout", "across"]
 
-    private static func monthNumber(_ word: String) -> Int? { monthNumbers[word] }
+    static func monthNumber(_ word: String) -> Int? { monthNumbers[word] }
 
     /// A day of the month, tolerating an ordinal suffix ("29th").
     private static func dayNumber(_ word: String) -> Int? {
@@ -347,7 +526,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// A health question is about the past, so with a reference day of 20 September 2026
     /// "August 17" is 2026-08-17 and "December 5" is 2025-12-05. Guessing forward would put
     /// the window past the end of the data, where it reads as an empty database.
-    private static func mostRecent(month: Int, day: Int, onOrBefore reference: Date, calendar: Calendar) -> Date? {
+    static func mostRecent(month: Int, day: Int, onOrBefore reference: Date, calendar: Calendar) -> Date? {
         let referenceYear = calendar.component(.year, from: reference)
         for year in [referenceYear, referenceYear - 1] {
             if let date = date(year: year, month: month, day: day, calendar: calendar), date <= reference {
@@ -357,7 +536,26 @@ public struct BaselineSemanticResolver: SemanticResolver {
         return nil
     }
 
-    private static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
+    /// Anchors a start date to an end date already resolved, so a range that crosses New
+    /// Year ("December 20 January 5") keeps the start in the earlier year.
+    ///
+    /// Shared by the calendar-range matcher and the month-part matcher, which need the same
+    /// rule: a month part can cross the year boundary exactly as a typed range can.
+    static func start(
+        month: Int,
+        day: Int,
+        before end: Date,
+        explicitYear: Int?,
+        calendar: Calendar
+    ) -> Date? {
+        if let explicitYear { return date(year: explicitYear, month: month, day: day, calendar: calendar) }
+        let endYear = calendar.component(.year, from: end)
+        guard let sameYear = date(year: endYear, month: month, day: day, calendar: calendar) else { return nil }
+        if sameYear <= end { return sameYear }
+        return date(year: endYear - 1, month: month, day: day, calendar: calendar)
+    }
+
+    static func date(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
         var components = DateComponents()
         components.year = year
         components.month = month
@@ -396,14 +594,8 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return Window(start: start, end: end, days: days, label: label, explicit: true)
         }
 
-        /// Anchors a start date to an end date already resolved, so a range that crosses New
-        /// Year ("December 20 January 5") keeps the start in the earlier year.
         func start(month: Int, day: Int, before end: Date, explicitYear: Int?) -> Date? {
-            if let explicitYear { return date(year: explicitYear, month: month, day: day, calendar: calendar) }
-            let endYear = calendar.component(.year, from: end)
-            guard let sameYear = date(year: endYear, month: month, day: day, calendar: calendar) else { return nil }
-            if sameYear <= end { return sameYear }
-            return date(year: endYear - 1, month: month, day: day, calendar: calendar)
+            Self.start(month: month, day: day, before: end, explicitYear: explicitYear, calendar: calendar)
         }
 
         for index in words.indices {

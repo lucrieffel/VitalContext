@@ -1,0 +1,463 @@
+// A whole grouped pack, end to end.
+//
+// The figures here are mine, but the SENTENCES are the contract's: every template asserted
+// below was taken from `spec/examples/stratified_*.json`, so this checks the wording a scored
+// run would be judged on and not merely that something was produced.
+//
+// What it cannot check is the figures themselves, which need the real dataset. The arithmetic
+// is pinned separately in StratificationTests and against the contract's own numbers in
+// StratifiedGoldenTests.
+
+import Foundation
+import Testing
+import HealthDataKit
+import SemanticLayerKit
+
+private let calendar = ReferenceClock.calendar
+private let lastDay = calendar.startOfDay(for: ReferenceClock.datasetEnd)
+
+private func day(_ offset: Int) -> Date {
+    calendar.date(byAdding: .day, value: offset, to: lastDay)!
+}
+
+private func series(_ metric: HealthMetric, days: Int, value: (Int) -> Double?) -> HealthResult {
+    let offsets = Array((-(days - 1))...0)
+    let buckets = offsets.map { offset in
+        MetricBucket(
+            start: day(offset), end: day(offset + 1), value: value(offset),
+            sampleCount: value(offset) == nil ? 0 : 1, sourceNames: ["Watch"]
+        )
+    }
+    return HealthResult(
+        metric: metric, unit: metric.canonicalUnit,
+        interval: DateInterval(start: day(-(days - 1)), end: day(1)),
+        summary: nil, buckets: buckets,
+        coverage: Coverage(
+            expectedBuckets: days,
+            observedBuckets: buckets.filter { $0.value != nil }.count,
+            missingDates: []
+        ),
+        sourceNames: ["Watch"], appliedNormalizationRules: []
+    )
+}
+
+private func groupedPlan(
+    target: HealthMetric,
+    grouping: HealthMetric,
+    days: Int,
+    grain: PeriodGrain,
+    bands: [GroupBand] = [],
+    lagDays: Int = 0
+) -> QueryPlan {
+    QueryPlan(
+        question: "q",
+        operation: .stratifiedCompare,
+        primary: HealthQuery(
+            metric: target, start: day(-(days - 1)), end: day(1), aggregation: .mean
+        ),
+        primaryLabel: "past \(days) days",
+        resolverVersion: "test",
+        confidence: 1.0,
+        metrics: [target, grouping],
+        stratifyBy: StratificationSpec(
+            metric: grouping, buckets: bands.isEmpty ? 3 : 2,
+            bands: bands, lagDays: lagDays
+        ),
+        grain: grain
+    )
+}
+
+private func builder() -> FactPackBuilder {
+    FactPackBuilder(
+        config: LayerConfig(representation: .full, referenceDate: ReferenceClock.datasetEnd),
+        calendar: calendar
+    )
+}
+
+@Suite("GroupedPack")
+struct GroupedPackTests {
+
+    /// 182 days of resting heart rate grouped by steps, every day recorded.
+    private func wellFormedPack() -> FactPack {
+        let target = series(.restingHeartRate, days: 182) { Double(60 + (abs($0) % 12)) }
+        let grouping = series(.stepCount, days: 182) { Double(2_000 + (abs($0) % 40) * 200) }
+        return builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 182, grain: .day),
+            primary: target, comparison: nil, grouping: grouping
+        )
+    }
+
+    // MARK: Shape
+
+    @Test
+    func theStratificationSectionIsCarriedAndIsNotAblatable() throws {
+        let pack = wellFormedPack()
+        #expect(pack.sectionStatus["stratification"] == .included)
+        let section = try #require(pack.section(.stratification))
+        // Required by the operation: the groups ARE the answer.
+        #expect(section.ablatable == false)
+        #expect(LayerConfig.required(for: .stratifiedCompare).contains(.stratification))
+    }
+
+    @Test
+    func sectionsStayInRenderOrderWithStratificationThird() throws {
+        let pack = wellFormedPack()
+        let order = pack.sections.compactMap { SectionName.allCases.firstIndex(of: $0.name) }
+        #expect(order == order.sorted())
+        let names = pack.sections.map(\.name)
+        #expect(names.firstIndex(of: .primary)! < names.firstIndex(of: .stratification)!)
+    }
+
+    @Test
+    func aPlanWithNoGroupingSeriesSaysTheGroupsWereNotFormed() throws {
+        // The failure this prevents: answering about the whole window instead, which reads as
+        // an answer to the question that was asked.
+        //
+        // This test used to assert the opposite of its own comment — that the stratification
+        // section was ABSENT — and that absence was the failure: with no grouped sections the
+        // pack fell through to the ordinary primary path and stated one overall average, with
+        // nothing in it saying the question had not been answered. The section the operation
+        // requires is present and says why it is empty.
+        let target = series(.restingHeartRate, days: 182) { _ in 62 }
+        let pack = builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 182, grain: .day),
+            primary: target, comparison: nil, grouping: nil
+        )
+        #expect(pack.sectionStatus["stratification"] == .included)
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content == "The days were not split into thirds, because too few days "
+            + "have both resting heart rate and steps.")
+        #expect(section.values.isEmpty, "no group figures, because there are no groups")
+
+        // The primary section is the grouped one: how many periods had both measurements, not
+        // an average over the window.
+        let primary = try #require(pack.section(.primary))
+        #expect(primary.content.contains("0 of the 182 days"))
+        #expect(primary.content.contains("averaged") == false, "no overall figure")
+
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("so it was not computed."))
+    }
+
+    // MARK: More than two named bands
+
+    /// `days` days grouped by steps, the grouping value cycling through one value per band.
+    private func bandedPack(bands: [GroupBand], centres: [Double], days: Int) -> FactPack {
+        let target = series(.restingHeartRate, days: days) { Double(60 + (abs($0) % 10)) }
+        let grouping = series(.stepCount, days: days) { centres[abs($0) % centres.count] }
+        return builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .stepCount, days: days, grain: .day,
+                bands: bands
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+    }
+
+    @Test
+    func fourNamedBandsAreLabelledRatherThanTrapping() throws {
+        // `labels[index]` indexed a TWO-element array, with the tercile labels substituted when
+        // the count happened to be three, so four bands — which StratificationSpec.bands admits
+        // and a question can name — walked off the end and trapped.
+        let pack = bandedPack(
+            bands: [
+                GroupBand(upper: 2_000), GroupBand(lower: 2_000, upper: 4_000),
+                GroupBand(lower: 4_000, upper: 6_000), GroupBand(lower: 6_000)
+            ],
+            centres: [1_000, 3_000, 5_000, 7_000],
+            days: 60
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        for number in 1...4 {
+            #expect(section.content.contains("Group \(number), "), "no label for group \(number)")
+            #expect(section.values["resting_heart_rate.bucket\(number)"] != nil)
+        }
+        #expect(section.content.contains("third") == false, "four bands are not thirds")
+    }
+
+    @Test
+    func threeNamedBandsAreNotCalledThirds() throws {
+        // Three bands and three terciles are not the same claim: "the lowest third" says the
+        // periods were RANKED and cut into three, which a question naming its own cut-offs
+        // never asked for. This used to decide on the count alone.
+        let pack = bandedPack(
+            bands: [
+                GroupBand(upper: 2_000), GroupBand(lower: 2_000, upper: 4_000),
+                GroupBand(lower: 4_000)
+            ],
+            centres: [1_000, 3_000, 5_000],
+            days: 45
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        #expect(section.content.contains("Lowest third") == false)
+        #expect(section.content.contains("Group 1, "))
+    }
+
+    @Test
+    func twoBandsKeepTheWordingTheyHad() throws {
+        let pack = bandedPack(
+            bands: [GroupBand(upper: 4_000), GroupBand(lower: 6_000)],
+            centres: [1_000, 7_000],
+            days: 40
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("were split into groups by steps."))
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("Upper group, "))
+    }
+
+    @Test
+    func everyOtherOperationStillMarksStratificationNotApplicable() {
+        let target = series(.restingHeartRate, days: 7) { _ in 62 }
+        let plan = QueryPlan(
+            question: "q", operation: .value,
+            primary: HealthQuery(metric: .restingHeartRate, start: day(-6), end: day(1), aggregation: .mean),
+            primaryLabel: "past 7 days", resolverVersion: "test", confidence: 1.0
+        )
+        let pack = builder().build(plan: plan, primary: target, comparison: nil)
+        #expect(pack.sectionStatus["stratification"] == .notApplicable)
+    }
+
+    // MARK: The contract's sentences
+
+    @Test
+    func theSectionEndsWithTheAssociationSentenceVerbatim() throws {
+        let section = try #require(wellFormedPack().section(.stratification))
+        #expect(section.content.hasSuffix(
+            "This shows an association only. It does not show that one measurement caused the other."
+        ))
+    }
+
+    @Test
+    func theGroupLinesFollowTheContractsWording() throws {
+        let section = try #require(wellFormedPack().section(.stratification))
+        #expect(section.content.hasPrefix("Days were split into thirds by steps."))
+        #expect(section.content.contains("Lowest third, "))
+        #expect(section.content.contains("Middle third, "))
+        #expect(section.content.contains("Highest third, "))
+        #expect(section.content.contains(": resting heart rate averaged "))
+        #expect(section.content.contains("Highest minus lowest: "))
+    }
+
+    @Test
+    func aWeekGrainGroupingSaysPerRecordedDayForASummedMeasure() throws {
+        // R25: a week with six recorded days of steps would otherwise rank below an identical
+        // week with seven, so the ranking is per recorded day and the sentence says so.
+        // Hours, because that is what a data source gives for sleep. The section converts.
+        let target = series(.sleepDuration, days: 182) { 6.8 + Double(abs($0) % 30) / 30 }
+        let grouping = series(.stepCount, days: 182) { Double(3_000 + (abs($0) % 20) * 300) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .sleepDuration, grouping: .stepCount, days: 182, grain: .week),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.hasPrefix("Weeks were split into thirds by steps per recorded day."))
+        // A sleep target is averaged per night, and the figure says so.
+        #expect(section.content.contains("time asleep averaged "))
+        #expect(section.content.contains(" a night."))
+    }
+
+    @Test
+    func groupingADaytimeMeasureBySleepSaysWhichNight() throws {
+        // Sleep is dated by the morning it ends, so at day grain the night is the one BEFORE
+        // the day being grouped. A reader would otherwise assume the night after.
+        let target = series(.restingHeartRate, days: 120) { Double(60 + (abs($0) % 10)) }
+        let grouping = series(.sleepDuration, days: 120) { 6.3 + Double(abs($0) % 60) / 60 }
+        let pack = builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .sleepDuration, days: 120, grain: .day),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("Time asleep on each day is the night that ended that morning."))
+        // And the edges are described in nights, not days.
+        #expect(section.content.contains(" a night, "))
+    }
+
+    @Test
+    func allDayHeartRateCarriesTheExerciseCaveatButRestingHeartRateDoesNot() throws {
+        let caveat = "Heart rate includes the readings taken during exercise"
+
+        let hr = series(.heartRate, days: 182) { Double(70 + (abs($0) % 10)) }
+        let steps = series(.stepCount, days: 182) { Double(2_000 + (abs($0) % 40) * 200) }
+        let withCaveat = builder().build(
+            plan: groupedPlan(target: .heartRate, grouping: .stepCount, days: 182, grain: .day),
+            primary: hr, comparison: nil, grouping: steps
+        )
+        #expect(try #require(withCaveat.section(.stratification)).content.contains(caveat))
+
+        // Resting heart rate is measured at rest, so the caveat would be false for it.
+        #expect(try #require(wellFormedPack().section(.stratification)).content.contains(caveat) == false)
+    }
+
+    // MARK: Primary and limitations
+
+    @Test
+    func theRelativeWindowKeepsItsArticle() throws {
+        // The contract renders it "Over THE past six months". The article belongs only to the
+        // relative labels: "over the 28 July to 17 August" would be wrong.
+        let section = try #require(wellFormedPack().section(.primary))
+        #expect(section.content.hasPrefix("Over the past 182 days, "))
+    }
+
+    @Test
+    func theDayGrainPrimarySentenceNamesBothMeasurements() throws {
+        let section = try #require(wellFormedPack().section(.primary))
+        #expect(section.content.contains("have both resting heart rate and steps."))
+        #expect(section.values["resting_heart_rate.n_periods"] != nil)
+        #expect(section.values["resting_heart_rate.n_periods_in_range"] != nil)
+    }
+
+    @Test
+    func theWeekGrainPrimarySentenceNamesTheCompletenessRule() throws {
+        let target = series(.sleepDuration, days: 182) { 6.8 + Double(abs($0) % 30) / 30 }
+        let grouping = series(.workoutDuration, days: 182) { $0 % 17 == 0 ? nil : Double(abs($0) % 45) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .sleepDuration, grouping: .workoutDuration, days: 182, grain: .week),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.primary))
+        #expect(section.content.contains("workout time recorded on every day and time asleep data."))
+    }
+
+    @Test
+    func leftOutDaysAreListedAsRunsWhileThereAreFewEnoughOfThem() throws {
+        let target = series(.restingHeartRate, days: 60) { Double(60 + (abs($0) % 10)) }
+        // Two runs: a three-day gap and a single day.
+        let grouping = series(.stepCount, days: 60) {
+            [-40, -39, -38, -5].contains($0) ? nil : Double(2_000 + (abs($0) % 20) * 300)
+        }
+        let pack = builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 60, grain: .day),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.limitations))
+        #expect(section.content.contains("4 days lacked one or both measurements and were left out ("))
+        #expect(section.values["resting_heart_rate.n_periods_excluded"] == 4)
+        // Each run is mirrored so the dates do not read as bare numbers.
+        #expect(section.dates["resting_heart_rate.excluded1_from"] != nil)
+        #expect(section.dates["resting_heart_rate.excluded2_from"] != nil)
+        #expect(section.dates["resting_heart_rate.excluded3_from"] == nil)
+    }
+
+    @Test
+    func manyLeftOutDaysGiveACountWithNoDates() throws {
+        let target = series(.restingHeartRate, days: 120) { Double(60 + (abs($0) % 10)) }
+        // Every third day missing: far more than four runs.
+        let grouping = series(.stepCount, days: 120) { $0 % 3 == 0 ? nil : Double(3_000) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 120, grain: .day),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.limitations))
+        #expect(section.content.contains("lacked one or both measurements and were left out."))
+        #expect(section.content.contains("(") == false, "no run list beyond four runs")
+        #expect(section.dates.isEmpty, "and no dates mirror either")
+    }
+
+    @Test
+    func aSleepFigureIsRenderedInHoursAndMinutesNotBareMinutes() throws {
+        // The bug this catches: the pipeline carries sleep in HOURS and the contract renders it
+        // from MINUTES, so a mean of 7.2 left unconverted prints as "7m" instead of "7h12m" -
+        // a plausible-looking sentence that is wrong by a factor of sixty. Conversion happens
+        // once, in GroupedPeriods, so every figure downstream is canonical.
+        let target = series(.sleepDuration, days: 182) { 6.5 + Double(abs($0) % 90) / 60 }
+        let grouping = series(.stepCount, days: 182) { Double(2_000 + (abs($0) % 40) * 200) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .sleepDuration, grouping: .stepCount, days: 182, grain: .week),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.stratification))
+
+        // Every group figure must carry an hours component.
+        #expect(section.content.contains("h"), "no hours component: \(section.content)")
+        for number in [6, 7, 8] where section.content.contains("averaged \(number)h") {
+            return
+        }
+        Issue.record("no group figure rendered as NhMMm: \(section.content)")
+    }
+
+    // MARK: Named bands
+
+    @Test
+    func aBandPackNamesTwoGroupsAndReportsWhatFellBetweenThem() throws {
+        // "compare my average resting heart rate on days following nights with less than 6
+        // hours of sleep against days following nights with at least 7 hours" -- two bands with
+        // an hour between them. Nights of six and a half hours are evidence about neither.
+        let target = series(.restingHeartRate, days: 56) {
+            let sleep = abs($0) % 3
+            return sleep == 0 ? 68.0 : (sleep == 1 ? 65.0 : 62.0)
+        }
+        // Hours: 5h, 6h30m, 7h30m. The bands below are in canonical minutes.
+        let grouping = series(.sleepDuration, days: 56) {
+            let band = abs($0) % 3
+            return band == 0 ? 5.0 : (band == 1 ? 6.5 : 7.5)
+        }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .sleepDuration, days: 56, grain: .day,
+                bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.hasPrefix("Days were split into groups by time asleep."))
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("Upper group, "))
+        #expect(section.content.contains("third") == false, "two named bands are not thirds")
+        // Only two groups are mirrored, so nothing claims a third.
+        #expect(section.values["resting_heart_rate.bucket2"] != nil)
+        #expect(section.values["resting_heart_rate.bucket3"] == nil)
+
+        // The nights in the gap are stated, not swept into a group.
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("fell outside both groups and were left out."))
+
+        // And the prose is still fully grounded.
+        let report = GroundingVerifier().verify(text: section.content, against: pack)
+        #expect(report.ungrounded.isEmpty, "ungrounded: \(report.ungrounded)")
+    }
+
+    // MARK: Below the floor
+
+    @Test
+    func tooLittleDataStillCarriesTheSectionAndSaysWhy() throws {
+        // Nine days cannot be split into thirds of five. The absence is reported rather than
+        // the question being answered about something else.
+        let target = series(.restingHeartRate, days: 9) { Double(60 + abs($0)) }
+        let grouping = series(.stepCount, days: 9) { Double(1_000 * abs($0)) }
+        let pack = builder().build(
+            plan: groupedPlan(target: .restingHeartRate, grouping: .stepCount, days: 9, grain: .day),
+            primary: target, comparison: nil, grouping: grouping
+        )
+        let section = try #require(pack.section(.stratification))
+        #expect(pack.sectionStatus["stratification"] == .included)
+        #expect(section.content.contains("were not split into thirds, because too few days"))
+        #expect(section.values.isEmpty, "no group figures exist to state")
+
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("There were too few days with data for this, so it was not computed."))
+    }
+
+    // MARK: Grounding
+
+    @Test
+    func everyNumberInTheSectionIsInItsOwnValuesMirror() throws {
+        // The verifier reads the mirror, so a group edge or size stated in the prose but left
+        // out of the mirror reads to it as a number the model invented.
+        let pack = wellFormedPack()
+        let section = try #require(pack.section(.stratification))
+        let report = GroundingVerifier().verify(text: section.content, against: pack)
+        #expect(report.ungrounded.isEmpty, "ungrounded: \(report.ungrounded)")
+        #expect(report.ungroundedDates.isEmpty)
+    }
+
+    @Test
+    func theGroupedPackGetsTheWiderRelationshipBudget() {
+        // Three group lines with edges and counts do not fit a single measurement's budget.
+        #expect(PackIntent.forOperation(.stratifiedCompare) == .relationship)
+        #expect(PackIntent.forOperation(.value) == .measurement)
+    }
+}

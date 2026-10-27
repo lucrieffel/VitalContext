@@ -26,7 +26,50 @@ public enum MetricID {
         case .respiratoryRate: return "respiratory_rate"
         case .sleepOnsetTime: return "sleep_onset_time"
         case .workoutDuration: return "workout_duration"
+        case .walkingDistance: return "walking_distance"
+        case .vo2Max: return "vo2_max"
         }
+    }
+
+    /// What the model-facing prose calls a measurement. (display_conventions: measurement_labels)
+    ///
+    /// NOT the same as `MetricRegistry.definition(for:).displayName`, which is the app's UI
+    /// name. The contract names five of the eleven differently, and the wording it specifies is
+    /// what its worked examples and the benchmark answer keys use:
+    ///
+    ///     sleepDuration              "Sleep duration"                -> time asleep
+    ///     exerciseTime               "Exercise time"                 -> exercise minutes
+    ///     sleepOnsetTime             "Sleep onset time"              -> bedtime
+    ///     heartRateVariabilitySDNN   "Heart rate variability (SDNN)" -> heart rate variability
+    ///     respiratoryRate            "Respiratory rate"              -> breathing rate
+    ///
+    /// FLAG FOR THE TEAM: the other sections still build their prose from displayName, so an
+    /// existing pack says "Sleep duration" where the contract says "time asleep". Only the
+    /// grouped section uses this, because it is new and had the examples to match. Sweeping the
+    /// rest changes the model-facing text of every question in A3 and A4, which is a deliberate
+    /// decision rather than a tidy-up.
+    public static func label(for metric: HealthMetric) -> String {
+        switch metric {
+        case .sleepDuration: return "time asleep"
+        case .sleepOnsetTime: return "bedtime"
+        case .restingHeartRate: return "resting heart rate"
+        case .heartRate: return "heart rate"
+        case .exerciseTime: return "exercise minutes"
+        case .workoutDuration: return "workout time"
+        case .activeEnergy: return "active energy"
+        case .stepCount: return "steps"
+        case .sleepEfficiency: return "sleep efficiency"
+        case .heartRateVariabilitySDNN: return "heart rate variability"
+        case .respiratoryRate: return "breathing rate"
+        case .walkingDistance: return "walking distance"
+        case .vo2Max: return "VO2 max"
+        }
+    }
+
+    /// The label with its first letter capitalised, for the start of a sentence.
+    public static func sentenceLabel(for metric: HealthMetric) -> String {
+        let text = label(for: metric)
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// Converts a pipeline value into the contract's canonical unit.
@@ -47,10 +90,19 @@ public enum MetricID {
     public static func countNoun(for metric: HealthMetric, plural: Bool = true) -> String {
         let isSleep: Bool
         switch metric {
-        case .sleepDuration, .sleepEfficiency, .respiratoryRate, .sleepOnsetTime:
+        case .sleepDuration, .sleepEfficiency, .sleepOnsetTime:
             isSleep = true
-        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration, .heartRate,
-             .restingHeartRate, .heartRateVariabilitySDNN:
+        // Breathing rate counts in DAYS, not nights.
+        //
+        // This file used to count it in nights, on the reasoning that the watch records it
+        // overnight and leaves it blank when no sleep was recorded, so "27 of 28 days" would
+        // overstate the denominator. The contract decides otherwise and is explicit about the
+        // boundary: `counts.nouns.sleep_metrics` is "the six sleep_* ids, deep_sleep_minutes
+        // and rem_sleep_minutes", and respiratory_rate is not one of them. Its own reference
+        // pack says "Breathing rate averaged 15.3 breaths/min across 2 of 7 days".
+        case .respiratoryRate, .stepCount, .activeEnergy, .exerciseTime, .workoutDuration,
+             .heartRate, .restingHeartRate, .heartRateVariabilitySDNN,
+             .walkingDistance, .vo2Max:
             isSleep = false
         }
         if plural { return isSleep ? "nights" : "days" }

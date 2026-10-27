@@ -30,6 +30,14 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
     // "workout" questions on this measure, not on exercise minutes. Appended, not inserted,
     // for the same index-stability reason as above.
     case workoutDuration
+    // Promoted from the dataset so a cause question carries all eleven of the contract's
+    // cause_list rather than nine. walking_distance is a daily distance in metres;
+    // vo2_max is a cardiorespiratory-fitness reading in mL/(kg·min). Both are in the dataset
+    // and queryable by the baseline tool; like the others above they stay out of the generable
+    // set (MetricRegistry.inScope = false). Appended, not inserted, for index stability.
+    // (Round2 item 11b)
+    case walkingDistance
+    case vo2Max
 
     // Discrete metrics use discreteAverage/min/max; a sum of them is meaningless and
     // returns nil. Cumulative metrics use cumulativeSum. Sleep is an interval that must
@@ -39,8 +47,10 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
         case .restingHeartRate, .heartRate, .heartRateVariabilitySDNN,
              .respiratoryRate, .sleepOnsetTime, .sleepEfficiency:
             return .discrete
-        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration:
+        case .stepCount, .activeEnergy, .exerciseTime, .workoutDuration, .walkingDistance:
             return .cumulative
+        case .vo2Max:
+            return .discrete
         case .sleepDuration:
             return .interval
         }
@@ -72,6 +82,12 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
         // circular one, and it is how the dataset stores it (DATA_DICTIONARY: -600 to 900).
         case .sleepOnsetTime:
             return "min from midnight"
+        // Daily walking+running distance in metres; VO2 max in millilitres of oxygen per
+        // kilogram of body mass per minute. (display_conventions canonical_units)
+        case .walkingDistance:
+            return "m"
+        case .vo2Max:
+            return "mL/(kg*min)"
         }
     }
 }

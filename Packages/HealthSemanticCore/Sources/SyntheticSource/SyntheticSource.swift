@@ -107,6 +107,12 @@ public struct SyntheticSource: HealthDataSource {
         case .sleepOnsetTime:
             // Signed minutes from midnight: roughly 10:30 p.m. to 1:30 a.m.
             value = -90 + r * 180
+        case .walkingDistance:
+            // Daily walking+running distance in metres: roughly 0 to 12 km.
+            value = r * 12_000
+        case .vo2Max:
+            // Cardiorespiratory fitness in mL/(kg·min): a plausible adult 30 to 55.
+            value = 30 + r * 25
         }
         return (value * 100).rounded() / 100
     }

@@ -32,15 +32,21 @@ struct GeneratedHealthAnswer {
 public final class FoundationModelsEngine: InferenceEngine {
     public let modelIdentifier: String
     private let model: SystemLanguageModel
+    /// Which instruction text this run is given. A2 (the daily arm) reads daily rows and has its
+    /// own instructions, the only ones that let the model do arithmetic; sending it the
+    /// fact-pack text would forbid the very thing A2 exists to require. Defaults to the semantic
+    /// arm so existing callers are unaffected. (Round2 item 19)
+    private let arm: InferenceInstructions.Arm
 
-    public init() {
+    public init(arm: InferenceInstructions.Arm = .semantic) {
         self.model = SystemLanguageModel.default
-        self.modelIdentifier = "apple-system-lm+\(InferenceInstructions.version)"
+        self.arm = arm
+        self.modelIdentifier = "apple-system-lm+\(InferenceInstructions.version(for: arm))"
     }
 
     // Loads model resources ahead of the first real request to cut its latency.
     public func prewarm() {
-        let session = LanguageModelSession(model: model) { InferenceInstructions.text }
+        let session = LanguageModelSession(model: model) { InferenceInstructions.text(for: arm) }
         session.prewarm()
     }
 
@@ -61,7 +67,7 @@ public final class FoundationModelsEngine: InferenceEngine {
 
     public func answer(question: String, context: String, estimatedTokens: Int) async -> InferenceOutput {
         // Each question gets a fresh session so runs never contaminate each other.
-        let session = LanguageModelSession(model: model) { InferenceInstructions.text }
+        let session = LanguageModelSession(model: model) { InferenceInstructions.text(for: arm) }
         let prompt = """
         Context (precomputed, do not recompute):
         \(context)
@@ -234,16 +240,16 @@ public final class FoundationModelsEngine: InferenceEngine {
     }
 }
 
-public func makeSystemInferenceEngine() -> InferenceEngine? {
+public func makeSystemInferenceEngine(arm: InferenceInstructions.Arm = .semantic) -> InferenceEngine? {
     if #available(iOS 26, macOS 26, *) {
-        return FoundationModelsEngine()
+        return FoundationModelsEngine(arm: arm)
     }
     return nil
 }
 
-public func makeBestAvailableInferenceEngine() async -> InferenceEngine {
+public func makeBestAvailableInferenceEngine(arm: InferenceInstructions.Arm = .semantic) async -> InferenceEngine {
     if #available(iOS 26, macOS 26, *) {
-        let engine = FoundationModelsEngine()
+        let engine = FoundationModelsEngine(arm: arm)
         if await engine.availability() == .available {
             return engine
         }
@@ -253,7 +259,7 @@ public func makeBestAvailableInferenceEngine() async -> InferenceEngine {
 #else
 import HealthDataKit
 
-public func makeSystemInferenceEngine() -> InferenceEngine? { nil }
+public func makeSystemInferenceEngine(arm: InferenceInstructions.Arm = .semantic) -> InferenceEngine? { nil }
 
-public func makeBestAvailableInferenceEngine() async -> InferenceEngine { EchoEngine() }
+public func makeBestAvailableInferenceEngine(arm: InferenceInstructions.Arm = .semantic) async -> InferenceEngine { EchoEngine() }
 #endif

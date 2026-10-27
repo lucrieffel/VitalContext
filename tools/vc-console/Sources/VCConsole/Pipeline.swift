@@ -17,6 +17,11 @@ struct TurnArtifacts: Sendable {
     var plan: QueryPlan?
     var primary: HealthResult?
     var comparison: HealthResult?
+    /// The second measurement's series, for a grouped question. The groups are formed from it
+    /// and the answer is about `primary`.
+    var grouping: HealthResult?
+    /// Every measurement over both periods, for a cause or stated-measurement question.
+    var measurements: [FactPackBuilder.Measurement] = []
     var pack: FactPack?
     var context: BuiltContext?
     var output: InferenceOutput?
@@ -69,16 +74,36 @@ enum ConsolePipeline {
         let clock = ContinuousClock()
         let flags = settings.flags
         let usageSink = UsageBox()
+        let warningSink = WarningBox()
         let engine: InferenceEngine = settings.useEcho
             ? EchoEngine()
-            : ClaudeBridgeEngine(endpoint: settings.bridgeURL, modelName: settings.model, usageSink: usageSink)
+            : ClaudeBridgeEngine(
+                endpoint: settings.bridgeURL, modelName: settings.model,
+                arm: settings.instructionsArm, usageSink: usageSink, warningSink: warningSink
+            )
         artifacts.modelIdentifier = engine.modelIdentifier
+
+        // One source for the whole turn. Asked for the record's extent BEFORE the timed region,
+        // because "across my full record" cannot be placed without it — and because that call
+        // is a Supabase round trip through the bridge: inside the timing it made resolve_ms a
+        // per-stage figure the study reports that was mostly network latency, and not
+        // comparable with the app's. It also built a SECOND source for the one call.
+        //
+        // nil for a source that does not know, and the question then abstains rather than being
+        // answered over some other window.
+        let source = settings.makeSource()
+        let recordStart = await source.recordExtent()?.start
 
         // --- resolve ---
         let resolveStart = clock.now
         do {
             artifacts.plan = try makeSemanticResolver()
-                .resolve(question: question, now: settings.resolveNow, priorContext: anchor)
+                .resolve(
+                    question: question,
+                    now: settings.resolveNow,
+                    priorContext: anchor,
+                    recordStart: recordStart
+                )
         } catch let error as SemanticResolverError {
             artifacts.abstained = true
             artifacts.abstainMessage = error.errorDescription ?? "No health metric was named."
@@ -91,12 +116,55 @@ enum ConsolePipeline {
         guard let plan = artifacts.plan else { return artifacts }
 
         // --- query ---
-        let source = settings.makeSource()
         let queryStart = clock.now
         do {
             artifacts.primary = try await source.query(plan.primary, flags: flags)
             if let comparisonQuery = plan.comparison {
                 artifacts.comparison = try await source.query(comparisonQuery, flags: flags)
+            }
+            // A grouped question needs the second measurement over the same window: the groups
+            // are formed from it and the answer is about the first. The plan names it rather
+            // than carrying a second query, because the window is always the primary's.
+            // A cause or stated-measurement question is one pair of periods across several
+            // measurements, so each one is read over both. Eleven measurements is 22 reads for
+            // a single question; acceptable for a benchmark run, and the reason a cause
+            // question is noticeably slower than anything else.
+            // ONE measurement counts. "My resting heart rate is up — do I have an infection?"
+            // states exactly one, and requiring two meant nothing was fetched for it: the pack
+            // then had no measurements, reported the window as having no data, and left out the
+            // refusal sentence that is the whole point of answering that question at all.
+            if let metrics = plan.metrics, !metrics.isEmpty, plan.stratifyBy == nil {
+                for metric in metrics {
+                    var current = plan.primary
+                    current.metric = metric
+                    current.aggregation = .dailySeries
+                    var prior: HealthResult?
+                    if var priorQuery = plan.comparison {
+                        priorQuery.metric = metric
+                        priorQuery.aggregation = .dailySeries
+                        prior = try await source.query(priorQuery, flags: flags)
+                    }
+                    artifacts.measurements.append(
+                        .init(
+                            metric: metric,
+                            current: try await source.query(current, flags: flags),
+                            prior: prior
+                        )
+                    )
+                }
+            }
+            if let spec = plan.stratifyBy {
+                var groupingQuery = plan.primary
+                groupingQuery.metric = spec.metric
+                groupingQuery.aggregation = .dailySeries
+                // The lag reaches a day before the window starts, so the first period has
+                // something to pair with. Without it the oldest day is always left out.
+                if spec.lagDays != 0 {
+                    groupingQuery.start = settings.calendar.date(
+                        byAdding: .day, value: spec.lagDays, to: groupingQuery.start
+                    ) ?? groupingQuery.start
+                }
+                artifacts.grouping = try await source.query(groupingQuery, flags: flags)
             }
         } catch {
             artifacts.error = (error as? LocalizedError)?.errorDescription ?? "\(error)"
@@ -113,7 +181,13 @@ enum ConsolePipeline {
                 .build(plan: plan, primary: primary, comparison: artifacts.comparison)
         case .factPack:
             let pack = FactPackBuilder(config: settings.layerConfig, calendar: settings.calendar)
-                .build(plan: plan, primary: primary, comparison: artifacts.comparison)
+                .build(
+                    plan: plan,
+                    primary: primary,
+                    comparison: artifacts.comparison,
+                    grouping: artifacts.grouping,
+                    measurements: artifacts.measurements
+                )
             artifacts.pack = pack
             artifacts.context = BuiltContext(
                 text: pack.rendered,
@@ -135,6 +209,7 @@ enum ConsolePipeline {
         artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
         artifacts.output = output
         artifacts.modelUsage = usageSink.take()
+        artifacts.warnings += warningSink.take()
 
         // Measurement mode only: the grounding rate has to reflect unmodified model
         // behaviour, so nothing is regenerated or replaced on a failure.
@@ -150,7 +225,8 @@ enum ConsolePipeline {
     /// The model drives the health tool itself: no plan, no pack, no precomputed figures.
     private static func runBaseline(question: String, settings: Settings) async -> TurnArtifacts {
         var artifacts = TurnArtifacts()
-        artifacts.modelIdentifier = "claude-cli-bridge/\(settings.model)+tool"
+        artifacts.modelIdentifier =
+            "claude-cli-bridge/\(settings.model)+tool+\(InferenceInstructions.baselineVersion)"
 
         guard !settings.useEcho else {
             artifacts.error = "the baseline arm needs a model; use :engine claude"

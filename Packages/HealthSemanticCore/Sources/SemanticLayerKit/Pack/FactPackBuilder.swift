@@ -36,16 +36,27 @@ public struct FactPackBuilder: Sendable {
     ///   starts. Omit it and the baseline section is omitted: a baseline computed from the
     ///   period's own days cannot show whether the period was unusual, so no baseline is
     ///   better than a misleading one.
+    /// - Parameter grouping: the second measurement's daily series, for a grouped plan. The
+    ///   groups are formed from it and the answer is about `primary`. Omit it for every other
+    ///   operation; a grouped plan without it reports the absence rather than answering about
+    ///   the window as a whole, which would look like an answer to the question asked.
     public func build(
         plan: QueryPlan,
         primary: HealthResult,
         comparison: HealthResult?,
         baseline baselineWindow: HealthResult? = nil,
+        grouping: HealthResult? = nil,
+        measurements: [Measurement] = [],
         runID: String = UUID().uuidString
     ) -> FactPack {
         let operation = plan.operation
         var sections: [FactSection] = []
         var status: [String: SectionStatus] = [:]
+        let grouped = groupedSections(plan: plan, primary: primary, grouping: grouping)
+        // A cause question or one quoting the person's own figures carries several measurements
+        // over one pair of periods, so its primary and comparison sections are built from all of
+        // them rather than from `primary` alone. (CTX-39)
+        let several = severalSections(plan: plan, measurements: measurements)
 
         func note(_ name: SectionName, _ value: SectionStatus) {
             status[name.rawValue] = value
@@ -54,10 +65,13 @@ public struct FactPackBuilder: Sendable {
         // --- render order: primary, comparison, stratification, coverage, baseline,
         //     provenance, limitations ---
 
-        sections.append(primarySection(plan: plan, result: primary))
+        sections.append(grouped?.primary ?? several?.primary ?? primarySection(plan: plan, result: primary))
         note(.primary, .included)
 
-        if let comparison, plan.comparison != nil {
+        if let section = several?.comparison {
+            sections.append(section)
+            note(.comparison, .included)
+        } else if let comparison, plan.comparison != nil {
             if config.allows(.comparison, operation: operation),
                let section = comparisonSection(plan: plan, primary: primary, comparison: comparison) {
                 sections.append(section)
@@ -69,35 +83,63 @@ public struct FactPackBuilder: Sendable {
             note(.comparison, .notApplicable)
         }
 
-        // stratifiedCompare is not implemented yet; the section is declared so its status is
-        // explicit rather than silently absent.
-        note(.stratification, .notApplicable)
+        if let grouped {
+            // Required by the operation, so never ablatable and never dropped for budget.
+            sections.append(grouped.stratification)
+            note(.stratification, .included)
+        } else {
+            // Not an omission: every other operation answers a question the groups do not
+            // bear on, and the contract marks it notApplicable rather than silently absent.
+            note(.stratification, .notApplicable)
+        }
 
-        if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
+        if several != nil {
+            // The contract gives a several-measurement pack three sections: primary, comparison
+            // and limitations. Coverage would repeat what each measurement already states in
+            // its own sentence; a baseline of one measurement says nothing about the other ten;
+            // and all four reference packs carry no provenance. notApplicable rather than
+            // merely untriggered, because these are not sections that happened to have nothing
+            // to say.
+            note(.coverage, .notApplicable)
+            note(.baseline, .notApplicable)
+        } else if config.allows(.coverage, operation: operation), let section = coverageSection(plan: plan, result: primary) {
             sections.append(section)
             note(.coverage, .included)
         } else {
             note(.coverage, config.ablation.contains(.coverage) ? .configOff : .notTriggered)
         }
 
-        if config.allows(.baseline, operation: operation),
-           let baselineWindow,
-           let section = baselineSection(plan: plan, result: primary, window: baselineWindow) {
-            sections.append(section)
-            note(.baseline, .included)
-        } else {
-            note(.baseline, config.ablation.contains(.baseline) ? .configOff : .notTriggered)
+        if several == nil {
+            if config.allows(.baseline, operation: operation),
+               let baselineWindow,
+               let section = baselineSection(plan: plan, result: primary, window: baselineWindow) {
+                sections.append(section)
+                note(.baseline, .included)
+            } else {
+                note(.baseline, config.ablation.contains(.baseline) ? .configOff : .notTriggered)
+            }
         }
 
-        if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
+        if several != nil {
+            note(.provenance, .notApplicable)
+        } else if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
             sections.append(section)
             note(.provenance, .included)
         } else {
             note(.provenance, config.ablation.contains(.provenance) ? .configOff : .notTriggered)
         }
 
-        if config.allows(.limitations, operation: operation),
-           let section = limitationsSection(plan: plan, result: primary, comparison: comparison) {
+        // A grouped or several pack's limitations section is not an optional extra: it carries
+        // the cause or medical refusal, the sentence saying the periods were not split, the
+        // periods left out and the out-of-band count. `config.allows(.limitations)` requires the
+        // FULL representation, so gating it there silently removed the refusal from every A3 and
+        // A2 run — the arms the study is about. It is part of the answer, so it appears whatever
+        // the arm says, exactly as a required section does.
+        if let section = grouped?.limitations ?? several?.limitations {
+            sections.append(section)
+            note(.limitations, .included)
+        } else if config.allows(.limitations, operation: operation),
+                  let section = limitationsSection(plan: plan, result: primary, comparison: comparison) {
             sections.append(section)
             note(.limitations, .included)
         } else {
@@ -132,24 +174,19 @@ public struct FactPackBuilder: Sendable {
         let window = windowPhrase(plan.primaryLabel, from: plan.primary.start, to: plan.primary.end)
 
         var lines: [String] = []
-        var values: [String: Double] = [:]
+        var values: [String: Double?] = [:]
         var dates: [String: String] = periodDates(id: id, prefix: "period", from: plan.primary.start, to: plan.primary.end)
+
+        // True when the section ends in the daily rows rather than in one figure, which changes
+        // what the tail of this method has left to say.
+        var renderedRows = false
 
         switch config.representation {
         case .daily:
             // A2: the daily series and nothing derived. The model reads and counts it itself.
             lines.append("\(name) \(window), by \(MetricID.countNoun(for: metric, plural: false)):")
-            for (index, bucket) in result.buckets.enumerated() {
-                let key = "\(id).day\(index + 1)"
-                dates[key] = ValueFormatter.isoDate(bucket.start, calendar: calendar)
-                guard let value = bucket.value else {
-                    lines.append("  \(dayPhrase(bucket.start)): no data")
-                    continue
-                }
-                let canonical = MetricID.canonical(value, for: metric)
-                values[key] = canonical
-                lines.append("  \(dayPhrase(bucket.start)): \(ValueFormatter.render(canonical, metric: metric))")
-            }
+            dailyRows(of: result, id: id, lines: &lines, values: &values, dates: &dates)
+            renderedRows = true
 
         case .semantic, .full:
             let observed = result.coverage.observedBuckets
@@ -157,7 +194,8 @@ public struct FactPackBuilder: Sendable {
             values["\(id).n_days"] = Double(observed)
             values["\(id).n_days_in_period"] = Double(expected)
 
-            guard let headline = headlineValue(plan: plan, result: result) else {
+            let headline = headlineValue(plan: plan, result: result)
+            guard headline != nil || observed > 0 else {
                 // No data is stated plainly and never given a reason: an app cannot tell a
                 // denied permission from a day the watch was not worn.
                 lines.append("There is no \(name.lowercased()) data for \(window).")
@@ -170,12 +208,52 @@ public struct FactPackBuilder: Sendable {
                 )
             }
 
-            let canonical = MetricID.canonical(headline, for: metric)
-            values["\(id).current"] = canonical
-            lines.append(
-                "\(name) \(window) \(Self.aggregateVerb(plan.primary.aggregation)) "
-                + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
-            )
+            if let headline {
+                let canonical = MetricID.canonical(headline, for: metric)
+                values["\(id).current"] = canonical
+                lines.append(
+                    "\(name) \(window) \(Self.aggregateVerb(plan.primary.aggregation)) "
+                    + "\(ValueFormatter.render(canonical, metric: metric)) across \(observed) of \(expected) \(noun)."
+                )
+            } else {
+                // Data, but no single figure to reduce it to. A `.dailySeries` plan asked for
+                // the days themselves — "what were my steps each day last week?" — and
+                // headlineValue is nil for every aggregation but `.mean`, so this fell into the
+                // no-data sentence above and reported a full window as empty in A3 and A4. The
+                // rows ARE the answer to a series question.
+                lines.append("\(name) \(window), by \(MetricID.countNoun(for: metric, plural: false)):")
+                dailyRows(of: result, id: id, lines: &lines, values: &values, dates: &dates)
+                renderedRows = true
+            }
+
+            // A recorded zero against a missing day. Coverage cannot answer this: it counts
+            // absences, and a recorded 0m is present data that happens to be zero. The contract
+            // says to render such a zero as a value and never as "no data", and that the
+            // narrator "says none was recorded, never that nothing happened" (data_conditions
+            // recorded_zero, DC19/DC20) — but it gives no counts and no wording for a question
+            // that asks about the distinction outright, so the three counts use the names the
+            // benchmark keys use and the sentence is written here.
+            // FLAG FOR MINH: three qualifiers not in the closed list.
+            if plan.reportsZeroAndMissing == true {
+                let present = result.buckets.compactMap(\.value)
+                let zeroDays = present.filter { $0 == 0 }.count
+                let positiveDays = present.filter { $0 != 0 }.count
+                let missingDays = max(0, expected - present.count)
+                values["\(id).recorded_zero_days"] = Double(zeroDays)
+                values["\(id).recorded_positive_days"] = Double(positiveDays)
+                values["\(id).missing_days"] = Double(missingDays)
+
+                // The threshold is written as the WORD zero rather than as "0m". Every
+                // numeral in a section has to be in that section's mirror, and a rendered
+                // "0m" is a constant this sentence is about rather than a figure the pack
+                // measured — mirroring it would mean inventing a key for it, and not
+                // mirroring it would make the grounding verifier read three invented numbers.
+                lines.append(
+                    "\(name) was recorded as zero on \(zeroDays) of the \(expected) \(noun), "
+                    + "above zero on \(positiveDays), and has no reading on \(missingDays). "
+                    + "A recorded zero is a measured value, not a missing day."
+                )
+            }
 
             if plan.operation == .trend, let trend = trend(from: result) {
                 let change = MetricID.canonical(trend.changeOverWindow, for: metric)
@@ -194,7 +272,9 @@ public struct FactPackBuilder: Sendable {
             let emptyCount = max(0, expected - observed)
             values["\(id).n_days_empty"] = Double(emptyCount)
 
-            if emptyCount > 0 {
+            // The rows name every empty day already, so the summary sentence would be the same
+            // fact twice and its date keys would duplicate the rows' own.
+            if emptyCount > 0, !renderedRows {
                 let noun = MetricID.countNoun(for: metric, plural: emptyCount != 1)
                 let missing = result.coverage.missingDates
                 // Name every empty day when the window is short enough to list them.
@@ -214,6 +294,31 @@ public struct FactPackBuilder: Sendable {
         return FactSection(name: .primary, content: content, values: values, dates: dates, tokenCount: counter.count(content))
     }
 
+    /// One line per day, with every stated figure in the values mirror and every day's date in
+    /// the dates mirror.
+    ///
+    /// A2 is nothing but these, and a `.dailySeries` plan in A3 or A4 ends with them too, so the
+    /// two arms render the same rows from the same code rather than from two copies of it.
+    private func dailyRows(
+        of result: HealthResult,
+        id: String,
+        lines: inout [String],
+        values: inout [String: Double?],
+        dates: inout [String: String]
+    ) {
+        for (index, bucket) in result.buckets.enumerated() {
+            let key = "\(id).day\(index + 1)"
+            dates[key] = ValueFormatter.isoDate(bucket.start, calendar: calendar)
+            guard let value = bucket.value else {
+                lines.append("  \(dayPhrase(bucket.start)): no data")
+                continue
+            }
+            let canonical = MetricID.canonical(value, for: result.metric)
+            values[key] = canonical
+            lines.append("  \(dayPhrase(bucket.start)): \(ValueFormatter.render(canonical, metric: result.metric))")
+        }
+    }
+
     private func comparisonSection(plan: QueryPlan, primary: HealthResult, comparison: HealthResult) -> FactSection? {
         guard let current = headlineValue(plan: plan, result: primary),
               let prior = headlineValue(plan: plan, result: comparison),
@@ -228,7 +333,7 @@ public struct FactPackBuilder: Sendable {
         let priorCanonical = MetricID.canonical(prior, for: metric)
         let delta = currentCanonical - priorCanonical
 
-        var values: [String: Double] = [
+        var values: [String: Double?] = [
             "\(id).prior": priorCanonical,
             "\(id).delta": delta,
             "\(id).n_days_prior": Double(comparison.coverage.observedBuckets),
@@ -250,11 +355,23 @@ public struct FactPackBuilder: Sendable {
         }
 
         // A percent change against a recorded zero is undefined; the absolute difference is
-        // still a valid answer, so it is given and the percentage is explained away.
+        // still a valid answer, so it is given and the percentage is explained away. The same
+        // sentence serves a bedtime, for a different reason.
         if priorCanonical == 0 {
             lines.append("There is no percent change because the earlier figure is zero.")
+        } else if metric == .sleepOnsetTime {
+            // A bedtime is signed minutes from midnight, so 11pm is −60 and a percentage of it
+            // is a percentage of nothing: the figure has no zero to be a proportion of. Worse,
+            // `delta / prior` FLIPPED THE SIGN on a negative prior — half an hour later than
+            // 11pm came out as −50% beside a sentence saying "+30m, higher" — and the several
+            // measurement path computed the same figure a different way, over abs(prior), so
+            // the two disagreed. The difference in minutes is the answer; the percentage is
+            // not given.
+            // FLAG FOR MINH: display_conventions says delta_pct is "omitted when prior is 0 or
+            // null" and says nothing about a clock metric. This is our reading, not the rule.
+            lines.append("There is no percent change because a bedtime is a time of day.")
         } else {
-            let percent = (delta / priorCanonical) * 100
+            let percent = (delta / abs(priorCanonical)) * 100
             values["\(id).delta_pct"] = percent
             lines.append("That is \(ValueFormatter.percentChange(percent)).")
         }
@@ -288,7 +405,7 @@ public struct FactPackBuilder: Sendable {
         let id = MetricID.id(for: metric)
         let canonical = MetricID.canonical(current, for: metric)
 
-        var values: [String: Double] = [
+        var values: [String: Double?] = [
             "\(id).baseline": baseline.median,
             "\(id).mad": baseline.mad,
             "\(id).n_days_baseline": Double(baseline.observationCount)
@@ -359,9 +476,11 @@ public struct FactPackBuilder: Sendable {
     /// point of the switch.
     ///
     /// The pack does NOT defer to `result.summary` for a mean. That figure carries whatever
-    /// weighting the source applied, and the source weights each day by how many readings the
-    /// watch took, so fully worn days count more than partly worn ones (NormalizationFlags
-    /// .dailyWeightedMean, off by default). It is a real difference, not a rounding one:
+    /// weighting the source applied: with `NormalizationFlags.dailyWeightedMean` OFF, the source
+    /// returns a sample-weighted mean over the interval, so fully worn days count for more than
+    /// partly worn ones. The flag is ON by default and ON is the equal-weight mean — this
+    /// comment used to say the opposite — but the pack has to be right whichever way a run sets
+    /// it, so the headline is computed here. It is a real difference, not a rounding one:
     /// VC-005's 28-day steps came out 5,746 sample-weighted against 5,245 equal-weight, and
     /// the benchmark key is the latter. Computing the headline here keeps the pack right
     /// whichever way that flag is set. (scorecard: "the wrong kind of average")
@@ -402,8 +521,13 @@ public struct FactPackBuilder: Sendable {
         func total() -> Int { kept.reduce(0) { $0 + $1.tokenCount } }
 
         for candidate in Self.dropOrder where total() > config.tokenBudget {
+            // `ablatable: false` on the section itself protects it too, which this used to
+            // ignore: .limitations is first in the drop order, so a cause pack carrying nine
+            // measurements over its 300-token ceiling dropped the refusal sentence — the one
+            // section built with `ablatable: false` and a comment saying it must never be cut.
             guard !protected.contains(candidate),
-                  let index = kept.firstIndex(where: { $0.name == candidate }) else { continue }
+                  let index = kept.firstIndex(where: { $0.name == candidate }),
+                  kept[index].ablatable else { continue }
             kept.remove(at: index)
             dropped.append(candidate)
         }
@@ -415,17 +539,17 @@ public struct FactPackBuilder: Sendable {
 
     /// "last week, 7 September to 13 September" — the registry phrase, then the resolved dates,
     /// so the narrator never has to work a date out.
-    private func windowPhrase(_ label: String, from: Date, to: Date) -> String {
+    func windowPhrase(_ label: String, from: Date, to: Date) -> String {
         let cleaned = label.replacingOccurrences(of: " (default)", with: "")
         let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
         return "\(cleaned), \(ValueFormatter.range(from: from, to: lastDay, calendar: calendar, referenceYear: referenceYear))"
     }
 
-    private func dayPhrase(_ date: Date) -> String {
+    func dayPhrase(_ date: Date) -> String {
         ValueFormatter.day(date, calendar: calendar, referenceYear: referenceYear)
     }
 
-    private func periodDates(id: String, prefix: String, from: Date, to: Date) -> [String: String] {
+    func periodDates(id: String, prefix: String, from: Date, to: Date) -> [String: String] {
         let lastDay = calendar.date(byAdding: .day, value: -1, to: to) ?? to
         return [
             "\(id).\(prefix)_from": ValueFormatter.isoDate(from, calendar: calendar),
@@ -433,7 +557,7 @@ public struct FactPackBuilder: Sendable {
         ]
     }
 
-    private var referenceYear: Int {
+    var referenceYear: Int {
         calendar.component(.year, from: config.referenceDate)
     }
 
