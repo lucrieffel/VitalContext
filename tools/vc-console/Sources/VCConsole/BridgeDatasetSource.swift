@@ -43,8 +43,8 @@ struct BridgeDatasetSource: HealthDataSource {
 
     private var calendar: Calendar { ReferenceClock.calendar }
 
-    /// The eleven measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
-    /// The other five dataset measures have no enum case yet.
+    /// The thirteen measures that map to a HealthMetric case (dataset_variable.swift_health_metric).
+    /// The remaining dataset measures have no enum case yet.
     ///
     /// The same map as the app's SupabaseDatasetSource.variableID, which Luc keeps in step.
     /// Both switches are exhaustive on purpose: a metric added to the enum breaks this file
@@ -66,6 +66,8 @@ struct BridgeDatasetSource: HealthDataSource {
         // exercise_minutes variable). The benchmark keys score "exercise" and "workout"
         // questions on this one. (scorecard round 2)
         case .workoutDuration: return "workout_duration"
+        case .walkingDistance: return "walking_distance"
+        case .vo2Max: return "vo2_max"
         }
     }
 

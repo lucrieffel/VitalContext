@@ -113,6 +113,8 @@ struct SupabaseDatasetSource: HealthDataSource {
         case .sleepOnsetTime: return "sleep_onset_time"
         case .sleepEfficiency: return "sleep_efficiency"
         case .workoutDuration: return "workout_duration"
+        case .walkingDistance: return "walking_distance"
+        case .vo2Max: return "vo2_max"
         }
     }
 

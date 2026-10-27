@@ -333,7 +333,11 @@ public struct BaselineSemanticResolver: SemanticResolver {
                               // "on days when sleep began after 5 a.m." names the bedtime
                               // without using the word, and is one of the round-2 questions.
                               "sleep began", "sleep started", "began sleeping", "fell asleep"],
-            .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"]
+            .sleepDuration: ["sleep duration", "hours of sleep", "time asleep", "sleep", "slept", "asleep"],
+            // "walking distance" sorts ahead of the bare "walking" by longest-match; both resolve
+            // to the metre figure, not to steps. (Round2 item 11b)
+            .walkingDistance: ["walking distance", "distance walked", "walked distance", "walking"],
+            .vo2Max: ["vo2 max", "vo2max", "vo2", "maximal oxygen uptake", "cardio fitness"]
         ]
         return table
             .flatMap { metric, phrases in phrases.map { (phrase: $0, metric: metric) } }

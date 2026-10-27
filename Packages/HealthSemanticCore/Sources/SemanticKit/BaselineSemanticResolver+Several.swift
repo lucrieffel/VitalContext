@@ -84,12 +84,13 @@ extension BaselineSemanticResolver {
 
     /// The catalogue a cause question reports, in the contract's order. (CTX-41 `cause_list`)
     ///
-    /// Two of its eleven entries — walking distance and VO2 max — have no `HealthMetric` case,
-    /// so a cause question carries nine of the eleven. Adding them is append-only here but
-    /// breaks the app's exhaustive variableID switch, so it waits for that to land with it.
+    /// All eleven entries now have a `HealthMetric` case: walking distance and VO2 max were
+    /// promoted alongside the data sources' variableID switches, so a cause question carries the
+    /// full list and no longer silently omits two. (Round2 item 11b)
     static let causeList: [HealthMetric] = [
         .sleepDuration, .stepCount, .exerciseTime, .workoutDuration, .activeEnergy,
-        .heartRate, .restingHeartRate, .heartRateVariabilitySDNN, .respiratoryRate
+        .walkingDistance, .heartRate, .restingHeartRate, .heartRateVariabilitySDNN,
+        .respiratoryRate, .vo2Max
     ]
 
     /// Measurements that stand for one another, so a question naming one does not also get its

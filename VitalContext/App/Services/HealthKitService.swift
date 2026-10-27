@@ -239,6 +239,14 @@ final class HealthKitService: HealthDataSource {
             return QuantityMapping(type: HKQuantityType(.heartRateVariabilitySDNN), unit: .secondUnit(with: .milli), isCumulative: false)
         case .respiratoryRate:
             return QuantityMapping(type: HKQuantityType(.respiratoryRate), unit: .count().unitDivided(by: .minute()), isCumulative: false)
+        case .walkingDistance:
+            // Distance walked and run, a cumulative length. The dataset carries metres.
+            return QuantityMapping(type: HKQuantityType(.distanceWalkingRunning), unit: .meter(), isCumulative: true)
+        case .vo2Max:
+            // mL of oxygen per kilogram of body mass per minute; a discrete reading, not summed.
+            let mlPerKgMin = HKUnit.literUnit(with: .milli)
+                .unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .minute()))
+            return QuantityMapping(type: HKQuantityType(.vo2Max), unit: mlPerKgMin, isCumulative: false)
         case .sleepDuration, .sleepOnsetTime, .sleepEfficiency:
             // Sleep-derived: assembled from category samples (or unavailable on device),
             // not read as a simple quantity. Served from the dataset, not live HealthKit.

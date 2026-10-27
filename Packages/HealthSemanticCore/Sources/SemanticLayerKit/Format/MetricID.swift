@@ -26,6 +26,8 @@ public enum MetricID {
         case .respiratoryRate: return "respiratory_rate"
         case .sleepOnsetTime: return "sleep_onset_time"
         case .workoutDuration: return "workout_duration"
+        case .walkingDistance: return "walking_distance"
+        case .vo2Max: return "vo2_max"
         }
     }
 
@@ -59,6 +61,8 @@ public enum MetricID {
         case .sleepEfficiency: return "sleep efficiency"
         case .heartRateVariabilitySDNN: return "heart rate variability"
         case .respiratoryRate: return "breathing rate"
+        case .walkingDistance: return "walking distance"
+        case .vo2Max: return "VO2 max"
         }
     }
 
@@ -97,7 +101,8 @@ public enum MetricID {
         // and rem_sleep_minutes", and respiratory_rate is not one of them. Its own reference
         // pack says "Breathing rate averaged 15.3 breaths/min across 2 of 7 days".
         case .respiratoryRate, .stepCount, .activeEnergy, .exerciseTime, .workoutDuration,
-             .heartRate, .restingHeartRate, .heartRateVariabilitySDNN:
+             .heartRate, .restingHeartRate, .heartRateVariabilitySDNN,
+             .walkingDistance, .vo2Max:
             isSleep = false
         }
         if plural { return isSleep ? "nights" : "days" }

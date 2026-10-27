@@ -77,9 +77,11 @@ public enum ValueFormatter {
         // Whole minutes, whole steps, whole kilocalories, whole milliseconds, whole minutes
         // from midnight: all printed without a fraction, so they round to an integer.
         case .sleepDuration, .exerciseTime, .workoutDuration, .stepCount, .activeEnergy,
-             .heartRateVariabilitySDNN, .sleepOnsetTime:
+             .heartRateVariabilitySDNN, .sleepOnsetTime, .walkingDistance:
+            // Walking distance is rounded to the whole metre before render picks km or m, so the
+            // read value is the whole-metre figure (render below decides the branch from it).
             return Double(whole(value))
-        case .restingHeartRate, .heartRate, .respiratoryRate:
+        case .restingHeartRate, .heartRate, .respiratoryRate, .vo2Max:
             return NSDecimalNumber(decimal: round(value, places: 1)).doubleValue
         case .sleepEfficiency:
             // Whole percent at or above 10, one decimal below, decided on the figure as shown
@@ -119,6 +121,17 @@ public enum ValueFormatter {
             return "\(decimal(value, places: 1)) breaths/min"
         case .sleepOnsetTime:
             return clockFromMidnight(value)
+        case .walkingDistance:
+            // Round to the whole metre first; at or above 1,000 render kilometres to one
+            // decimal, below 1,000 whole metres. The branch is chosen on the rounded metres, so
+            // 999.6 -> 1000 m -> "1.0 km". (display_conventions, unit: m)
+            let metres = whole(value)
+            if abs(metres) >= 1_000 {
+                return "\(decimal(Double(metres) / 1_000, places: 1)) km"
+            }
+            return "\(metres) m"
+        case .vo2Max:
+            return "\(decimal(value, places: 1)) mL/kg/min"
         }
     }
 
@@ -172,9 +185,9 @@ public enum ValueFormatter {
     static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
         switch metric {
         case .sleepDuration, .exerciseTime, .workoutDuration, .stepCount, .activeEnergy,
-             .heartRateVariabilitySDNN, .sleepOnsetTime:
+             .heartRateVariabilitySDNN, .sleepOnsetTime, .walkingDistance:
             return whole(abs(value)) == 0
-        case .restingHeartRate, .heartRate, .sleepEfficiency, .respiratoryRate:
+        case .restingHeartRate, .heartRate, .sleepEfficiency, .respiratoryRate, .vo2Max:
             return round(abs(value), places: 1) == Decimal(0)
         }
     }
@@ -189,6 +202,8 @@ public enum ValueFormatter {
         case .sleepEfficiency: return "a tenth of a percentage point"
         case .respiratoryRate: return "a tenth of a breath per minute"
         case .sleepOnsetTime: return "a minute"
+        case .walkingDistance: return "one metre"
+        case .vo2Max: return "a tenth of a point"
         }
     }
 
