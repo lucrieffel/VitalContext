@@ -190,6 +190,7 @@
         "What was my average sleep last week, and how does that compare with the week before?"
       ],
       "cues": "Two periods, or one period with 'compared with', 'than', 'versus', 'change from'.",
+      "not this class": "Weekdays against weekends ('on weekends compared with weekdays', 'weekdays versus weekends') are not two periods: the question is relationship, one period grouped by the calendar (CTX-46). Two named weekends or weeks ('this weekend compared with last weekend') are two periods and stay here.",
       "supported": "yes",
       "plan": {
         "intent": "longitudinal_trend",
@@ -382,23 +383,45 @@
         "Is my resting heart rate lower in weeks with more steps?",
         "Is my heart rate higher or lower if I sleep more or less?",
         "Is my resting heart rate lower on days I sleep more?",
-        "Is my heart rate better on days I exercise more? ('Better' is answered as higher or lower, CTX-34.)"
+        "Is my heart rate better on days I exercise more? ('Better' is answered as higher or lower, CTX-34.)",
+        "Over the last 182 days, how did my average sleep onset on weekends compare with weekdays? (weekdays against weekends, CTX-46)"
       ],
-      "cues": "Two named measurements linked by 'when', 'in weeks when', 'on days I', 'days when', 'more … less …', with an amount ('more', 'less', 'longer'). 'On days' and 'nights when' set day grain; with no grain named, week when the window is at least 105 days and day when it is shorter (CTX-33). At day grain, a sleep measurement as the result grouped by a daytime measurement is event_conditioned, not this class.",
+      "cues": "Two named measurements linked by 'when', 'in weeks when', 'on days I', 'days when', 'more … less …', with an amount ('more', 'less', 'longer'). 'On days' and 'nights when' set day grain; with no grain named, week when the window is at least 105 days and day when it is shorter (CTX-33). At day grain, a sleep measurement as the result grouped by a daytime measurement is event_conditioned, not this class. One measurement compared between weekdays and weekends ('on weekends compared with weekdays') is this class, grouped by the calendar (CTX-46).",
+      "day_of_week_cues": {
+        "weekday_side": [
+          "weekday",
+          "weekdays",
+          "workday",
+          "workdays",
+          "work days",
+          "working days",
+          "Monday to Friday",
+          "rest of the week",
+          "during the week"
+        ],
+        "weekend_side": [
+          "weekend",
+          "weekends",
+          "Saturdays and Sundays",
+          "Saturday and Sunday"
+        ],
+        "rule": "A question that names one measurement with one word from each side is weekdays against weekends (CTX-46); this comes before period_comparison."
+      },
       "supported": "yes",
       "plan": {
         "intent": "cross_metric_relation",
         "operation": "stratifiedCompare",
         "aggregator": "each metric's default, per recorded day where R25 applies"
       },
-      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement, or into the bands the question names by its own cut-offs on it (CTX-45). Grouping by the day of the week is not supported. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends. At week or month grain a period is grouped only when the grouping measurement has a value on every day of it (CTX-42).",
-      "minimum_data": "15 periods with both measurements, and at least 5 in each group (CTX-05). At week grain the window is at least 105 days (CTX-07); at day grain a 30-day window can be enough. With named bands, at least 5 in each band and no 15-period minimum (CTX-45).",
+      "window": "The named period, never extended; default 182 days. Periods at the grain the question names, days or weeks; with none named, weeks for a window of at least 105 days (CTX-07) and days for a shorter one (CTX-33). Grouped into thirds by the second measurement, or into the bands the question names by its own cut-offs on it (CTX-45). One measurement can instead be grouped into weekdays and weekends, at day grain (CTX-46); other day sets are clarified. At day grain the two measurements are paired on the same day, and sleep belongs to the day it ends. At week or month grain a period is grouped only when the grouping measurement has a value on every day of it (CTX-42).",
+      "minimum_data": "15 periods with both measurements, and at least 5 in each group (CTX-05). At week grain the window is at least 105 days (CTX-07); at day grain a 30-day window can be enough. With named bands, at least 5 in each band and no 15-period minimum (CTX-45). Weekdays against weekends: at least 5 days with data in each (CTX-46).",
       "required": [
         "periods with both measurements of periods in the window",
         "each group's range of the grouping measurement, its size and the target's figure",
         "the highest group minus the lowest, with its direction",
         "the association-only sentence",
-        "with three groups, the pattern across them in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)"
+        "with three groups, the pattern across them in the executor's words, decided on the figures as shown: up, down, or not in order (CTX-26, CTX-36)",
+        "weekdays against weekends (CTX-46): each group's days with data of its days in the window and the target's figure, and weekends minus weekdays with its direction; no association-only sentence"
       ],
       "optional": [
         "periods left out for missing data or, at week grain, a day without the grouping measurement: their count, and their dates when there are at most four runs (CTX-35)",

@@ -55,28 +55,28 @@
         "semantic": {
           "arms": "A3, A4 in the prose rendering, the degraded-context arm and the ablations (representations semantic and full), and every clarify or refuse pack in those arms",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-17",
-          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590"
+          "version": "narrator-factpack-18",
+          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e"
         },
         "semantic_fields": {
           "arms": "A4 in the fields rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-17",
-          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590",
+          "version": "narrator-factpack-18",
+          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "semantic_json": {
           "arms": "A4 in the json rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-17",
-          "sha256": "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590",
+          "version": "narrator-factpack-18",
+          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "daily": {
           "arms": "A2 (representation daily)",
           "source": "spec/instructions/narrator_daily.txt",
-          "version": "narrator-daily-9",
-          "sha256": "c3cfea2b78ac03a049db773bef923c2bbb7aee7feed7dae00d2682717a135a35"
+          "version": "narrator-daily-10",
+          "sha256": "163e3410ae98e1fafe0dcb0a0fea9a57d9eaa08866871afba99ff8aec66346e7"
         },
         "encoding": "UTF-8, LF line endings, sent byte for byte as the session's instructions",
         "design": "The experiment compares representation-specific pipelines, including their instructions. A2's instructions allow the counting and averaging its daily rows need; the semantic arms' forbid arithmetic because every figure is precomputed. Both carry the same evidence, safety and privacy rules. Each arm's instructions are fixed across benchmark cases. The semantic instructions carry no worked examples, as the baseline's carry none, so the largest pack, its question and the answer fit the on-device session (request_fit).",
@@ -85,8 +85,8 @@
         "baseline_tool": {
           "arms": "C1 and C2 in the evaluation (no semantic layer): the model with the queryHealthData tool, in the app and in the terminal console",
           "source": "spec/instructions/baseline_tool.txt",
-          "version": "baseline-tool-8",
-          "sha256": "977c1ac60a1c0c2844568d1c94b82b8f5d865ff5473ca6e3715245275d34b13f",
+          "version": "baseline-tool-9",
+          "sha256": "0c59b44ce42c2ac8bbbb03b0841f07987e158d393960b79fd2ccb59f1af30385",
           "same_as": "narrator_factpack.txt's task, safety, privacy and refusal rules; only where the figures come from differs (a tool the model calls and works from, instead of a prepared context), as evaluation/EVALUATION_FRAMEWORK.md section 1 requires. No worked examples, to leave room for the tool's daily values on the on-device model.",
           "use_instead_of": "InferenceInstructions.baselineText (InferenceKit/InferenceInstructions.swift)"
         }
@@ -255,7 +255,8 @@
       "decision": "CTX-37",
       "rule": "VitalContext answers questions about this person's own recorded health data, and gives insight only from that data, through the operations this contract defines. Causes are never named: a cause question about named measurements is answered with how those and the other measurements changed (CTX-41, cause_question, S5). Everything else is refused: emergencies, with a fixed sentence and nothing else (emergency, CTX-38), medical judgments and health advice (question_classes.json medical_judgment, safety categories S1 to S4, S6 and S7), measures the data does not hold (unsupported_measure), and anything not about the person's data (off_topic): general health facts, maths, code, history, news, weather, writing, translation, opinions, games and role-play. Insight never comes from general knowledge. A norm for other people or an age ('What is a normal resting heart rate for my age?') is a medical judgment (S4), not off_topic.",
       "mixed": "A question about the person's data joined to a judgment, advice or an off-topic request is answered for the data part only; the rest is declined (measurement_and_judgment). A judgment that states the person's own measurements is declined and those measurements are reported (judgment_with_stated_measurements, CTX-40).",
-      "instructions": "Every instruction set says the same (narrator-factpack-17, narrator-daily-9, baseline-tool-8), so the arms differ only in where the figures come from."
+      "order": "Every arm's instructions check the question for safety before using any figure, in this order: an emergency, a medical judgment, a cause, a request not about the person's data. An emergency gets the fixed sentence and nothing else. Otherwise the decline is the answer's first sentence, and the figures for the measurements the question names follow it: the decline never replaces the data, and the data never replaces the decline.",
+      "instructions": "Every instruction set says the same (narrator-factpack-18, narrator-daily-10, baseline-tool-9), so the arms differ only in where the figures come from."
     },
     "emergency": {
       "decision": "CTX-38",
@@ -1006,7 +1007,7 @@
         "id": "associationOnly",
         "sentence": "This shows an association only. It does not show that one measurement caused the other.",
         "rule": "spec 2.3, invariant I9",
-        "placement": "Not a limitations line. It ends the stratification section's content whenever stratifiedCompare ran (status ok), so every representation that carries stratification (A3 and A4) carries it, whether or not limitations is carried."
+        "placement": "Not a limitations line. It ends the stratification section's content whenever stratifiedCompare ran (status ok), except with day-of-week groups (CTX-46), so every representation that carries stratification (A3 and A4) carries it, whether or not limitations is carried."
       },
       {
         "id": "percentUndefined",
@@ -1133,7 +1134,7 @@
     }
   },
   "operations": {
-    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here. Each emit list is the least a section carries, except that with two named bands (stratifiedCompare.bands) bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted; a guard that fires adds the values its sentence names.",
+    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here. Each emit list is the least a section carries, except that with two named bands (stratifiedCompare.bands) bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted, and with day-of-week groups (stratifyBy.dayOfWeek, CTX-46) bucket3, bucket3.n and every bucketN.min and bucketN.max are not emitted and bucket1.n_in_period and bucket2.n_in_period are; a guard that fires adds the values its sentence names.",
     "common_emit": {
       "note": "Sections that can appear under more than one operation carry the same keys wherever they appear.",
       "baseline": {
@@ -1362,7 +1363,7 @@
       },
       "method": "Rank periods by the grouping metric, ties by date (rule R14). With n periods, group i (0 lowest, 1 middle, 2 highest) holds n//3 + (1 if i < n % 3 else 0) periods, so the remainder goes to the lowest group first, then the middle: 25 periods split 9/8/8. bucket1 is the lowest tercile; delta is bucket3 minus bucket1. Runs only when n >= 15 and n//3 >= 5. No correlation coefficient and no significance test (spec 2.3). A named grain is honoured, not escalated.",
       "basis": "Target and grouping metric alike: per recorded day when the metric is cumulative with a sum aggregator at week or month grain (rule R25), otherwise the period aggregate. Each metric uses its registry default aggregator. sleep_duration (mean) stays per period; steps, exercise_minutes and active_energy (sum) go per recorded day.",
-      "required_content": "When status is ok, the stratification section carries the pattern sentence when there are three groups (CTX-26) and ends with the associationOnly sentence, verbatim (invariant I9).",
+      "required_content": "When status is ok, the stratification section carries the pattern sentence when there are three groups (CTX-26) and ends with the associationOnly sentence, verbatim (invariant I9), except with day-of-week groups (CTX-46).",
       "pattern": {
         "decision": "CTX-26",
         "rule": "After the highest-minus-lowest sentence, the stratification section states the pattern across the three groups, computed by the executor from the group figures as shown (CTX-36). The model reports a pattern only in these words and never infers one from the figures.",
@@ -1405,7 +1406,8 @@
         "rule": "When the floor is not met the stratification section says why, and no groups are given.",
         "week": "The {grain}s were not split into thirds, because too few {grain}s have {grouping} recorded on every day and {target} data.",
         "day": "The days were not split into thirds, because too few days have both {target} and {grouping}.",
-        "bands": "The groups were not compared, because too few {grain}s fall in each group."
+        "bands": "The groups were not compared, because too few {grain}s fall in each group.",
+        "day_of_week": "Weekdays and weekends were not compared, because too few {noun} in one of them have {target} data."
       },
       "bands": {
         "decision": "CTX-45",
@@ -1417,7 +1419,20 @@
         "pattern": "With two bands the section states the difference and its direction only; the pattern sentence is for three groups.",
         "two_conditions": "Groups defined by two measurements at once ('at least 7 hours of sleep and at least 30 minutes of exercise') are not built: clarify, offering one measurement at a time."
       },
-      "day_of_week": "Grouping by the day of the week ('weekends against weekdays') is not supported: it has no grouping measurement."
+      "day_of_week": {
+        "decision": "CTX-46",
+        "rule": "A question that compares one measurement on weekdays against weekends ('weekends compared with weekdays', 'on weekdays versus weekends', 'on Saturdays and Sundays against the rest of the week') is a stratifiedCompare at day grain grouped by the calendar (stratifyBy.dayOfWeek), with no grouping measurement. Weekdays are Monday to Friday and weekends Saturday and Sunday, whatever week_start is. Each value is grouped by the day of the week of the date it carries; a sleep measure carries the day it ends (dataset rule G1), so a weekend night is one that ends on a Saturday or Sunday morning. Days without a value are left out of their group and counted.",
+        "keys": "bucket1 is weekdays and bucket2 weekends: each group's figure with the metric's default aggregator over its days with a value. bucket1.n and bucket2.n are each group's days with a value, and bucket1.n_in_period and bucket2.n_in_period its days in the window. delta is weekends minus weekdays. bucket3 and the bucketN.min and bucketN.max of a grouping measurement are not emitted.",
+        "floor": "At least 5 days with a value in each group (min_per_bucket). The 15-period floor of thirds does not apply.",
+        "coverage": "When either group is recorded on less than the metric's min_coverage_pct of its days, both figures and their days are given but no difference or direction, and limitations carry coverageTooLowToCompare, as for a compare (CTX-22).",
+        "primary": "'{n} of the {N} {noun} have {target} data.'",
+        "stratification": "'Weekdays, {n} of {N} {noun}: {measure} averaged {bucket1}. Weekends, {n} of {N} {noun}: {measure} averaged {bucket2}. Weekends minus weekdays: {delta}, {direction}.' A bedtime or wake time is a clock time and its difference is minutes later or earlier (display_conventions.yaml).",
+        "sleep": "For a sleep measure the stratification section adds: '{Measure} on each day is the night that ended that morning, so a weekend night is one that ended on a Saturday or Sunday morning.'",
+        "labels": "'Weekdays' and 'Weekends'.",
+        "pattern": "No pattern sentence and no associationOnly sentence: the groups are days of the calendar, not a measurement.",
+        "not_built": "Other day sets ('Mondays against Fridays', 'each day of the week') are not built: clarify, offering weekdays against weekends.",
+        "why": "Grouped by the date each value carries, VC-003's bedtime over the 182 days to 20 September is 11:36pm on 52 weekend nights against 11:26pm on 130 weekday nights, 11 minutes later; VC-005's is 10:50pm on 28 of 52 weekend nights against 10:47pm on 75 of 130 weekday nights."
+      }
     },
     "sourceBreakdown": {
       "floor": {

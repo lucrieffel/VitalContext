@@ -53,8 +53,8 @@ values_mirror_contract:
       p25:            first quartile, inclusive linear method (rule R11)
       p75:            third quartile, inclusive linear method (rule R11)
       threshold:      the streak condition value
-      bucket1:        "target-metric mean in the LOWEST tercile of the grouping metric (rule R14); with named bands the lowest band (CTX-45)"
-      bucket2:        middle tercile; the next band
+      bucket1:        "target-metric mean in the LOWEST tercile of the grouping metric (rule R14); with named bands the lowest band (CTX-45); with day-of-week groups weekdays (CTX-46)"
+      bucket2:        middle tercile; the next band; with day-of-week groups weekends
       bucket3:        HIGHEST tercile; a third band
       bucket1.min:    lower edge of the tercile or band, keyed on the GROUPING metric
       bucket1.max:    upper edge of the tercile or band, keyed on the grouping metric
@@ -69,7 +69,7 @@ values_mirror_contract:
     difference:       # canonical unit, signed
       delta: >
         compare: current minus prior.  trend: last minus first.
-        stratifiedCompare: bucket3 minus bucket1 (highest minus lowest); with named bands the highest band minus the lowest (CTX-45).
+        stratifiedCompare: bucket3 minus bucket1 (highest minus lowest); with named bands the highest band minus the lowest (CTX-45); with day-of-week groups weekends minus weekdays (CTX-46).
       source_gap:     priority source minus the next source, over days both wrote
       slope:          "trend only, least-squares slope across bucket values, per bucket (rule R10); rendered with its grain, as +308 per month"
     spread:           # canonical unit, unsigned
@@ -109,6 +109,8 @@ values_mirror_contract:
       bucket1.n:                periods in the lowest tercile or band
       bucket2.n:                periods in the middle tercile or the next band
       bucket3.n:                periods in the highest tercile or a third band
+      bucket1.n_in_period:      "day-of-week groups (CTX-46): weekdays (nights ending on one) in the window"
+      bucket2.n_in_period:      "day-of-week groups (CTX-46): weekend days (nights ending on one) in the window"
       src_watch.n_days:         days the watch wrote a value
       src_phone.n_days:         days the phone wrote a value
       src_third_party_app.n_days: days a third-party app wrote a value
@@ -450,7 +452,7 @@ renderings:
     vo2_max: VO2 max
   # {noun} is days or nights (day or night for one), {grain} the resolved grain (night for a sleep measure by
   # day), {when} the period's first day as prose names it, {range} a date range, {source} a source_type_labels
-  # entry, {third} lowest third, middle third or highest third, or with named bands lower group, middle group or upper group.
+  # entry, {third} lowest third, middle third or highest third, or with named bands lower group, middle group or upper group, or with day-of-week groups weekdays or weekends (CTX-46).
   labels:
     measurement: measurement
     period: period
