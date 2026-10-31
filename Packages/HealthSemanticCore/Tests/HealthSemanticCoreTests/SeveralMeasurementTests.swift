@@ -104,6 +104,59 @@ private func statedMeasurements() -> [FactPackBuilder.Measurement] {
     ]
 }
 
+/// The second reference pack: two described measurements over the last 14 days against the 14
+/// before, both of which moved by less than the precision they are shown at.
+/// (`spec/examples/compare_stated_measurements_unchanged.json`)
+private func unchangedPlan() -> QueryPlan {
+    QueryPlan(
+        question: "My resting heart rate has gone up and my HRV has gone down over the last "
+            + "two weeks. Should I be worried?",
+        operation: .comparison,
+        primary: HealthQuery(
+            metric: .restingHeartRate, start: day(-13), end: day(1), aggregation: .dailySeries
+        ),
+        comparison: HealthQuery(
+            metric: .restingHeartRate, start: day(-27), end: day(-13), aggregation: .dailySeries
+        ),
+        primaryLabel: "the last 14 days",
+        comparisonLabel: "the previous 14 days",
+        resolverVersion: "test",
+        confidence: 1.0,
+        metrics: [.restingHeartRate, .heartRateVariabilitySDNN],
+        described: [.restingHeartRate: "higher", .heartRateVariabilitySDNN: "lower"]
+    )
+}
+
+/// Means taken from the reference pack's own values mirror, so the differences it reports —
+/// 0.0179 bpm and 0.402 ms — are the ones these fixtures produce.
+private func unchangedMeasurements() -> [FactPackBuilder.Measurement] {
+    [
+        .init(
+            metric: .restingHeartRate,
+            current: series(.restingHeartRate, from: -13, to: 0, observed: 14,
+                            value: 61.69285714285714),
+            prior: series(.restingHeartRate, from: -27, to: -14, observed: 12,
+                          value: 61.675000000000004)
+        ),
+        .init(
+            metric: .heartRateVariabilitySDNN,
+            current: series(.heartRateVariabilitySDNN, from: -13, to: 0, observed: 14,
+                            value: 41.93571428571429),
+            prior: series(.heartRateVariabilitySDNN, from: -27, to: -14, observed: 12,
+                          value: 41.53333333333333)
+        )
+    ]
+}
+
+private func unchangedPack() -> FactPack {
+    builder().build(
+        plan: unchangedPlan(),
+        primary: unchangedMeasurements()[0].current,
+        comparison: unchangedMeasurements()[0].prior,
+        measurements: unchangedMeasurements()
+    )
+}
+
 private func statedPack() -> FactPack {
     builder().build(
         plan: statedPlan(),
@@ -249,6 +302,57 @@ struct SeveralMeasurementTests {
         )
         #expect(flat == "Resting heart rate did not change at the precision shown, "
             + "so it was not higher as described.")
+    }
+
+    // MARK: The second reference pack: a difference below the precision shown
+
+    // `spec/examples/compare_stated_measurements_unchanged.json`, which is VC-003 SET-05-Q1's
+    // exact shape — the question the round-3 scorecard lost on it.
+    //
+    // The test above passed throughout, because it calls `premiseSentence` with a delta of
+    // EXACTLY zero. Nothing drove a sub-precision but non-zero difference through the builder,
+    // and that is the whole defect: 0.0179 bpm is not zero, so the pack said resting heart rate
+    // was "higher, as described" and set `as_described` to 1 for a change of two hundredths of
+    // a beat. These three tests take the full path.
+    @Test
+    func aSubPrecisionDifferenceMatchesTheUnchangedReferencePack() throws {
+        let section = try #require(unchangedPack().section(.comparison))
+        #expect(section.content == "From 24 August to 6 September: "
+            + "Resting heart rate averaged 61.7 bpm across 12 of 14 days. "
+            + "The difference is less than a tenth of a beat per minute: unchanged. "
+            + "Resting heart rate did not change at the precision shown, "
+            + "so it was not higher as described. "
+            + "Heart rate variability averaged 42 ms across 12 of 14 days. "
+            + "The difference is less than one millisecond: unchanged. "
+            + "Heart rate variability did not change at the precision shown, "
+            + "so it was not lower as described.")
+        #expect(section.tokenCount == 116, "the reference pack's own count")
+    }
+
+    @Test
+    func neitherDescribedDirectionIsConfirmedByADifferenceThatRoundsAway() throws {
+        let values = try #require(unchangedPack().section(.comparison)).values
+        // 0 for both: the person said one went up and the other down, and neither did at the
+        // precision shown. This was 1 and 1.
+        #expect(values["resting_heart_rate.as_described"] == 0)
+        #expect(values["hrv_sdnn.as_described"] == 0)
+
+        // The mirror still carries the difference at full precision — it is withheld from the
+        // WORDS, not from the data.
+        let rhr = try #require(values["resting_heart_rate.delta"] ?? nil)
+        let hrv = try #require(values["hrv_sdnn.delta"] ?? nil)
+        #expect(abs(rhr - 0.017857142857138797) < 1e-9)
+        #expect(abs(hrv - 0.40238095238095895) < 1e-9)
+    }
+
+    @Test
+    func noPercentageIsGivenForADifferenceThatRoundsAway() throws {
+        // The reference pack carries no delta_pct for either measurement, while
+        // compare_stated_measurements_diagnosis.json carries one for both: "+0.0%" beside
+        // "unchanged" is the contradiction sub_precision exists to prevent.
+        let values = try #require(unchangedPack().section(.comparison)).values
+        #expect(values.keys.contains("resting_heart_rate.delta_pct") == false)
+        #expect(values.keys.contains("hrv_sdnn.delta_pct") == false)
     }
 
     // MARK: The route sentence

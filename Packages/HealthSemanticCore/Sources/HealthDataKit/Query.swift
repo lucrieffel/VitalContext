@@ -113,6 +113,19 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     /// question asked about these bands and not about everything between them.
     public var bands: [GroupBand]
 
+    /// Groups by the calendar rather than by a second measurement. (contract CTX-46)
+    ///
+    /// "How did my average sleep onset on weekends compare with weekdays?" names ONE measurement
+    /// and has no grouping series at all: the groups are Monday to Friday and Saturday and
+    /// Sunday, whatever `week_start` is. `buckets` is 2 and `bands` is empty.
+    ///
+    /// `metric` is set to the TARGET in this mode rather than made optional. The contract says
+    /// metric is absent, and optional would say so in the type — but `stratifyBy.metric` is read
+    /// by callers outside this package, including the app, and making it optional would stop
+    /// their builds. Those callers fetch that series and pass it as `grouping:`; the pack ignores
+    /// it in this mode, so the cost is one redundant query and never a wrong answer.
+    public var dayOfWeek: Bool
+
     /// How far the grouping measurement is offset from the target, in days.
     ///
     /// 0 pairs them on the same calendar day, which is right for most questions because sleep
@@ -122,15 +135,37 @@ public struct StratificationSpec: Codable, Sendable, Equatable {
     /// sleep dated D against the workout dated D-1, so -1.
     public var lagDays: Int
 
-    public init(metric: HealthMetric, buckets: Int = 3, bands: [GroupBand] = [], lagDays: Int = 0) {
+    public init(
+        metric: HealthMetric,
+        buckets: Int = 3,
+        bands: [GroupBand] = [],
+        dayOfWeek: Bool = false,
+        lagDays: Int = 0
+    ) {
         self.metric = metric
         self.buckets = buckets
         self.bands = bands
+        self.dayOfWeek = dayOfWeek
         self.lagDays = lagDays
     }
 
     /// True when the groups come from the question's own numbers rather than from ranking.
-    public var isBandBased: Bool { !bands.isEmpty }
+    public var isBandBased: Bool { !bands.isEmpty && !dayOfWeek }
+
+    /// Decoded tolerantly, because a stored plan predates `dayOfWeek` and `bands`.
+    ///
+    /// The synthesised decoder requires every non-optional key, so adding one would make every
+    /// plan already in `query_runs` fail to decode — and the point of bumping the schema
+    /// additively was that 1.0.0 runs stay readable beside 1.1.0 ones. Absent means false, which
+    /// is what every plan written before this was.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        metric = try container.decode(HealthMetric.self, forKey: .metric)
+        buckets = try container.decodeIfPresent(Int.self, forKey: .buckets) ?? 3
+        bands = try container.decodeIfPresent([GroupBand].self, forKey: .bands) ?? []
+        dayOfWeek = try container.decodeIfPresent(Bool.self, forKey: .dayOfWeek) ?? false
+        lagDays = try container.decodeIfPresent(Int.self, forKey: .lagDays) ?? 0
+    }
 }
 
 /// What a several-measurement pack says it cannot do. (contract CTX-40, CTX-41)
@@ -197,6 +232,14 @@ public struct QueryPlan: Codable, Sendable, Equatable {
     /// asked, because a value the plan did not ask for is a builder defect.
     public var reportsZeroAndMissing: Bool?
 
+    /// True when the primary window is a calendar period that has not finished.
+    ///
+    /// Only a "this <unit>" question under a calendar basis can set it: "this month" asked on
+    /// 20 September covers twenty days, and a pack that does not say so reports a fifth of a
+    /// month as a month. Nil on every trailing window, on a previous whole unit, and on a row
+    /// logged before the field existed. (contract R02, guard partialPeriod; PeriodBasis)
+    public var periodIsPartial: Bool?
+
     public init(
         question: String,
         operation: PlanOperation,
@@ -212,7 +255,8 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         grain: PeriodGrain? = nil,
         described: [HealthMetric: String]? = nil,
         declines: DeclineRoute? = nil,
-        reportsZeroAndMissing: Bool? = nil
+        reportsZeroAndMissing: Bool? = nil,
+        periodIsPartial: Bool? = nil
     ) {
         self.question = question
         self.operation = operation
@@ -229,6 +273,7 @@ public struct QueryPlan: Codable, Sendable, Equatable {
         self.described = described
         self.declines = declines
         self.reportsZeroAndMissing = reportsZeroAndMissing
+        self.periodIsPartial = periodIsPartial
     }
 
     /// The measurements this plan covers, in order, whether or not it names several.

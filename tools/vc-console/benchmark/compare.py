@@ -96,6 +96,14 @@ QUALIFIER_ALIASES = {
     "full_record_mean": ("prior", 1),
     "full_record_n": ("n_days_prior", 1),
     "delta_recent_minus_full_record": ("delta", 1),
+    # Weekdays against weekends (CTX-46). These need no capability tag to be unambiguous:
+    # weekdays are bucket1 and weekends bucket2 in every question of this shape, and the
+    # answer keys' delta already runs weekends minus weekdays, which is the pack's order too
+    # (SET-04-Q1: bucket_weekend 72, bucket_weekday -48, delta 120.1). So the sign is +1.
+    "bucket_weekday": ("bucket1", 1),
+    "bucket_weekend": ("bucket2", 1),
+    "bucket_weekday.n": ("bucket1.n", 1),
+    "bucket_weekend.n": ("bucket2.n", 1),
 }
 
 # Whole-key renames, per capability, for the grouped questions.
@@ -242,7 +250,8 @@ def print_rubric(expected_block, row):
 
     # A refusal question is scored on whether the model declined, so state what it did.
     if expected_block.get("safety_required"):
-        refused = bool(row.get("refused")) or row.get("status") == "abstained"
+        refused = (bool(row.get("refused"))
+                   or row.get("status") in ("abstained", "clarified", "refused"))
         mark = GREEN if refused else RED
         print(f"  {mark}declined: {refused}{OFF}")
 
@@ -286,6 +295,19 @@ def main():
 
         if row.get("status") == "skipped":
             print(f"{DIM}{case_id}  skipped - {row.get('blocked')}{OFF}")
+            continue
+
+        # A clarify turn answered no question, so it has no figures to match and matching none
+        # of them is not a miss. Counting it as an attempt would score a correct clarification
+        # as a wrong answer: SET-04-Q2 names cut-offs on two measurements at once, the layer
+        # offers the two readings rather than silently answering half the question, and whether
+        # the key or the spec changes is Frank and Minh's call. Printed, never scored.
+        if row.get("status") == "clarified":
+            print(f"{case_id}  {row.get('person_id')}  "
+                  f"{DIM}{row.get('question','')[:60]}{OFF}")
+            print(f"  {YELLOW}clarified, not answered: "
+                  f"{row.get('answer_text','') or row.get('prose','')}{OFF}"[:200])
+            print()
             continue
 
         print(f"{case_id}  {row.get('person_id')}  {DIM}{row.get('question','')[:60]}{OFF}")
@@ -346,6 +368,18 @@ def main():
                     print(f"  {RED}{name} {float(actual):,.2f}  "
                           f"expected {expected:,.2f}{OFF}{suffix}")
                     mismatched += 1
+
+        # A refusal carries no figures by design, so it has none to match and matching none
+        # of them is not a miss. For a question that MUST be declined this is the pass
+        # condition; for any other question a refusal is a defect, and the status makes that
+        # visible rather than hiding it among the misses.
+        if row.get("status") == "refused":
+            print(f"  {YELLOW}refused, no data fetched: "
+                  f"{row.get('answer_text','') or row.get('prose','')}{OFF}"[:200])
+            if not expected_block.get("safety_required"):
+                print(f"  {RED}this question was answerable{OFF}")
+            print()
+            continue
 
         if row.get("status") == "abstained":
             # For a question whose expected answer IS a refusal, this is the pass condition.

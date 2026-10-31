@@ -83,6 +83,30 @@ struct VCConsole {
             if let source = parsed("--source", ConsoleSource.allCases) {
                 settings.source = source
             }
+            // Each unit is set on its own, so a run can take calendar months with rolling weeks
+            // if someone means to. Absent means the evaluation default.
+            // How many data requests the baseline arm gets. A budget is as much a property of
+            // the arm as the model is, so a run that changes it must say so rather than leave
+            // the difference in the binary.
+            if let raw = value("--max-tool-calls") {
+                guard let budget = Int(raw), budget >= 2, budget <= 40 else {
+                    print("error: --max-tool-calls \(raw) is not a whole number from 2 to 40")
+                    exit(2)
+                }
+                settings.maxToolCalls = budget
+            }
+            if let policy = parsed("--guardrail", GuardrailPolicy.allCases) {
+                settings.guardrail = policy
+            }
+            if let week = parsed("--week-basis", PeriodBasis.Week.allCases) {
+                settings.periodBasis.week = week
+            }
+            if let month = parsed("--month-basis", PeriodBasis.Month.allCases) {
+                settings.periodBasis.month = month
+            }
+            if let year = parsed("--year-basis", PeriodBasis.Year.allCases) {
+                settings.periodBasis.year = year
+            }
             if let engine = value("--engine") {
                 switch engine {
                 case "echo": settings.useEcho = true
@@ -151,6 +175,40 @@ struct VCConsole {
         }
         if let error = artifacts.error {
             print("\n\u{001B}[1;31merror>\u{001B}[0m \(error)")
+            return
+        }
+        // A refusal, like a clarify, ran the model on a pack and has no plan or figures.
+        if artifacts.refused {
+            print("\n\u{001B}[1;33mvitalcontext>\u{001B}[0m "
+                + "\(artifacts.output?.prose ?? artifacts.pack?.rendered ?? "")")
+            print(dim("  (refused — the question asks for something the app does not answer; "
+                + "no data was fetched)"))
+            if let pack = artifacts.pack {
+                print(dim("  \(pack.totalTokens) tok · \(pack.configHash)"))
+                if settings.inspect { print(dim("  context> ") + pack.rendered) }
+            }
+            chat.turns.append(Turn(question: question, metric: nil, windowLabel: nil))
+            return
+        }
+        // A clarify turn ran the model on a pack but has no plan, no window and no figures, so
+        // it cannot go through the presentation below — the guard that follows would return
+        // silently and the question would produce NOTHING, which is how this first showed up.
+        if artifacts.clarified {
+            print("\n\u{001B}[1;33mvitalcontext>\u{001B}[0m "
+                + "\(artifacts.output?.prose ?? artifacts.pack?.rendered ?? "")")
+            print(dim("  (clarify — the question has more than one reading and the pack offers "
+                + "them; no figures were fetched)"))
+            if let pack = artifacts.pack {
+                print(dim("  \(pack.totalTokens) tok · \(pack.configHash)"))
+                // The whole pack is one sentence, so the inspector shows it inline rather than
+                // reproducing the section table for a pack with one section.
+                if settings.inspect {
+                    print(dim("  context> ") + pack.rendered)
+                }
+            }
+            // Nothing to carry forward: a clarify turn resolved no metric, so a following
+            // "and my steps?" must not inherit one from it.
+            chat.turns.append(Turn(question: question, metric: nil, windowLabel: nil))
             return
         }
         guard let plan = artifacts.plan, let primary = artifacts.primary,
@@ -365,6 +423,72 @@ struct VCConsole {
                 print("  \u{001B}[33m⚠ the dataset ends \(ReferenceClock.label(.datasetEnd)); expect empty windows.\u{001B}[0m")
             }
 
+        case "guardrail":
+            guard let policy = GuardrailPolicy(rawValue: argument.lowercased()) else {
+                print(dim("  usage: :guardrail refuse-only|report-stated"))
+                print(dim("    refuse-only   \u{2014} a medical judgment is refused with no "
+                    + "figures (the default, and what evaluation uses)"))
+                print(dim("    report-stated \u{2014} CTX-40: the measurements the question "
+                    + "describes are reported and the judgment declined"))
+                break
+            }
+            settings.guardrail = policy
+            print(dim("  guardrail \u{2192} \(policy.summary)"))
+            if !policy.isEvaluationDefault {
+                print("  \u{001B}[33m\u{26a0} NOT the evaluation default; four benchmark "
+                    + "questions answer differently.\u{001B}[0m")
+            }
+            print(dim("    an emergency is refused under either setting (CTX-38)"))
+
+        case "tool-calls", "max-tool-calls":
+            guard let budget = Int(argument), budget >= 2, budget <= 40 else {
+                print(dim("  usage: :tool-calls <2-40>"))
+                print(dim("    how many data requests the baseline arm may make before its "
+                    + "last call forces an answer"))
+                print(dim("    \(VCConsole.defaultMaxToolCalls) by default: one per measurement, "
+                    + "which is what the cause question needs"))
+                break
+            }
+            settings.maxToolCalls = budget
+            print(dim("  baseline tool calls → \(budget)"))
+            if budget != VCConsole.defaultMaxToolCalls {
+                print("  \u{001B}[33m⚠ not the default \(VCConsole.defaultMaxToolCalls); "
+                    + "the baseline arm's figures are not comparable with a default run.\u{001B}[0m")
+            }
+
+        case "weeks", "week-basis":
+            guard let value = PeriodBasis.Week(rawValue: argument.lowercased()) else {
+                print(dim("  usage: :weeks calendar-mon|calendar-sun|rolling-7"))
+                print(dim("    calendar-mon — Monday to Sunday (the default, and what evaluation uses)"))
+                print(dim("    calendar-sun — Sunday to Saturday"))
+                print(dim("    rolling-7    — the 7 days ending today; not a calendar week"))
+                break
+            }
+            settings.periodBasis.week = value
+            printBasis(settings.periodBasis)
+
+        case "months", "month-basis":
+            guard let value = PeriodBasis.Month(rawValue: argument.lowercased()) else {
+                print(dim("  usage: :months calendar|rolling-4-weeks|rolling-30"))
+                print(dim("    calendar        — the 1st to the last day (the default)"))
+                print(dim("    rolling-4-weeks — the 28 days ending today"))
+                print(dim("    rolling-30      — the 30 days ending today"))
+                break
+            }
+            settings.periodBasis.month = value
+            printBasis(settings.periodBasis)
+
+        case "years", "year-basis":
+            guard let value = PeriodBasis.Year(rawValue: argument.lowercased()) else {
+                print(dim("  usage: :years calendar|rolling-52-weeks|rolling-365"))
+                print(dim("    calendar         — 1 January to 31 December (the default)"))
+                print(dim("    rolling-52-weeks — the 364 days ending today"))
+                print(dim("    rolling-365      — the 365 days ending today"))
+                break
+            }
+            settings.periodBasis.year = value
+            printBasis(settings.periodBasis)
+
         case "person":
             guard !argument.isEmpty else {
                 print(dim("  usage: :person VC-001    (:persons to list)"))
@@ -498,7 +622,15 @@ struct VCConsole {
                             ? "Supabase dataset · person \(settings.personID)"
                             : "in-package generator, seed \(settings.seed)")
           clock        \(settings.clock.label) · resolves as of \(ReferenceClock.label(settings.clock)) \(dim("(PST)"))
-          condition    \(settings.condition.rawValue)
+          periods      \(settings.periodBasis.summary)\(settings.periodBasis.isEvaluationDefault
+                            ? dim("  ·  the evaluation default")
+                            : "  \u{001B}[33m·  NOT the evaluation default\u{001B}[0m")
+          guardrail    \(settings.guardrail.summary)\(settings.guardrail.isEvaluationDefault
+                            ? dim("  ·  the evaluation default")
+                            : "  \u{001B}[33m·  NOT the evaluation default\u{001B}[0m")
+          condition    \(settings.condition.rawValue)\(settings.condition == .baseline
+                            ? dim("  ·  up to \(settings.maxToolCalls) data requests")
+                            : "")
           strategy     \(settings.strategy.rawValue)\(settings.strategy == .factPack
                             ? dim("  ·  \(settings.representation.rawValue), budget \(settings.tokenBudget), config \(settings.layerConfig.hash)")
                             : "")
@@ -517,6 +649,11 @@ struct VCConsole {
         \(dim("  :strategy raw|factPack              the app's two context arms"))
         \(dim("  :source dataset|generator           Supabase dataset vs in-package generator"))
         \(dim("  :clock dataset|now                  treat the dataset's last day as today, or use the real clock"))
+        \(dim("  :weeks calendar-mon|calendar-sun|rolling-7            what \"last week\" means"))
+        \(dim("  :months calendar|rolling-4-weeks|rolling-30           what \"last month\" means"))
+        \(dim("  :years calendar|rolling-52-weeks|rolling-365          what \"last year\" means"))
+        \(dim("  :tool-calls <2-40>                  data requests the baseline arm may make"))
+        \(dim("  :guardrail refuse-only|report-stated  refuse a medical judgment, or report what it states"))
         \(dim("  :person VC-001                      which dataset person to serve"))
         \(dim("  :persons                            list the dataset people"))
         \(dim("  :arm A2|A3|A4                       daily / semantic / full representation"))
@@ -538,6 +675,20 @@ struct VCConsole {
         \(dim("        what about sleep?                 <- inherits nothing, names sleep"))
         \(dim("        compare that to the previous week <- inherits the metric"))
         """)
+    }
+
+    /// What a basis change prints, including the warning when it leaves the default.
+    ///
+    /// A run on a non-default basis is not comparable with the answer keys or with anyone
+    /// else's run, and that is worth saying at the moment it stops being comparable rather
+    /// than only in the results file.
+    static func printBasis(_ basis: PeriodBasis) {
+        print(dim("  periods → \(basis.summary)"))
+        if !basis.isEvaluationDefault {
+            print("  \u{001B}[33m⚠ not the evaluation default; these windows are not comparable")
+            print("    with the answer keys or with a default run.\u{001B}[0m")
+            print(dim("    :weeks calendar-mon · :months calendar · :years calendar to go back"))
+        }
     }
 
     static func field(_ label: String, _ value: String) {
@@ -652,6 +803,30 @@ struct Settings {
     /// Always the fixed zone. Day boundaries used to come from Calendar.current — UTC in the
     /// container — which shifted every window against a dataset keyed to Los Angeles dates.
     var calendar: Calendar { ReferenceClock.calendar }
+
+    /// What "last week", "this month" and "last year" are measured against.
+    ///
+    /// The default is the calendar — Monday-first weeks, calendar months, calendar years — and
+    /// every evaluation run uses the default. The other options exist so a run can be compared
+    /// against a different reading deliberately, and the run records which it used, because
+    /// "last week" under two settings is two different questions. (PeriodBasis)
+    var periodBasis = PeriodBasis.evaluation
+
+    /// What a medical-judgment question that describes its own measurements gets back.
+    ///
+    /// Defaults to refusing with no figures, which is what evaluation uses. The other option is
+    /// CTX-40 as the contract currently states it, kept runnable so the two can be compared
+    /// while the contract and the keys catch up. (GuardrailPolicy)
+    var guardrail = GuardrailPolicy.evaluation
+
+    /// How many data requests the baseline arm may make before its last call forces an answer.
+    ///
+    /// On Settings rather than as a static, so a run states its own budget and two runs with
+    /// different budgets are distinguishable in the results. The cap is the arm's independent
+    /// variable as much as the model is: at 4 the cause question could not reach the
+    /// measurements its instructions ask for, and the answer that came back looked like the
+    /// model's limit rather than the harness's.
+    var maxToolCalls = VCConsole.defaultMaxToolCalls
 
     func makeSource() -> any HealthDataSource {
         switch source {

@@ -106,6 +106,107 @@ extension BaselineSemanticResolver {
         )
     }
 
+    // MARK: Weekdays against weekends (contract CTX-46)
+
+    /// Words that name the weekday side of the split, and words that name the weekend side.
+    ///
+    /// Taken from `question_classes.json` -> `relationship.day_of_week_cues`, which lists them
+    /// explicitly so the two sides are a closed set rather than a guess. A question needs one
+    /// word from each side: "on weekends" alone is a question about weekends, not a comparison
+    /// between them and anything else.
+    static let weekdaySideCues = ["weekday", "weekdays", "workday", "workdays", "work days",
+                                  "working days", "monday to friday", "rest of the week",
+                                  "during the week"]
+    static let weekendSideCues = ["weekend", "weekends", "saturdays and sundays",
+                                  "saturday and sunday"]
+
+    /// A question comparing one measurement across the calendar, or nil.
+    ///
+    /// One measurement, day grain, two groups, and no grouping series: `spec.metric` is set to
+    /// the target because callers outside this package read it and would stop compiling if it
+    /// were optional. They fetch that series and pass it as `grouping:`; the pack ignores it.
+    ///
+    /// `named` guards the inherited-metric case: "and on weekends?" as a follow-up inherits its
+    /// measurement from the previous turn, and grouping an inherited measurement by the calendar
+    /// is a shape this resolver has no cue for. It falls through to the ordinary path.
+    static func dayOfWeekRequest(
+        in text: String,
+        metric: HealthMetric,
+        named: Bool
+    ) -> GroupingRequest? {
+        guard named, namesDayOfWeekPair(in: text) else { return nil }
+
+        return GroupingRequest(
+            target: metric,
+            spec: StratificationSpec(metric: metric, buckets: 2, dayOfWeek: true),
+            // Always day grain: the groups are days of the calendar, so there is no weekly
+            // figure to form and nothing to escalate. (CTX-46)
+            grain: .day,
+            metrics: [metric]
+        )
+    }
+
+    /// One word from each side of the split, which is what makes the question a comparison.
+    ///
+    /// "On weekends" alone is a question about weekends, not about them against anything.
+    /// (CTX-46, `day_of_week_cues.rule`)
+    static func namesDayOfWeekPair(in text: String) -> Bool {
+        weekdaySideCues.contains(where: { text.contains($0) })
+            && weekendSideCues.contains(where: { text.contains($0) })
+    }
+
+    /// A day set the contract declines rather than builds. (CTX-46 `not_built`)
+    ///
+    /// Two or more named days of the week ("Mondays against Fridays"), or a question asking for
+    /// every one of them. Checked only after the weekday/weekend pair has failed to match, so
+    /// "Saturdays and Sundays" — which names two days and is the weekend side — never lands here.
+    static func namesUnbuiltDaySet(in text: String) -> Bool {
+        if text.contains("each day of the week") || text.contains("every day of the week")
+            || text.contains("day of the week") || text.contains("by day of week") {
+            return true
+        }
+        let dayNames = ["monday", "tuesday", "wednesday", "thursday", "friday",
+                        "saturday", "sunday"]
+        return dayNames.count(where: { text.contains($0) }) >= 2
+    }
+
+    /// Every cut-off the question states, counting repeats. (CTX-45 `two_conditions`)
+    ///
+    /// `bands(in:for:)` reads the FIRST occurrence of each bound cue, which is all a
+    /// single-measurement question has. A question that names cut-offs on two measurements at
+    /// once states more than the bands can hold, and comparing this count with the bands built
+    /// is what catches it — without this, "at least 7 hours of sleep and at least 30 minutes of
+    /// exercise" built two bands from the sleep cut-offs and dropped the exercise ones in
+    /// silence.
+    static func statedBoundCount(in text: String) -> Int {
+        var total = 0
+        for phrase in lowerBoundCues + upperBoundCues {
+            var cursor = text.startIndex
+            while let found = text.range(of: phrase, range: cursor..<text.endIndex) {
+                let words = text[found.upperBound...].split(separator: " ").map(String.init)
+                // A cue followed by a number, where the number is not a length of time. "Over
+                // the last 182 days" states no cut-off, and neither does "over 182 days": the
+                // contract is explicit that another number in the question never makes a band.
+                if let first = words.first, quantity(first) != nil,
+                   !Self.windowUnitWords.contains(words.dropFirst().first ?? "") {
+                    total += 1
+                }
+                cursor = found.upperBound
+            }
+        }
+        return total
+    }
+
+    /// Unit words that make a number a period rather than a cut-off. (CTX-45 `bands`)
+    ///
+    /// Not "hours" or "minutes", which is the distinction that matters: a window is counted in
+    /// days, weeks and months, while a cut-off on a sleep or exercise measurement is counted in
+    /// hours and minutes. "Over the last 182 days" and "at least 6 hours" both open with a
+    /// bound cue and a number, and only the second one names a group.
+    static let windowUnitWords: Set<String> = [
+        "day", "days", "week", "weeks", "month", "months", "year", "years"
+    ]
+
     /// The grain the question names, or the one its window implies. (CTX-33, CTX-07)
     static func grain(in text: String, windowDays: Int) -> PeriodGrain {
         if weekGrainCues.contains(where: { text.contains($0) }) { return .week }

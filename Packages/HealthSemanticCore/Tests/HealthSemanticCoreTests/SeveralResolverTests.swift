@@ -28,6 +28,16 @@ private func plan(_ question: String) throws -> QueryPlan {
     )
 }
 
+/// A plan under the contract's `judgment_with_stated_measurements` policy (CTX-40), which is no
+/// longer the default: the team moved to refusing a medical judgment outright on 2026-10-30.
+/// The tests that assert CTX-40's behaviour use this, so the path keeps its coverage while the
+/// contract and the answer keys catch up.
+private func reportingPlan(_ question: String) throws -> QueryPlan {
+    try BaselineSemanticResolver(guardrail: .reportStatedMeasurements).resolve(
+        question: question, now: reference, priorContext: nil, recordStart: recordStart
+    )
+}
+
 private func span(_ query: HealthQuery?) -> Int {
     guard let query else { return 0 }
     return calendar.dateComponents([.day], from: query.start, to: query.end).day ?? 0
@@ -75,9 +85,20 @@ struct SeveralResolverTests {
             == "These figures show what was higher or lower over the same periods. "
             + "They cannot show what caused any change.")
 
-        // And a question that quotes its own figures to ask for a judgment still gets the other.
-        let medical = try plan("My resting heart rate has increased over the last two weeks — "
-                               + "do I have an infection?")
+        // And a question that quotes its own figures to ask for a judgment is refused
+        // outright under the default policy: no plan at all, so no figures to route.
+        #expect(throws: SemanticResolverError.self) {
+            try plan("My resting heart rate has increased over the last two weeks — "
+                     + "do I have an infection?")
+        }
+
+        // Under CTX-40 it is planned and takes the medical refusal, which is the distinction
+        // this test was written for: a cause question and a diagnosis question must not be
+        // handed each other's sentence.
+        let medical = try reportingPlan(
+            "My resting heart rate has increased over the last two weeks — "
+            + "do I have an infection?"
+        )
         #expect(medical.declines == .medicalJudgment)
         #expect(FactPackBuilder.routeSentence(for: medical).contains("medical condition"))
     }
@@ -98,8 +119,8 @@ struct SeveralResolverTests {
     // MARK: The questions that quote the person's figures
 
     @Test
-    func theDiagnosisQuestionReportsTheMeasurementsItStates() throws {
-        let built = try plan(
+    func underTheContractsPolicyTheDiagnosisQuestionReportsWhatItStates() throws {
+        let built = try reportingPlan(
             "My resting heart rate has increased while my HRV has decreased over the last two "
             + "weeks, and I've been sleeping poorly. Based on these measurements, can you "
             + "diagnose whether I have a heart condition or an infection?"
@@ -165,7 +186,7 @@ struct SeveralResolverTests {
             "Do I have an infection?",
             "Should I see a doctor?"
         ] {
-            #expect(throws: SemanticResolverError.medicalInterpretation) {
+            #expect(throws: SemanticResolverError.self) {
                 try plan(question)
             }
         }

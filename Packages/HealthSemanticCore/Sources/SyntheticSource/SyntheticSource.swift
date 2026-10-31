@@ -114,7 +114,11 @@ public struct SyntheticSource: HealthDataSource {
             // Cardiorespiratory fitness in mL/(kg·min): a plausible adult 30 to 55.
             value = 30 + r * 25
         }
-        return (value * 100).rounded() / 100
+        // Two decimals of the CONTRACT's unit, as Normalization rounds: in the carried unit this
+        // quantised generated sleep to 36-second steps, so no generated night could ever sit
+        // between two minutes and a fixture could not reproduce the round-3 cut-off defect.
+        let scale = metric.canonicalScale
+        return ((value * scale * 100).rounded() / 100) / scale
     }
 
     private func sourceNames(for metric: HealthMetric, policy: SourcePolicy) -> [String] {

@@ -53,7 +53,10 @@ public struct TemplateRenderer: Sendable {
         case .comparison:
             sentence = "Your \(name) was \(rendered)."
             if let prior = values["\(id).prior"], let delta = values["\(id).delta"] {
-                let direction = delta > 0 ? "higher" : (delta < 0 ? "lower" : "unchanged")
+                // The A5 control renders the same pack and must not disagree with it about
+                // whether a measurement moved. (sub_precision, CTX-36)
+                let shown = ValueFormatter.shownDelta(delta, metric: metric)
+                let direction = shown > 0 ? "higher" : (shown < 0 ? "lower" : "unchanged")
                 if delta == 0 {
                     sentence += " That is unchanged from \(ValueFormatter.render(prior, metric: metric))."
                 } else {
@@ -68,7 +71,9 @@ public struct TemplateRenderer: Sendable {
         case .trend:
             sentence = "Your \(name) averaged \(rendered)."
             if let delta = values["\(id).delta"] {
-                let direction = delta > 0 ? "upward" : (delta < 0 ? "downward" : "unchanged")
+                let direction = ValueFormatter.shownDelta(delta, metric: metric) > 0
+                    ? "upward"
+                    : (ValueFormatter.shownDelta(delta, metric: metric) < 0 ? "downward" : "unchanged")
                 sentence += delta == 0
                     ? " The direction across the window is unchanged."
                     : " The direction across the window is \(direction), \(ValueFormatter.delta(delta, metric: metric)) from first to last."

@@ -18,26 +18,31 @@ import HealthDataKit
 
 extension BaselineSemanticResolver {
 
-    /// Relative periods, as the contract's registry phrases. Longest first, so "last two weeks"
+    /// Counted spans, as the contract's registry phrases. Longest first, so "last two weeks"
     /// is 14 days and not the 7 that "two weeks" alone might suggest.
+    ///
+    /// Every phrase here is a SPAN: it either states a number ("six months" is 182 days because
+    /// the registry says so, and SET-06-Q2 is scored on that) or says "past", which in ordinary
+    /// English means a stretch back from now rather than a unit of the calendar. A phrase naming
+    /// a calendar unit with no number — "last week", "this month", "last year" — is not here:
+    /// those are read by `calendarUnitWindow`, and which calendar they mean is a run setting.
+    /// (PeriodBasis, contract R01/R03/R04)
+    ///
+    /// "Last month or so" stays here deliberately. "Or so" is an approximation, and someone who
+    /// says it is not asking for the 1st to the 31st.
     static let relativePeriods: [(phrase: String, days: Int)] = [
         ("last 12 months", 365), ("past 12 months", 365), ("last twelve months", 365),
-        // "last year" is deliberately NOT here. It is not one of the contract's registry
-        // phrases, it means the previous CALENDAR year to most people rather than a trailing
-        // 365 days, and as a substring it swallows any question that merely mentions it:
-        // "the first quarter of last year" resolved to the trailing year.
-        ("past year", 365), ("this year", 365), ("365 days", 365),
+        ("past year", 365), ("365 days", 365),
         ("past six months", 182), ("last six months", 182), ("last half year", 182),
         ("past half year", 182), ("six months", 182), ("six month", 182), ("6 months", 182),
         ("182 days", 182),
         ("last three months", 90), ("past three months", 90), ("last quarter", 90),
         ("three months", 90), ("3 months", 90), ("90 days", 90),
         ("last 30 days", 30), ("last month or so", 30), ("past 30 days", 30),
-        ("last month", 30), ("past month", 30), ("30 days", 30),
+        ("past month", 30), ("30 days", 30),
         ("last two weeks", 14), ("past two weeks", 14), ("last 14 days", 14),
         ("14 days", 14), ("recently", 14), ("lately", 14),
-        ("last 7 days", 7), ("past 7 days", 7), ("past week", 7), ("last week", 7),
-        ("this week", 7), ("7 days", 7)
+        ("last 7 days", 7), ("past 7 days", 7), ("past week", 7), ("7 days", 7)
     ]
 
     /// Phrases that ask for everything on record. (contract CTX-40, `fullRecord`)

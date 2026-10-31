@@ -68,6 +68,16 @@ public struct GroupedPeriod: Sendable, Equatable {
     public var missesGroupingDays: Bool {
         groupingDaysObserved < dayCount
     }
+
+    /// True when the target is recorded on less than half this period's days. (`n_periods_thin`)
+    ///
+    /// A week whose sleep was recorded on three of seven nights is still groupable — the rule
+    /// asks only for at least one — but its figure rests on three nights, and the limitations
+    /// section says how many such periods there are. Only the TARGET counts here: a period
+    /// whose grouping measurement has a gap was already left out. (CTX-42 `thin_periods`)
+    public var isThinlyRecorded: Bool {
+        dayCount > 0 && targetDaysObserved * 2 < dayCount
+    }
 }
 
 public enum GroupedPeriods {
@@ -145,6 +155,32 @@ public enum GroupedPeriods {
                     targetDaysObserved: targetValues.count
                 )
             }
+        }
+    }
+
+    /// One period per day of the window, carrying the target alone. (contract CTX-46)
+    ///
+    /// A day-of-week question has no grouping measurement to pair with — "how did my average
+    /// sleep onset on weekends compare with weekdays?" names one — so `build` cannot be used:
+    /// it keys every period on having both. The groups come from the dates themselves, and a
+    /// day with no value is left out of its group and counted, which needs the day present in
+    /// the list rather than dropped from it.
+    ///
+    /// `grouping` is nil throughout, so these periods are deliberately never `isGroupable`:
+    /// nothing here should reach the tercile or band path.
+    public static func dailyPeriods(target: HealthResult, calendar: Calendar) -> [GroupedPeriod] {
+        let byDay = dailyValues(target, calendar: calendar)
+        return windowDays(target.interval, calendar: calendar).map { day in
+            let value = byDay[day] ?? nil
+            return GroupedPeriod(
+                start: day,
+                endInclusive: day,
+                target: value,
+                grouping: nil,
+                dayCount: 1,
+                groupingDaysObserved: 0,
+                targetDaysObserved: value == nil ? 0 : 1
+            )
         }
     }
 

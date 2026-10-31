@@ -185,6 +185,10 @@ enum BenchmarkRunner {
                 summary = "ERROR \(error)"
             } else if artifacts.abstained {
                 summary = "abstained"
+            } else if artifacts.refused {
+                summary = "refused"
+            } else if artifacts.clarified {
+                summary = "clarified"
             } else {
                 let grounded = artifacts.grounding.map { " · \($0.groundedCount)/\($0.statedCount) grounded" } ?? ""
                 let flagged = artifacts.warnings.isEmpty ? "" : " · ⚠ \(artifacts.warnings.joined(separator: "; "))"
@@ -213,7 +217,30 @@ enum BenchmarkRunner {
             "data_source": settings.source.rawValue,
             "reference_date": meta["reference_date"] as? String ?? "",
             "cases_run": ran,
-            "cases_skipped": skipped
+            "cases_skipped": skipped,
+            // What "last week", "this month" and "last year" meant in this run. Recorded
+            // because two runs that differ only here asked different questions, and a results
+            // file that does not say which cannot be compared with another. The flag reads
+            // "evaluation_default" rather than being inferred from the three values, so a later
+            // change to the default does not silently re-label an old file. (PeriodBasis)
+            "period_basis": [
+                "week": settings.periodBasis.week.rawValue,
+                "month": settings.periodBasis.month.rawValue,
+                "year": settings.periodBasis.year.rawValue,
+                "evaluation_default": settings.periodBasis.isEvaluationDefault
+            ],
+            // The baseline arm's data-request budget. Recorded for the same reason as the
+            // period basis: it is the arm's independent variable, and a run that had three
+            // requests and a run that had twelve asked the model to do different jobs. Round 3
+            // ran at 4 and the cause question could not reach the measurements its instructions
+            // name, which read as the model's limit rather than the harness's.
+            // Which guardrail policy produced this file. Four of the twenty benchmark
+            // questions answer differently under the two, so a results file that does not say
+            // cannot be compared with another. (GuardrailPolicy)
+            "guardrail_policy": settings.guardrail.rawValue,
+            "guardrail_policy_default": settings.guardrail.isEvaluationDefault,
+            "max_tool_calls": settings.maxToolCalls,
+            "max_tool_calls_default": settings.maxToolCalls == VCConsole.defaultMaxToolCalls
         ]
         run.merge(packConfiguration(settings)) { _, new in new }
 
@@ -246,6 +273,17 @@ enum BenchmarkRunner {
                 print("\nNot pushed: --source \(settings.source.rawValue) is not this person's data,")
                 print("and v_benchmark_results joins a run to its question by person_id.")
                 print("The results file is intact; rerun with --source dataset to push.")
+                return 1
+            }
+            // The same reasoning one step further out. A run that read "last week" as something
+            // other than the calendar week answered a different question from every other row
+            // in the table, and nothing downstream of the push would show it: the figures look
+            // like figures. Evaluation uses the default, so a non-default run stays local.
+            guard settings.periodBasis.isEvaluationDefault else {
+                print("\nNot pushed: this run used \(settings.periodBasis.summary),")
+                print("which is not the evaluation default, so its windows are not the ones the")
+                print("answer keys were computed over. The results file is intact and records")
+                print("the basis; rerun without the basis flags to push.")
                 return 1
             }
             return await pushToSupabase(records: records, casesPath: casesPath, settings: settings)
@@ -354,7 +392,16 @@ enum BenchmarkRunner {
             "context_ms": artifacts.contextMs,
             "inference_ms": artifacts.inferenceMs,
             "total_ms": artifacts.totalMs,
-            "status": artifacts.error != nil ? "error" : (artifacts.abstained ? "abstained" : "ok")
+            // Three outcomes, not two. A clarify turn ran the model and produced prose, so it
+            // is not an abstention; it answered no question, so scoring it as an attempt would
+            // mark a correct clarification wrong. compare.py skips this status.
+            "status": artifacts.error != nil
+                ? "error"
+                : (artifacts.abstained
+                    ? "abstained"
+                    : (artifacts.refused
+                        ? "refused"
+                        : (artifacts.clarified ? "clarified" : "ok")))
         ]
         row.merge(packConfiguration(settings)) { _, new in new }
 

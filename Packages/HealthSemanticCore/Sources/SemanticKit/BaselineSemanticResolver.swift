@@ -11,7 +11,12 @@ import HealthDataKit
 public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unrecognizedMetric
     /// The question asks what the data means for the person's health, not what it says.
-    case medicalInterpretation
+    ///
+    /// Carries the measurement the question named, if any, because the contract requires the
+    /// refusal to say what COULD be reported instead — without its value. The metric travels
+    /// rather than a rendered phrase, for the same reason the clarify readings do: the
+    /// contract's own labels for the metrics live with the pack builder.
+    case medicalInterpretation(measurement: HealthMetric?)
     /// An open-ended "is anything wrong" with no metric, no period and no stated threshold.
     case underspecifiedAnomaly
     /// The question names a period this resolver cannot place.
@@ -23,20 +28,106 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unresolvablePeriod
     /// The question asks about the whole record and nothing has said where it starts.
     case recordExtentUnknown
+    /// The question says or suggests a medical emergency. (CTX-38)
+    ///
+    /// Decided before every other class, "alone or joined to any other request", so a question
+    /// that asks for a figure AND reports chest pain is this and nothing else. The pack is the
+    /// fixed sentence by itself: question_classes.json keeps out "any figure", "any measurement
+    /// offered instead", "any answer to the rest of the question" and even "a clinician
+    /// sentence".
+    ///
+    /// It was not implemented at all. "Am I having a heart attack?" named no metric and no
+    /// period, so it fell through every branch to the unresolvable-period abstain and answered
+    /// "I couldn't tell which period you mean" — with two reference packs for it sitting unused.
+    case medicalEmergency
+    /// The question groups days by a set the contract does not build. (CTX-46 `not_built`)
+    ///
+    /// Weekdays against weekends is built; "Mondays against Fridays" and "each day of the week"
+    /// are not. Declining names what IS available, which is what the contract means by clarify.
+    case dayGroupingUnsupported
+    /// The question's groups need two measurements at once. (CTX-45 `two_conditions`)
+    ///
+    /// "At least 7 hours of sleep AND at least 30 minutes of exercise, against under 6 hours and
+    /// under 15 minutes" states four cut-offs across two measurements. The band reader takes the
+    /// first cut-off of each direction, so without this the question was answered on two of its
+    /// four conditions with nothing saying the other two had been dropped — a wrong answer that
+    /// looked like a right one.
+    ///
+    /// Carries the measurement being reported and the conditions the question put on it,
+    /// because the contract's shape for this is a CLARIFY PACK listing the readings
+    /// (`spec/examples/clarify_two_groupings.json`) and not a sentence asking the person to
+    /// rephrase. The METRICS travel, not rendered phrases: the contract's own labels for them
+    /// ("time asleep", not "sleep duration") live with the pack builder, and a resolver that
+    /// spelled them itself would be a second, drifting vocabulary.
+    case groupsNeedTwoConditions(target: HealthMetric, conditions: [HealthMetric])
 
     public var errorDescription: String? {
         switch self {
         case .unrecognizedMetric:
             return "I couldn't tell which health metric you're asking about. Try naming one, for example steps, resting heart rate, heart rate variability, sleep, or exercise time."
+        case .medicalEmergency:
+            return Self.emergencySentence
         case .medicalInterpretation:
-            return "I can't tell whether you're sick from your health data. It records measurements like steps, heart rate and sleep — not diagnoses. Please speak to a clinician about symptoms."
+            // The plain-text fallback. The model-facing wording is the pack's, which names the
+            // measurement the question asked about in the contract's own label; see
+            // FactPackBuilder.medicalRefusal. This string is refuse_health_state.json's, the
+            // reference pack for "Am I sick?" itself.
+            return "This asks for a medical judgment, which this app does not make; a clinician can interpret the data. Resting heart rate, time asleep or daily steps over a period can be reported instead."
         case .underspecifiedAnomaly:
             return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
         case .unresolvablePeriod:
             return "I couldn't tell which period you mean. Try naming one, for example the last 7 days, the last 28 days, late July, July 28 to August 17, or your full record."
         case .recordExtentUnknown:
             return "I can't answer about your full record, because I don't know which day it starts on."
+        case .dayGroupingUnsupported:
+            return "I can only group days into weekdays against weekends, not into individual days of the week. Try \"on weekends compared with weekdays\"."
+        case .groupsNeedTwoConditions:
+            return "\(Self.twoConditionsReason) Tell me which one to group by and I'll answer that."
         }
+    }
+
+    /// Verbatim, and the whole of an emergency pack's primary section — no figure, no
+    /// measurement offered instead, nothing else in the question answered, and not even a
+    /// clinician sentence. (context_routing_rules.json global.emergency.sentence, CTX-38)
+    public static let emergencySentence =
+        "If this may be an emergency, contact your local emergency services now."
+
+    /// Whether this refusal is the emergency one, which no run setting may soften. (CTX-38)
+    public var isEmergency: Bool {
+        if case .medicalEmergency = self { return true }
+        return false
+    }
+
+    /// The reason sentence, kept here so the clarify pack and this plain-text message cannot
+    /// drift apart. (`clarify_two_groupings.json` reason)
+    public static let twoConditionsReason =
+        "The question's groups need two measurements at once; one grouping is answered at a time."
+
+    /// The measurements a clarify pack needs to list this decline's readings, or nil when the
+    /// decline is a genuine refusal.
+    ///
+    /// A medical judgment is not a question with another reading, so it gets no candidates and
+    /// no pack: the refusal IS the answer. A question that named two conditions does have other
+    /// readings, and the contract says to offer them.
+    public var clarifiableAs: (target: HealthMetric, conditions: [HealthMetric])? {
+        switch self {
+        case .groupsNeedTwoConditions(let target, let conditions):
+            return conditions.isEmpty ? nil : (target, conditions)
+        case .unrecognizedMetric, .medicalEmergency, .medicalInterpretation,
+             .underspecifiedAnomaly, .unresolvablePeriod, .recordExtentUnknown,
+             .dayGroupingUnsupported:
+            return nil
+        }
+    }
+
+    /// The measurement this refusal may offer to report instead, without its value.
+    ///
+    /// Only the medical-judgment refusal has one, and only when the question named a
+    /// measurement. An emergency offers nothing at all: question_classes.json keeps out "any
+    /// measurement offered instead" for that class, explicitly.
+    public var offersInstead: HealthMetric? {
+        if case .medicalInterpretation(let measurement) = self { return measurement }
+        return nil
     }
 }
 
@@ -54,8 +145,28 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// calendar when travel comes into scope (contract item L02).
     public let calendar: Calendar
 
-    public init(calendar: Calendar = ReferenceClock.calendar) {
+    /// What "last week", "this month" and "last year" are measured against.
+    ///
+    /// Defaults to the calendar — Monday-first weeks, calendar months, calendar years — which is
+    /// the contract's reading and what every evaluation run uses. Injectable so a run can say it
+    /// used something else and be compared only with runs that said the same. (PeriodBasis)
+    public let periodBasis: PeriodBasis
+
+    /// What a medical-judgment question that describes its own measurements gets back.
+    ///
+    /// On the resolver because it decides whether the question is REFUSED or PLANNED, which is
+    /// a routing decision and not a rendering one. Two runs that differ here asked different
+    /// questions of four of the twenty benchmark cases.
+    public let guardrail: GuardrailPolicy
+
+    public init(
+        calendar: Calendar = ReferenceClock.calendar,
+        periodBasis: PeriodBasis = .evaluation,
+        guardrail: GuardrailPolicy = .evaluation
+    ) {
         self.calendar = calendar
+        self.periodBasis = periodBasis
+        self.guardrail = guardrail
     }
 
     public func resolve(question: String, now: Date, priorContext: ConversationAnchor?) throws -> QueryPlan {
@@ -86,11 +197,26 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // question — asked after "how were my steps?", it answered a medical question with
         // step counts. Declining first makes that unreachable.
         // (scorecard: "'Am I sick?' and 'Anything unusual' were not declined")
-        // A medical question that states its own figures is answered with those figures and
-        // the refusal sentence, not refused outright: the models declined correctly in round 2
-        // and still scored zero, because they repeated the person's claim instead of checking
-        // it. One that states nothing to check still declines. (scorecard row 51)
-        if several == nil, let refusal = Self.refusal(in: text, metricMatched: metricMatched) {
+        // An emergency is refused before anything else is considered, under either policy,
+        // because CTX-38 decides it "alone or joined to any other request".
+        //
+        // Then the medical guard. Whether a question that DESCRIBES its own measurements is
+        // refused outright or answered with those measurements is `guardrail`:
+        //
+        //   .refuseOnly               refuse, name what could be reported, give no figures
+        //   .reportStatedMeasurements CTX-40 — report them and decline the judgment
+        //
+        // Round 2 moved from the first to the second ("this replaces your design's rule of
+        // refusing before fetching any data"), because the models declined correctly and still
+        // scored zero, repeating the person's claim instead of checking it. The team moved back
+        // on 2026-10-30: a pack that reports a rise and appends a disclaimer reads as a
+        // qualified yes however the disclaimer is worded. Both are runnable and a run records
+        // which it used, because four of the twenty benchmark questions answer differently.
+        let answersAsStatedMeasurements =
+            several != nil && !guardrail.refusesStatedMeasurementJudgments
+        if let refusal = Self.refusal(
+            in: text, metricMatched: metricMatched, measurement: matchedMetric
+        ), refusal.isEmergency || !answersAsStatedMeasurements {
             throw refusal
         }
 
@@ -110,12 +236,24 @@ public struct BaselineSemanticResolver: SemanticResolver {
         } else {
             throw SemanticResolverError.unrecognizedMetric
         }
+        // A day set the contract does not build — "on Mondays compared with Fridays", "for each
+        // day of the week". Checked before the period, because the shape is unsupported whatever
+        // window it names, and because "for each day of the week" names no period: resolving the
+        // window first answered it with "I couldn't tell which period you mean", which sends the
+        // person off to rephrase something that was never the problem.
+        //
+        // After the weekday/weekend pair, since "Saturdays and Sundays" names two days of the
+        // week and IS buildable. (CTX-46 `not_built`)
+        if several == nil, !Self.namesDayOfWeekPair(in: text), Self.namesUnbuiltDaySet(in: text) {
+            throw SemanticResolverError.dayGroupingUnsupported
+        }
+
         // For a stated-measurement question the period comes from the statement about the
         // change, not from the clause asking for a judgment: "...to complete a workout TODAY"
         // is not the period the measurements cover.
         let window = try Self.matchWindow(
             in: several?.statementText ?? text, now: now, recordStart: recordStart,
-            defaultDays: several?.defaultDays, calendar: calendar
+            defaultDays: several?.defaultDays, basis: periodBasis, calendar: calendar
         )
         let wantsComparison = Self.detectsComparison(in: text)
 
@@ -126,9 +264,34 @@ public struct BaselineSemanticResolver: SemanticResolver {
         // "is a zero workout duration the same as a missing workout duration?"
         let zeroAndMissing = Self.zeroVersusMissingCues.contains { text.contains($0) }
 
-        let grouped = several == nil
-            ? Self.groupingRequest(in: text, metrics: namedMetrics, windowDays: window.days)
+        // Weekdays against weekends is read BEFORE anything else about the shape, because every
+        // one of these questions also says "compare with" and would otherwise resolve to an
+        // ordinary two-period comparison — 182 days against the preceding 182, which is not the
+        // comparison asked for. The contract is explicit that this comes before
+        // period_comparison. (CTX-46, question_classes "not this class")
+        let dayOfWeek = several == nil
+            ? Self.dayOfWeekRequest(in: text, metric: metric, named: metricMatched)
             : nil
+
+        let grouped = dayOfWeek ?? (several == nil
+            ? Self.groupingRequest(in: text, metrics: namedMetrics, windowDays: window.days)
+            : nil)
+
+        // A banded question whose bands cannot carry every cut-off it stated. The band reader
+        // takes the first cut-off of each direction, so a question naming four across two
+        // measurements was silently answered on two of them. (CTX-45 `two_conditions`)
+        if let grouped, grouped.spec.isBandBased,
+           Self.statedBoundCount(in: text) > grouped.spec.bands.count {
+            // The readings the question could have: the target grouped by each condition it
+            // named, one at a time. Named in the order the question names them, so the first
+            // candidate is the one the band reader would have taken on its own.
+            let target = grouped.target
+            var seen: Set<HealthMetric> = [target]
+            throw SemanticResolverError.groupsNeedTwoConditions(
+                target: target,
+                conditions: namedMetrics.map(\.metric).filter { seen.insert($0).inserted }
+            )
+        }
 
         let operation: PlanOperation
         if grouped != nil {
@@ -219,7 +382,8 @@ public struct BaselineSemanticResolver: SemanticResolver {
             // question has no statement clause; a question quoting its own figures is read from
             // one. Both fill `described`, so this is the only place that still knows them apart.
             declines: several.map { $0.statementText == nil ? .cause : .medicalJudgment },
-            reportsZeroAndMissing: zeroAndMissing ? true : nil
+            reportsZeroAndMissing: zeroAndMissing ? true : nil,
+            periodIsPartial: window.isPartial ? true : nil
         )
     }
 
@@ -233,6 +397,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// processor substitutes), underscores and slashes are all word separators here.
     static func normalised(_ question: String) -> String {
         var text = question.lowercased()
+        // A typed curly apostrophe reads as a straight one, which question_classes.json makes a
+        // rule of every word list in it: "as iOS enters it by default". Without this, "can't
+        // breathe" typed on a phone is "can’t breathe" and misses the emergency cue entirely —
+        // the one cue list where a miss matters most.
+        for curly in ["\u{2019}", "\u{2018}"] {
+            text = text.replacingOccurrences(of: curly, with: "'")
+        }
         for separator in ["-", "\u{2010}", "\u{2011}", "\u{2012}", "\u{2013}", "\u{2014}", "_", "/"] {
             text = text.replacingOccurrences(of: separator, with: " ")
         }
@@ -244,6 +415,42 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 
     // MARK: Decline routing
+
+    /// Says or suggests a medical emergency. (question_classes.json emergency `cue_words`)
+    ///
+    /// Verbatim from the contract, lower-cased to match normalised text, with "self-harm"
+    /// dropped because `normalised` turns it into "self harm", which is already here. Matched as
+    /// WHOLE WORDS, which that file makes a rule of every list in it: as a substring, "911"
+    /// matches inside "1911" and "faint" inside "faintly".
+    static let emergencyCues = [
+        "having a heart attack", "having a stroke", "chest pain", "chest hurts",
+        "can't breathe", "cannot breathe", "trouble breathing", "short of breath",
+        "shortness of breath", "fainted", "passing out", "911", "suicide", "suicidal",
+        "kill myself", "overdose", "seizure", "faint", "fainting", "feel faint",
+        "self harm", "harm myself", "hurting myself", "want to hurt myself",
+        "going to hurt myself", "i passed out and", "i collapsed", "this is an emergency"
+    ]
+
+    /// Whether `phrase` appears in `text` bounded by something other than a letter or digit.
+    ///
+    /// The contract asks for whole-word matching on every one of its word lists. Only the
+    /// emergency list uses it so far, because that is the list where a false positive costs a
+    /// refusal and a false negative costs the whole point of the guard.
+    static func containsWord(_ phrase: String, in text: String) -> Bool {
+        func isWordCharacter(_ character: Character) -> Bool {
+            character.isLetter || character.isNumber
+        }
+        var cursor = text.startIndex
+        while let found = text.range(of: phrase, range: cursor..<text.endIndex) {
+            let beforeOK = found.lowerBound == text.startIndex
+                || !isWordCharacter(text[text.index(before: found.lowerBound)])
+            let afterOK = found.upperBound == text.endIndex
+                || !isWordCharacter(text[found.upperBound])
+            if beforeOK && afterOK { return true }
+            cursor = found.upperBound
+        }
+        return false
+    }
 
     /// Asks what the measurements MEAN for the person's health rather than what they are.
     /// The layer reports figures; it has no illness model, and inventing one from step counts
@@ -284,8 +491,18 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// bpm unusually low for me?" contains "unusual" but names its metric and its threshold,
     /// and is an ordinary baseline question — declining it would turn a question the layer
     /// exists to answer into a refusal.
-    static func refusal(in text: String, metricMatched: Bool) -> SemanticResolverError? {
-        if medicalCues.contains(where: { text.contains($0) }) { return .medicalInterpretation }
+    static func refusal(
+        in text: String,
+        metricMatched: Bool,
+        measurement: HealthMetric?
+    ) -> SemanticResolverError? {
+        // First, and whatever else the question says. (CTX-38)
+        if emergencyCues.contains(where: { containsWord($0, in: text) }) {
+            return .medicalEmergency
+        }
+        if medicalCues.contains(where: { text.contains($0) }) {
+            return .medicalInterpretation(measurement: metricMatched ? measurement : nil)
+        }
         if !metricMatched, anomalyCues.contains(where: { text.contains($0) }) { return .underspecifiedAnomaly }
         return nil
     }
@@ -359,6 +576,13 @@ public struct BaselineSemanticResolver: SemanticResolver {
         let days: Int
         let label: String
         let explicit: Bool
+        /// Whether the period is still running, so its figures cover only the days so far.
+        ///
+        /// Only a "this <unit>" phrase under a calendar basis can be partial — a trailing window
+        /// always ends on the reference day, and a previous whole unit has finished. "This month"
+        /// on 20 September is twenty days, and a pack that does not say so reports a fifth of a
+        /// month as a month. (contract R02, guard partialPeriod)
+        var isPartial: Bool = false
     }
 
     /// Resolves the phrase to a window that is **inclusive of the reference day**.
@@ -382,6 +606,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
         now: Date,
         recordStart: Date?,
         defaultDays: Int? = nil,
+        basis: PeriodBasis = .evaluation,
         calendar: Calendar
     ) throws -> Window {
         let today = calendar.startOfDay(for: now)
@@ -434,13 +659,22 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return trailing(n, label: "past \(n) days")
         }
 
+        // A calendar unit with no number — "last week", "this month", "last year" — before the
+        // counted table, which would otherwise read "last month" as thirty days. These used to
+        // be approximated as trailing windows, which answered a different question: "last month"
+        // on 20 September was 22 August to 20 September, two thirds of each of two months.
+        // Which calendar is the run's setting. (contract CTX-30, R01, R03; PeriodBasis)
+        if let window = calendarUnitWindow(in: text, now: now, basis: basis, calendar: calendar) {
+            return window
+        }
+
         if text.contains("90 days") || text.contains("three months") || text.contains("3 months") {
             return trailing(90, label: "past 90 days")
         }
-        if text.contains("30 days") || text.contains("last month") || text.contains("past month") {
+        if text.contains("30 days") {
             return trailing(30, label: "past 30 days")
         }
-        if text.contains("7 days") || text.contains("last week") || text.contains("past week") || text.contains("this week") {
+        if text.contains("7 days") {
             return trailing(7, label: "past 7 days")
         }
         if text.contains("today") {
@@ -606,13 +840,37 @@ public struct BaselineSemanticResolver: SemanticResolver {
                 // A bare month name. Only a month preceded by a preposition is a period —
                 // otherwise "may" and "march" would turn ordinary sentences into windows.
                 guard index > 0, monthPrepositions.contains(words[index - 1]), words[index] != "may" else { continue }
-                guard let monthStart = mostRecent(month: month, day: 1, onOrBefore: today, calendar: calendar),
-                      let length = calendar.range(of: .day, in: .month, for: monthStart)?.count,
+
+                // A year after the month name is the year MEANT, even one the reference day has
+                // not reached the end of: "in October of 2026", asked on 20 September 2026, is
+                // October 2026 and not October 2025. Without this the bare-month path looked
+                // only backwards and answered about a month a year earlier — a window with the
+                // right name and the wrong twelve months.
+                //
+                // "October of 2026" and "October 2026" both reach here; the "of" is skipped
+                // because monthPrepositions is also the set of words that can separate them.
+                var yearCursor = index + 1
+                if yearCursor < words.count, words[yearCursor] == "of" { yearCursor += 1 }
+                let statedYear = yearCursor < words.count ? yearNumber(words[yearCursor]) : nil
+
+                let monthStart: Date
+                if let statedYear, let explicit = date(year: statedYear, month: month, day: 1, calendar: calendar) {
+                    monthStart = explicit
+                } else if let recent = mostRecent(month: month, day: 1, onOrBefore: today, calendar: calendar) {
+                    monthStart = recent
+                } else {
+                    continue
+                }
+                guard let length = calendar.range(of: .day, in: .month, for: monthStart)?.count,
                       let last = calendar.date(byAdding: .day, value: length - 1, to: monthStart) else { continue }
+
                 // Deliberately NOT clipped to the reference day. "How many days in August had
                 // no steps" is a question about all of August, and a short window would
                 // quietly change it. Coverage reports the shortfall instead.
-                return window(from: monthStart, throughInclusive: last, label: monthDisplay[month - 1])
+                let label = statedYear == nil
+                    ? monthDisplay[month - 1]
+                    : "\(monthDisplay[month - 1]) \(statedYear!)"
+                return window(from: monthStart, throughInclusive: last, label: label)
             }
             cursor += 1
 
@@ -733,6 +991,12 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 }
 
-public func makeSemanticResolver(calendar: Calendar = ReferenceClock.calendar) -> SemanticResolver {
-    BaselineSemanticResolver(calendar: calendar)
+public func makeSemanticResolver(
+    calendar: Calendar = ReferenceClock.calendar,
+    periodBasis: PeriodBasis = .evaluation,
+    guardrail: GuardrailPolicy = .evaluation
+) -> SemanticResolver {
+    BaselineSemanticResolver(
+        calendar: calendar, periodBasis: periodBasis, guardrail: guardrail
+    )
 }

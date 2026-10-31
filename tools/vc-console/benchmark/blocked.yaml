@@ -14,16 +14,32 @@
 # THE TWO ARMS HAVE DIFFERENT LIMITS:
 #
 #   semantic   BaselineSemanticResolver + FactPackBuilder.
-#              Metrics: the eleven HealthMetric cases only. walking_distance and vo2_max are
-#                       in the dataset and in the contract's cause_list but have no case, so a
-#                       cause question carries nine of its eleven measurements.
+#              Metrics: the thirteen HealthMetric cases. walking_distance and vo2_max were
+#                       promoted on 2026-10-30, so a cause question now carries the contract's
+#                       full cause_list of eleven rather than nine.
+#              A named group with too few periods to carry a figure no longer discards the
+#                       group that has one (2026-10-30): the figure is given, the short group is
+#                       named with its count, and the difference is withheld as an explicit null.
+#                       A question grouping a night by the day before it states the pairing. A
+#                       question needing two conditions at once returns a clarify pack and its
+#                       row is status "clarified", which compare.py does not score.
 #              Periods: relative phrases, absolute calendar dates, month parts ("late July and
 #                       early August"), "six months", and the whole record. A phrase outside
 #                       the table now ABSTAINS rather than becoming the default 7 days.
-#              Operations: value, comparison, trend, extremum, series, and grouping by a second
-#                       measurement — in thirds or at the question's own cut-offs, at day or
-#                       week grain. No source breakdown and no streak. A categorical split
-#                       (weekday against weekend) is not a form the contract has.
+#                       As of 2026-10-30 a phrase naming a calendar unit means the calendar
+#                       unit: "last week" is the Monday-to-Sunday week before this one, "last
+#                       month" the calendar month, "last year" the calendar year. Counted
+#                       spans are unchanged ("six months" is still 182 days). Which calendar
+#                       is a run setting defaulting to the calendar, and EVERY RUN HERE USES
+#                       THE DEFAULT - a non-default run cannot be pushed. See
+#                       docs/PeriodBasisSpec.md.
+#              Operations: value, comparison, trend, extremum, series, and grouping — by a
+#                       second measurement in thirds or at the question's own cut-offs, at day
+#                       or week grain, and by the calendar into weekdays against weekends
+#                       (CTX-46). No source breakdown and no streak. Other day sets ("Mondays
+#                       against Fridays") and groups needing two measurements at once decline
+#                       with a message naming what is available, rather than answering on a
+#                       subset of what was asked.
 #              Several measurements over one pair of periods, for a cause question and for one
 #                       that quotes the person's own figures.
 #
@@ -34,9 +50,14 @@
 #              The model does its own arithmetic, so grouping, counting and multi-metric
 #              questions are fine within four calls.
 #
-# As of 2026-10-26, verified against every question's own text with the bridge running:
-# semantic 15 of 24, baseline 21 of 24, intersection 15.
-# (Was 12 / 21 / 12, and 11 / 14 / 10 before the grouping and period work.)
+# As of 2026-10-30, verified against every question's own text:
+# semantic 17 of 24, baseline 21 of 24, intersection 17.
+# (Was 15 / 21 / 15 on 2026-10-26, 12 / 21 / 12 before that, and 11 / 14 / 10 before the
+# grouping and period work.)
+#
+# The two new ones are SET-04-Q1 and SET-04-Q2, which CTX-46 unblocked. They were verified end
+# to end on the in-package generator rather than the bridge, which was not running; the plan,
+# the grouping and the wording are all exercised by that path, and only the figures differ.
 #
 # Every judgement below was checked by resolving the question Supabase holds for it, not by
 # reasoning about what the resolver ought to do with it. This file had gone stale twice from
@@ -68,6 +89,8 @@ runs:
   - SET-02-Q2
   - SET-03-Q1
   - SET-03-Q2
+  - SET-04-Q1
+  - SET-04-Q2
   - SET-05-Q2
   - SET-06-Q1
   - SET-06-Q2
@@ -95,25 +118,21 @@ cases:
   #            the tail of the question and answered about 31 Aug-20 Sep.
   # SET-03-Q2  VC-003, respiratory rate, same windows — both arms run.
 
-  SET-04-Q1:   # VC-004, sleep onset weekend vs weekday, 182 days
-    blocked: {semantic: operation_unsupported}
-    blocked_reason:
-      semantic: >-
-        Grouping IS implemented now, but not this kind. The contract's StratificationSpec is
-        terciles or named bands of a SECOND MEASUREMENT; weekday against weekend is a
-        calendar-categorical split with no second measurement, and no form in the contract
-        expresses it. Raised with Minh. Verified not to resolve: the question plans as an
-        ordinary comparison of 182 days against the preceding 182, which is the wrong
-        comparison, so skipping is still right.
-      # The baseline arm now runs: the tool reaches 182 days, and grouping is the model's own
-      # work on the daily rows it gets back.
-
-  SET-04-Q2:   # VC-004, sleep duration weekend vs weekday, 182 days
-    blocked: {semantic: operation_unsupported}
-    blocked_reason:
-      semantic: >-
-        As SET-04-Q1: a calendar-categorical split, which the contract's grouping form cannot
-        express. Verified not to resolve.
+  # SET-04-Q1  VC-004, sleep onset weekend vs weekday, 182 days — both arms run.
+  #            UNBLOCKED 2026-10-30. Minh's CTX-46 gives the form this needed: a
+  #            stratifiedCompare at day grain grouped by the calendar (stratifyBy.dayOfWeek),
+  #            weekdays as bucket1 and weekends as bucket2, delta weekends minus weekdays. It
+  #            was never that the question was unanswerable — the contract had no shape for a
+  #            split with no second measurement, and inventing one would not have scored.
+  #            VERIFIED on the question's own text, end to end on the generator source: it
+  #            plans as stratifiedCompare with dayOfWeek, day grain, no comparison window
+  #            (it used to resolve as 182 days against the preceding 182, the wrong
+  #            comparison), and the pack renders "Weekdays, 116 of 130 nights ... Weekends, 46
+  #            of 52 nights ... later on weekends". 130 and 52 are the contract's own counts
+  #            for a 182-day window.
+  # SET-04-Q2  VC-004, sleep duration weekend vs weekday, 182 days — both arms run.
+  #            As SET-04-Q1, verified the same way: "Weekends minus weekdays: -21m, lower on
+  #            weekends" on the generator.
 
   SET-05-Q1:   # VC-005, days in August with none of three metrics
     blocked: {semantic: multi_metric_unsupported}
