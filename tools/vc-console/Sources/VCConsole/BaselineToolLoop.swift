@@ -24,7 +24,20 @@ import SemanticLayerKit   // ReferenceClock: the fixed day-boundary calendar
 extension VCConsole {
     /// How many tool calls the model may make before we stop and ask it to answer. The device
     /// arm is bounded by the context window; this is bounded explicitly.
-    static let maxToolCalls = 4
+    /// Data requests the baseline arm may make before the last call forces an answer.
+    ///
+    /// Was 4 — three requests and a forced answer — which is fewer than the cause question
+    /// needs. "What caused the changes in my sleep, resting heart rate, HRV and respiratory
+    /// rate" asks about four measurements and the instructions ask for the others too; Opus
+    /// looked up sleep, resting heart rate and HRV, ran out, and answered without breathing rate
+    /// or anything else. Two of C2's round-3 misses were that cap, not the model.
+    ///
+    /// 13 is one request per measurement — each one covers both periods — plus the forced final
+    /// call, which is the "about 12" the round-3 scorecard asks for. It raises what C2 spends,
+    /// which is the point: C2 is the frontier baseline and should get what a frontier model
+    /// normally has. Its reported tokens and time move accordingly.
+    /// The default, which `Settings.maxToolCalls` carries and `--max-tool-calls` overrides.
+    static let defaultMaxToolCalls = 13
 
     static func askBaseline(_ question: String, settings: Settings, chat: inout Chat) async {
         guard !settings.useEcho else {
@@ -45,14 +58,14 @@ extension VCConsole {
 
         print(dim("\n  … thinking (baseline: model drives the tool)"))
 
-        for round in 1...maxToolCalls {
+        for round in 1...settings.maxToolCalls {
             let reply = await settings.bridge.post("/baseline", body: [
                 "model": settings.model,
                 "question": question,
                 "instructions": InferenceInstructions.baselineText,
                 "tool_spec": Self.toolSpec,
                 "transcript": transcript,
-                "force_answer": round == maxToolCalls
+                "force_answer": round == settings.maxToolCalls
             ])
 
             guard let reply else {
@@ -83,7 +96,7 @@ extension VCConsole {
         let latency = ms(start.duration(to: clock.now))
 
         guard let answer else {
-            print("\n\u{001B}[1;31merror>\u{001B}[0m the model never produced an answer after \(maxToolCalls) tool calls")
+            print("\n\u{001B}[1;31merror>\u{001B}[0m the model never produced an answer after \(settings.maxToolCalls) tool calls")
             return
         }
 
@@ -135,6 +148,8 @@ extension VCConsole {
     Apple exercise minutes. They are different measures, so use the one the question asks about.
                    sleepEfficiency is a percentage; respiratoryRate is breaths per minute; \
     sleepOnsetTime is SIGNED minutes from midnight, so -48 means 11:12 p.m. and +72 means 1:12 a.m.
+                   sleepDuration comes back in MINUTES, so 359.9 is five hours fifty-nine \
+    minutes and is under six hours.
       days:        how many days to include, counting back from today and INCLUDING today, \
     1-400. The record covers a little over a year, so a question about the full record or a \
     span of several months can ask for the whole window.
@@ -190,6 +205,28 @@ extension VCConsole {
         }
     }
 
+    /// A value as the model should see it: in the unit the CONTRACT reports in, not the one the
+    /// pipeline carries.
+    ///
+    /// Sleep is carried in hours, and printing two decimals of an hour hands the model 36-second
+    /// buckets. VC-003's 359.9-minute night arrived as "6.00" and the model, reading its own
+    /// numbers correctly, did not count it as under six hours; VC-005's 419.7-minute night
+    /// arrived as "7.00" and was counted as at least seven. Two of C2's round-3 misses were this
+    /// rendering, with nothing wrong in the data or the model.
+    ///
+    /// One decimal of a minute is finer than any cut-off a question states.
+    static func modelFacing(_ value: Double, metric: HealthMetric) -> String {
+        let scaled = value * metric.canonicalScale
+        return metric.canonicalScale == 1
+            ? String(format: "%.2f", scaled)
+            : String(format: "%.1f", scaled)
+    }
+
+    /// The unit label that goes with `modelFacing`.
+    static func modelFacingUnit(_ metric: HealthMetric) -> String {
+        metric == .sleepDuration ? "min" : metric.canonicalUnit
+    }
+
     static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
         var lines = ["queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))"]
         // A dailySeries has no single summary value (result.summary is nil by design), so the
@@ -198,12 +235,12 @@ extension VCConsole {
         if aggregation == .dailySeries {
             lines.append("daily series: see the daily values below")
         } else {
-            let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
-            lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+            let summary = result.summary.map { Self.modelFacing($0, metric: metric) } ?? "no data"
+            lines.append("\(aggregation.rawValue): \(summary) \(Self.modelFacingUnit(metric))")
         }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let daily = result.buckets.map { bucket -> String in
-            let value = bucket.value.map { String(format: "%.2f", $0) } ?? "no data"
+            let value = bucket.value.map { Self.modelFacing($0, metric: metric) } ?? "no data"
             return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: ReferenceClock.calendar)): \(value)"
         }
         if !daily.isEmpty {

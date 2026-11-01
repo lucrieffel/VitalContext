@@ -142,7 +142,16 @@ extension FactPackBuilder {
                 // keeps the sign of the DIFFERENCE, which is what the sentence states; the
                 // single-metric path divided by the signed prior and so reported a later
                 // bedtime as a negative percentage.
-                if prior != 0, metric != .sleepOnsetTime, let difference = delta, difference != 0 {
+                //
+                // "None for an unchanged figure" has to be decided on the difference AS SHOWN,
+                // not on the raw one: 0.02 bpm is not zero, so a percentage was computed and the
+                // sentence read "less than a tenth of a beat per minute (less than a tenth of a
+                // percent): unchanged" — three ways of saying nothing changed, one of them a
+                // number. The reference pack for this case carries no delta_pct at all, while
+                // the one with real differences does. (CTX-36; compare_stated_measurements_
+                // unchanged.json against compare_stated_measurements_diagnosis.json)
+                if prior != 0, metric != .sleepOnsetTime, let difference = delta,
+                   ValueFormatter.shownDelta(difference, metric: metric) != 0 {
                     percent = difference / abs(prior) * 100
                 }
             }
@@ -233,8 +242,15 @@ extension FactPackBuilder {
                 // section says which measurements these are and why.
                 values.updateValue(nil, forKey: "\(figure.id).delta")
             } else if let delta = figure.delta {
+                // The MIRROR keeps the full-precision difference; the words are decided on the
+                // difference as shown, which is zero when it rounds away at the metric's
+                // precision. Without this the pack read "The difference is less than a tenth of
+                // a beat per minute: higher" and then agreed that resting heart rate had risen,
+                // on 0.02 bpm. (CTX-36, sub_precision; the reference pack
+                // spec/examples/compare_stated_measurements_unchanged.json is this exact case)
                 values["\(figure.id).delta"] = delta
-                let direction = delta > 0 ? "higher" : (delta < 0 ? "lower" : "unchanged")
+                let shown = ValueFormatter.shownDelta(delta, metric: figure.metric)
+                let direction = shown > 0 ? "higher" : (shown < 0 ? "lower" : "unchanged")
                 var difference = "The difference is \(ValueFormatter.delta(delta, metric: figure.metric))"
                 if let percent = figure.percent {
                     values["\(figure.id).delta_pct"] = percent
@@ -243,10 +259,10 @@ extension FactPackBuilder {
                 sentence += " \(difference): \(direction)."
 
                 if let claimed = figure.described {
-                    let matches = (claimed == "higher" && delta > 0) || (claimed == "lower" && delta < 0)
+                    let matches = (claimed == "higher" && shown > 0) || (claimed == "lower" && shown < 0)
                     values["\(figure.id).as_described"] = matches ? 1 : 0
                     sentence += " " + Self.premiseSentence(
-                        figure.metric, claimed: claimed, delta: delta, matches: matches
+                        figure.metric, claimed: claimed, delta: shown, matches: matches
                     )
                 }
             }

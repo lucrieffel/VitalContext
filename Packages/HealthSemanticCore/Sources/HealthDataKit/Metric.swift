@@ -90,4 +90,18 @@ public enum HealthMetric: String, Codable, Sendable, CaseIterable {
             return "mL/(kg*min)"
         }
     }
+
+    /// What a value carried in `canonicalUnit` is multiplied by to reach the unit the CONTRACT
+    /// reports in.
+    ///
+    /// Only sleep differs: the pipeline carries hours while the contract carries minutes, so 60.
+    /// Stated once here because two places need it for different reasons and they must not drift:
+    /// `MetricID.canonical` converts a value before it is grouped or mirrored, and
+    /// `Normalization` rounds at a precision measured in the contract's unit rather than the
+    /// carried one. Rounding in the carried unit quantised sleep to 36-second steps, which is
+    /// coarser than the minute the contract works in, and a night of 359.9 minutes became 6.00
+    /// hours and fell out of the "less than 6 hours" group the question asked for.
+    public var canonicalScale: Double {
+        self == .sleepDuration ? 60 : 1
+    }
 }

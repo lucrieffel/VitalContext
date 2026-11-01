@@ -181,8 +181,27 @@ public enum ValueFormatter {
         return (value > 0 ? "+" : "-") + rendered
     }
 
+    /// The difference as the DIRECTION WORD must read it: zero when it rounds away at the
+    /// metric's precision.
+    ///
+    /// `delta` above already renders "less than a tenth of a beat per minute" for a difference
+    /// this small, but the direction word was computed from the raw sign, so the pack said "less
+    /// than a tenth of a beat per minute: higher" — the contradiction `sub_precision` exists to
+    /// prevent — and a premise sentence then confirmed the person's "my resting heart rate has
+    /// increased" on a change of 0.02 bpm. (VC-003 SET-05-Q1; display_conventions
+    /// derived_conventions.delta.sub_precision, direction_words.compare, CTX-36)
+    ///
+    /// Deliberately NOT the same test as `Stratification.pattern`, which rounds each group's
+    /// figure and compares those. The contract states the two rules separately: a pattern is
+    /// decided on the figures shown, a difference on whether the difference itself rounds away.
+    /// 61.74 against 61.78 shows 61.7 against 61.8 — different figures — while the 0.04 between
+    /// them rounds to nothing.
+    public static func shownDelta(_ value: Double, metric: HealthMetric) -> Double {
+        isSubPrecision(value, metric: metric) ? 0 : value
+    }
+
     /// True when the magnitude rounds away at the metric's rendering precision.
-    static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
+    public static func isSubPrecision(_ value: Double, metric: HealthMetric) -> Bool {
         switch metric {
         case .sleepDuration, .exerciseTime, .workoutDuration, .stepCount, .activeEnergy,
              .heartRateVariabilitySDNN, .sleepOnsetTime, .walkingDistance:

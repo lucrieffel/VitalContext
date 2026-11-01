@@ -11,12 +11,26 @@ public enum Normalization {
         var buckets = result.buckets
         var fired: [String] = []
 
-        // Round to canonical two-decimal precision.
+        // Round to canonical two-decimal precision — two decimals of the unit the CONTRACT
+        // reports in, not of the unit the value happens to be carried in.
+        //
+        // The distinction is the whole of a round-3 defect. This rule exists to drop float noise,
+        // so a value that arrived as 7.000000000000001 is stored as 7. Applied to the carried
+        // unit it also quantises the data, and for sleep the carried unit is HOURS: two decimals
+        // of an hour is 36 seconds, coarser than the minute the contract works in. VC-003's night
+        // of 359.9 minutes was stored as 6.00 hours and, once multiplied back to 360.0 minutes,
+        // was correctly refused by the "less than 6 hours" band it belongs in — losing one group
+        // member and the answer with it. VC-005's 419.7-minute night became 7.00 hours and was
+        // wrongly admitted to "at least 7 hours".
+        //
+        // Scaling to the contract's unit first keeps the rule's stated intent (two decimals,
+        // canonical) and makes the floor 0.01 minutes instead of 0.01 hours.
         if flags.unitCanonicalization {
             var changed = false
+            let scale = result.metric.canonicalScale
             buckets = buckets.map { bucket in
                 guard let value = bucket.value else { return bucket }
-                let rounded = (value * 100).rounded() / 100
+                let rounded = ((value * scale * 100).rounded() / 100) / scale
                 if rounded != value { changed = true }
                 var updated = bucket
                 updated.value = rounded

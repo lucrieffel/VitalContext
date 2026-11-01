@@ -11,6 +11,7 @@
 import Foundation
 import Testing
 import HealthDataKit
+import SemanticKit
 import SemanticLayerKit
 
 private let calendar = ReferenceClock.calendar
@@ -192,7 +193,13 @@ struct GroupedPackTests {
         let section = try #require(pack.section(.stratification))
         #expect(section.content.contains("were split into groups by steps."))
         #expect(section.content.contains("Lowest third") == false)
-        #expect(section.content.contains("Group 1, "))
+        // CTX-45 settled the three-band labels as the two-band pair with a middle between them,
+        // where this used to number them ("Group 1") on the reasoning that a named band claims
+        // no rank. The bands sort by where they start, so the order the labels imply is the
+        // question's own.
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("Middle group, "))
+        #expect(section.content.contains("Upper group, "))
     }
 
     @Test
@@ -378,6 +385,178 @@ struct GroupedPackTests {
         Issue.record("no group figure rendered as NhMMm: \(section.content)")
     }
 
+    // MARK: A named group with no figure (round-3 scorecard rows 74, 203, 213, 223, 233)
+
+    // VC-003 and VC-005 SET-01-Q2: "how did sleep duration differ on days when sleep began
+    // after 5 a.m. versus before 2 a.m.?"
+    //
+    // No night began after 5 a.m., so that group is empty. The pack used to say "too few days
+    // have both time asleep and bedtime" — false, all 400 nights have both — and gave no figure
+    // for the 400 nights before 2 a.m. either. The figure that exists must survive the group
+    // that does not.
+    @Test
+    func anEmptyNamedGroupDoesNotTakeTheOtherGroupsFigureWithIt() throws {
+        // Bedtimes around 11 p.m. (signed minutes from midnight, so -60), every night recorded.
+        let target = series(.sleepDuration, days: 60) { _ in 437.57 / 60 }
+        let grouping = series(.sleepOnsetTime, days: 60) { _ in -60 }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .sleepDuration, grouping: .sleepOnsetTime, days: 60, grain: .day,
+                // "before 2 a.m." is under +120; "after 5 a.m." is +300 or later.
+                bands: [GroupBand(upper: 120), GroupBand(lower: 300)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+
+        // The group that has data keeps its figure, and keeps being the question's FIRST group.
+        #expect(section.content.contains("Lower group, "))
+        #expect(section.content.contains("time asleep averaged 7h18m"))
+        #expect(section.values["sleep_duration.bucket1"] != nil)
+        #expect(section.values["sleep_duration.bucket1.n"] == 60)
+
+        // The empty group is stated, and mirrored as an explicit null with a count of 0 — the
+        // contract's distinction between a figure withheld and a figure never looked for.
+        #expect(section.content.contains("Upper group: no days fall in it."))
+        #expect(section.values.keys.contains("sleep_duration.bucket2"))
+        #expect(section.values["sleep_duration.bucket2"] == .some(nil))
+        #expect(section.values["sleep_duration.bucket2.n"] == 0)
+
+        // No difference, and no number for one either.
+        #expect(section.content.contains("Highest minus lowest") == false)
+        #expect(section.values["sleep_duration.delta"] == .some(nil))
+
+        // And the reason is the real one.
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.hasPrefix("No days fall in the upper group"))
+        #expect(limitations.content.contains("so no difference between the groups is given"))
+        #expect(limitations.content.contains("have both") == false,
+                "the old sentence claimed a data gap that does not exist")
+    }
+
+    // VC-005 SET-03-Q1: one night under six hours against twenty over seven. The short group
+    // cannot carry a figure; the twenty-night group can, and did not get to.
+    @Test
+    func anUnderFloorGroupIsNamedWithItsCountAndTheOtherGroupIsReported() throws {
+        // One night of 5h, the rest 7h30m, over 28 days.
+        let target = series(.restingHeartRate, days: 28) { $0 == 0 ? 64.8 : 65.11 }
+        let grouping = series(.sleepDuration, days: 28) { $0 == 0 ? 5.0 : 7.5 }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .sleepDuration, days: 28, grain: .day,
+                bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("Lower group, 1 day: too few to give a figure, "
+            + "which needs at least 5."))
+        #expect(section.values["sleep_duration.bucket1"] == nil)
+        #expect(section.values["resting_heart_rate.bucket1"] == .some(nil))
+        #expect(section.values["resting_heart_rate.bucket1.n"] == 1)
+
+        // The 27 nights over seven hours are reported as the question's second group.
+        #expect(section.content.contains("Upper group, "))
+        #expect(section.values["resting_heart_rate.bucket2"] != nil)
+        #expect(section.values["resting_heart_rate.bucket2.n"] == 27)
+        #expect(section.values["resting_heart_rate.delta"] == .some(nil))
+
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("The lower group holds only 1 day"))
+    }
+
+    // MARK: Asking the question back (round-3 scorecard rows 75, 209, 219, 229, 239)
+
+    // SET-04-Q2 names cut-offs on two measurements at once. The resolver declines it, and the
+    // contract's shape for that decline is a clarify PACK offering the readings, not a bare
+    // error string — `spec/examples/clarify_two_groupings.json` and the three other clarify
+    // packs all take the same form.
+    //
+    // The reason sentence differs from that pack's, because its question is worded "more or
+    // less exercise" where the benchmark's names explicit cut-offs. The SHAPE is what the
+    // contract fixes, and that is what this asserts.
+    @Test
+    func aTwoConditionQuestionBecomesAClarifyPackOfferingItsReadings() throws {
+        let readings = FactPackBuilder.twoConditionReadings(
+            target: .restingHeartRate, conditions: [.sleepDuration, .workoutDuration]
+        )
+        let pack = builder().clarify(
+            question: "Over the last 84 days, compare my average resting heart rate on days "
+                + "following at least 7 hours of sleep and at least 30 minutes of exercise "
+                + "on the previous day against days following less than 6 hours of sleep and "
+                + "less than 15 minutes of exercise on the previous day.",
+            reason: SemanticResolverError.twoConditionsReason,
+            candidates: readings
+        )
+
+        // One primary section and nothing else, as section_policy.non_answer_packs requires.
+        #expect(pack.sections.count == 1)
+        #expect(pack.sections[0].name == .primary)
+        #expect(pack.sections[0].ablatable == false)
+        #expect(pack.sections[0].values.isEmpty, "a clarify pack states no figures")
+        #expect(pack.sections[0].dates.isEmpty)
+        #expect(pack.sectionStatus["stratification"] == .notApplicable)
+        #expect(pack.sectionStatus["limitations"] == .notApplicable)
+
+        // The reason, then the readings in the contract's own labels, joined with a comma
+        // before "or" as all four reference packs join them.
+        let content = try #require(pack.section(.primary)).content
+        #expect(content == "The question's groups need two measurements at once; one grouping "
+            + "is answered at a time. Possible readings: resting heart rate on days grouped by "
+            + "time asleep alone, or resting heart rate on days grouped by workout time alone.")
+
+        // Within the budget LayerConfig already allows for a clarify pack; the reference packs
+        // run 47 to 56.
+        #expect(pack.totalTokens <= 120)
+    }
+
+    // MARK: Which day is paired with which night (round-3 scorecard row 77)
+
+    // VC-005 SET-03-Q2: "compare my average sleep duration on nights following days with at
+    // least 30 minutes of recorded exercise against nights following days with no recorded
+    // exercise."
+    //
+    // The figures and counts were right and the model would not stand behind them, because
+    // nothing in the pack said which day each night was paired with, so it described the
+    // pairing as same-day and hedged. `lagDays: -1` is the pairing; this is it said out loud.
+    @Test
+    func aNightGroupedByThePreviousDaySaysSo() throws {
+        let target = series(.sleepDuration, days: 84) { abs($0) % 2 == 0 ? 7.45 : 7.23 }
+        let grouping = series(.workoutDuration, days: 84) { abs($0) % 2 == 0 ? 35.0 : 0.0 }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .sleepDuration, grouping: .workoutDuration, days: 84, grain: .day,
+                bands: [GroupBand(upper: 1), GroupBand(lower: 30)], lagDays: -1
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("Time asleep on each night is paired with workout time "
+            + "on the day before it."))
+        // And not the other direction's sentence, which would be about the night before a day.
+        #expect(section.content.contains("is the night that ended that morning") == false)
+    }
+
+    // Same-day pairing says nothing, because there is nothing surprising to say.
+    @Test
+    func aSameDayPairingGetsNoPairingSentence() throws {
+        let target = series(.restingHeartRate, days: 56) { abs($0) % 2 == 0 ? 62.0 : 68.0 }
+        let grouping = series(.stepCount, days: 56) { abs($0) % 2 == 0 ? 9_000 : 3_000 }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .stepCount, days: 56, grain: .day,
+                bands: [GroupBand(upper: 4_000), GroupBand(lower: 8_000)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("paired with") == false)
+    }
+
     // MARK: Named bands
 
     @Test
@@ -411,9 +590,13 @@ struct GroupedPackTests {
         #expect(section.values["resting_heart_rate.bucket2"] != nil)
         #expect(section.values["resting_heart_rate.bucket3"] == nil)
 
-        // The nights in the gap are stated, not swept into a group.
+        // The nights in the gap are stated, not swept into a group — in the contract's words
+        // now, which do not assume there were two groups, and with the figure mirrored so a
+        // verifier can check it. It was stated in prose and mirrored by nothing. (CTX-45)
         let limitations = try #require(pack.section(.limitations))
-        #expect(limitations.content.contains("fell outside both groups and were left out."))
+        #expect(limitations.content.contains(
+            "fell outside the groups the question names and were left out."))
+        #expect(limitations.values["resting_heart_rate.n_periods_outside"] != nil)
 
         // And the prose is still fully grounded.
         let report = GroundingVerifier().verify(text: section.content, against: pack)

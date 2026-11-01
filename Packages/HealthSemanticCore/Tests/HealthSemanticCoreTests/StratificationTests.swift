@@ -221,14 +221,64 @@ struct StratificationTests {
         #expect(built.periodsInRange == 25)
     }
 
+    // VC-005 SET-03-Q1's shape, and the round-3 scorecard's largest single loss.
+    //
+    // This test used to assert the opposite — that the whole split returns nil — which is the
+    // defect: four nights under six hours cannot be compared against anything, but the TWENTY
+    // nights over seven hours have a perfectly good figure, and it was thrown away with them.
+    // The answer key still compares the short group; whether a four-night group should be
+    // compared is Frank and Minh's call. Either way the figure that exists is reported.
     @Test
-    func aBandWithTooFewPeriodsDoesNotGroup() {
-        // Four nights under six hours is not a group to compare anything against.
+    func aBandWithTooFewPeriodsKeepsTheGroupThatHasAFigure() throws {
         let short = (0..<4).map { period(-$0, target: 68.0, grouping: 300) }
         let long = (0..<20).map { period(-20 - $0, target: 62.0, grouping: 450) }
-        #expect(
+        let built = try #require(
             Stratification.build(
                 periods: short + long, target: .restingHeartRate,
+                bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
+            )
+        )
+
+        // One figure, and it is the long group's — the question's SECOND named group, which is
+        // what bucketBandIndices has to say so the key does not renumber around the gap.
+        #expect(built.buckets.count == 1)
+        #expect(built.buckets[0].count == 20)
+        #expect(built.buckets[0].mean == 62.0)
+        #expect(built.bucketBandIndices == [1])
+        #expect(built.namedGroupCount == 2)
+
+        // And the short group is reported, with its real count, rather than disappearing.
+        #expect(built.shortGroups == [Stratification.ShortGroup(bandIndex: 0, count: 4)])
+        #expect(built.deltaIsWithheld)
+    }
+
+    // The other half of the same rule: a named group nothing fell in at all. This is VC-003 and
+    // VC-005 SET-01-Q2 — no night began after 5 a.m., so that group is empty, and the nights
+    // before 2 a.m. must still get their figure.
+    @Test
+    func anEmptyNamedGroupStillLeavesTheOtherGroupItsFigure() throws {
+        let early = (0..<30).map { period(-$0, target: 437.57, grouping: -60) }
+        let built = try #require(
+            Stratification.build(
+                periods: early, target: .sleepDuration,
+                bands: [GroupBand(upper: 120), GroupBand(lower: 300)]
+            )
+        )
+
+        #expect(built.buckets.count == 1)
+        #expect(built.buckets[0].count == 30)
+        #expect(built.bucketBandIndices == [0], "the surviving group is the question's first")
+        #expect(built.shortGroups == [Stratification.ShortGroup(bandIndex: 1, count: 0)])
+        #expect(built.deltaIsWithheld)
+    }
+
+    // Nil only when NO named group can carry a figure: there is then nothing to report.
+    @Test
+    func noNamedGroupWithAFigureIsStillNoGroups() {
+        let few = (0..<3).map { period(-$0, target: 68.0, grouping: 300) }
+        #expect(
+            Stratification.build(
+                periods: few, target: .restingHeartRate,
                 bands: [GroupBand(upper: 360), GroupBand(lower: 420)]
             ) == nil
         )

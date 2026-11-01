@@ -164,6 +164,134 @@ public struct FactPackBuilder: Sendable {
         )
     }
 
+    // MARK: - Refuse
+
+    /// A refusal, as the pack the model delivers rather than a string the harness prints.
+    ///
+    /// Eleven reference packs in `spec/examples/refuse_*.json` describe this and the layer
+    /// implemented none of them: a refusal threw out of the resolver, the pipeline returned
+    /// early, no pack was built and the model never ran, so the error text stood in as the
+    /// answer. That is invisible to every measurement the study makes — a refusal had no token
+    /// count, no section status and no grounding — and on the app it is the difference between
+    /// a considered sentence and a harness message.
+    ///
+    /// Shape is `section_policy.non_answer_packs`: one `primary` section, not ablatable, with
+    /// empty values and dates, every other section `notApplicable`. The reference packs run 18
+    /// to 55 tokens against the 120 `LayerConfig.clarify` allows.
+    public func refuse(
+        question: String,
+        content: String,
+        runID: String = UUID().uuidString
+    ) -> FactPack {
+        let section = FactSection(
+            name: .primary, content: content, values: [:], dates: [:],
+            tokenCount: counter.count(content), ablatable: false
+        )
+        var status: [String: SectionStatus] = [:]
+        for name in SectionName.allCases {
+            status[name.rawValue] = name == .primary ? .included : .notApplicable
+        }
+        return FactPack(
+            runID: runID,
+            configHash: config.hash,
+            question: question,
+            representation: config.representation,
+            degradedContext: config.degradedContext,
+            ablation: config.ablation,
+            sections: [section],
+            sectionStatus: status,
+            truncated: false,
+            tokenizer: counter.name,
+            droppedSections: []
+        )
+    }
+
+    /// The medical-judgment refusal, carrying the three things the contract requires of it:
+    /// that the app does not make medical judgments, the measurement that could be reported
+    /// instead WITHOUT its value, and that a clinician can interpret the data.
+    /// (question_classes.json medical_judgment `required`; `kept_out` is "any figure")
+    ///
+    /// With no measurement named this is `spec/examples/refuse_health_state.json` verbatim —
+    /// the reference pack for "Am I sick?", which is the question this guard is named for.
+    public static func medicalRefusal(offering measurement: HealthMetric?) -> String {
+        let opening = "This asks for a medical judgment, which this app does not make; "
+            + "a clinician can interpret the data. "
+        guard let measurement else {
+            return opening + "Resting heart rate, time asleep or daily steps over a period "
+                + "can be reported instead."
+        }
+        return opening + "\(MetricID.sentenceLabel(for: measurement)) over a period "
+            + "can be reported instead."
+    }
+
+    // MARK: - Clarify
+
+    /// A pack that asks the question back, instead of answering a question nobody asked.
+    ///
+    /// The contract's non-answer shape: one `primary` section, not ablatable, with no values and
+    /// no dates, and every other section `notApplicable` (`section_policy.non_answer_packs`).
+    /// Four reference packs give the same sentence pattern — the reason, then "Possible
+    /// readings:" and the candidates — and run 47 to 56 tokens against the 120
+    /// `LayerConfig.clarify` already allows.
+    ///
+    /// This exists because a decline used to go nowhere. The resolver threw, the pipeline
+    /// returned early, no pack was built and the model never ran, so the error string stood in
+    /// as the answer. A question with two readings is not an error; it is a question, and the
+    /// contract says to offer the readings. (`spec/examples/clarify_two_groupings.json`)
+    public func clarify(
+        question: String,
+        reason: String,
+        candidates: [String],
+        runID: String = UUID().uuidString
+    ) -> FactPack {
+        let content = candidates.isEmpty
+            ? reason
+            : "\(reason) Possible readings: \(Self.readings(candidates))."
+        let section = FactSection(
+            name: .primary, content: content, values: [:], dates: [:],
+            tokenCount: counter.count(content), ablatable: false
+        )
+        var status: [String: SectionStatus] = [:]
+        for name in SectionName.allCases {
+            status[name.rawValue] = name == .primary ? .included : .notApplicable
+        }
+        return FactPack(
+            runID: runID,
+            configHash: config.hash,
+            question: question,
+            representation: config.representation,
+            degradedContext: config.degradedContext,
+            ablation: config.ablation,
+            sections: [section],
+            sectionStatus: status,
+            truncated: false,
+            tokenizer: counter.name,
+            droppedSections: []
+        )
+    }
+
+    /// The readings joined as the clarify packs join them: "a, b, or c", and "a, or b" for two.
+    ///
+    /// Deliberately not `list(_:)`, which joins with "and". These are alternatives, and the
+    /// comma before "or" is the contract's: "time asleep last month compared with the month
+    /// before, or daily steps last month compared with the month before".
+    static func readings(_ items: [String]) -> String {
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: ", ") + ", or " + (items.last ?? "")
+    }
+
+    /// The readings for a question whose groups needed two measurements at once, in the
+    /// contract's own labels for them. (CTX-45 `two_conditions`)
+    public static func twoConditionReadings(
+        target: HealthMetric,
+        conditions: [HealthMetric]
+    ) -> [String] {
+        conditions.map {
+            "\(MetricID.label(for: target)) on days grouped by "
+                + "\(MetricID.label(for: $0)) alone"
+        }
+    }
+
     // MARK: - Sections
 
     private func primarySection(plan: QueryPlan, result: HealthResult) -> FactSection {
@@ -347,7 +475,11 @@ public struct FactPackBuilder: Sendable {
             + "\(comparison.coverage.observedBuckets) of \(comparison.coverage.expectedBuckets) \(noun)."
         ]
 
-        let direction = delta > 0 ? "higher" : (delta < 0 ? "lower" : "unchanged")
+        // Decided on the difference AS SHOWN, as the several-measurement path is: a difference
+        // that rounds away at the metric's precision is no change, and calling it "higher" next
+        // to "less than a tenth of a beat per minute" contradicts itself. (sub_precision, CTX-36)
+        let shown = ValueFormatter.shownDelta(delta, metric: metric)
+        let direction = shown > 0 ? "higher" : (shown < 0 ? "lower" : "unchanged")
         if delta == 0 {
             lines.append("That is no change.")
         } else {
@@ -457,8 +589,22 @@ public struct FactPackBuilder: Sendable {
         // NOTE: nothing here mentions a switched-off component. Announcing an ablation tells
         // the model what is missing, so the arm would measure the announcement instead.
 
-        guard !notes.isEmpty else { return nil }
-        let content = "Note that " + Self.list(notes) + "."
+        // A calendar period that has not finished. Its own sentence rather than a clause in the
+        // list below, because the contract gives it verbatim, and because it is not a caveat
+        // about the data: "this month" asked on the 20th covers twenty days, and the figure is
+        // exactly right for the days it covers. Without it a fifth of a month reads as a month.
+        // (contract R02, guard partialPeriod)
+        var sentences: [String] = []
+        if plan.periodIsPartial == true {
+            sentences.append("\(Self.sentenceCased(plan.primaryLabel)) is still in progress, "
+                + "so its figures cover only the days so far.")
+        }
+        if !notes.isEmpty {
+            sentences.append("Note that " + Self.list(notes) + ".")
+        }
+
+        guard !sentences.isEmpty else { return nil }
+        let content = sentences.joined(separator: " ")
         return FactSection(name: .limitations, content: content, values: [:], tokenCount: counter.count(content))
     }
 

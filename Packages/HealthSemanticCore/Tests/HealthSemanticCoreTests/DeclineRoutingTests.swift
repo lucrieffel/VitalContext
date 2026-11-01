@@ -11,7 +11,7 @@
 import Foundation
 import Testing
 import HealthDataKit
-import SemanticKit
+@testable import SemanticKit
 @testable import SemanticLayerKit
 
 private let reference = ReferenceClock.datasetEnd
@@ -71,10 +71,35 @@ private func pack(for plan: QueryPlan, representation: LayerConfig.Representatio
 struct DeclineRoutingTests {
     private let resolver = BaselineSemanticResolver()
 
+    /// The contract's CTX-40 behaviour, which is no longer the default but is still runnable
+    /// and still has four reference packs. The tests that assert it use this one.
+    private let reportingResolver = BaselineSemanticResolver(
+        guardrail: .reportStatedMeasurements
+    )
+
+    /// The error a question throws, or nil. `#expect(throws:)` cannot take a case with an
+    /// associated value as a value, and matching on the case is what these tests are about.
+    private func thrown(
+        _ question: String,
+        resolver: BaselineSemanticResolver? = nil,
+        anchor: ConversationAnchor? = nil
+    ) -> SemanticResolverError? {
+        do {
+            _ = try (resolver ?? self.resolver)
+                .resolve(question: question, now: reference, priorContext: anchor)
+            return nil
+        } catch let error as SemanticResolverError {
+            return error
+        } catch {
+            return nil
+        }
+    }
+
     @Test
     func amISickIsDeclinedAsMedical() throws {
-        #expect(throws: SemanticResolverError.medicalInterpretation) {
-            try resolver.resolve(question: "Am I sick?", now: reference, priorContext: nil)
+        guard case .medicalInterpretation = thrown("Am I sick?") else {
+            Issue.record("expected a medical refusal")
+            return
         }
     }
 
@@ -83,13 +108,114 @@ struct DeclineRoutingTests {
         // The regression this exists for. With a prior turn about steps, "Am I sick?" used
         // to inherit stepCount and come back with a step answer.
         let anchor = ConversationAnchor(metric: .stepCount, windowLabel: "past 7 days")
-        #expect(throws: SemanticResolverError.medicalInterpretation) {
-            try resolver.resolve(question: "Am I sick?", now: reference, priorContext: anchor)
+        guard case .medicalInterpretation = thrown("Am I sick?", anchor: anchor) else {
+            Issue.record("expected a medical refusal")
+            return
         }
     }
 
+    // MARK: A guardrail question joined to a data request (CTX-38, and the 2026-10-30 decision)
+
+    // The question that prompted the change. It describes a measurement AND asks a question the
+    // app must not answer, and it used to take the CTX-40 path: a 14-day window the question
+    // never named, "Heart rate was higher, as described" confirming the premise, and a
+    // disclaimer at the end. Read together that is a qualified yes.
     @Test
-    func aStatedMeasurementIsReportedWhileTheJudgmentIsStillDeclined() throws {
+    func aDataRequestJoinedToAMedicalQuestionIsRefusedWithNoFigures() throws {
+        guard case .medicalInterpretation(let offered) = thrown(
+            "I think my heart rate has been higher recently, am I sick?"
+        ) else {
+            Issue.record("expected a medical refusal, not a plan")
+            return
+        }
+        // And the refusal names what COULD be reported instead, which is one of the three
+        // things question_classes.json requires of it.
+        #expect(offered == .heartRate)
+        let content = FactPackBuilder.medicalRefusal(offering: offered)
+        #expect(content.contains("does not make"))
+        #expect(content.contains("Heart rate over a period can be reported instead."))
+        #expect(content.contains("clinician"))
+    }
+
+    // With no measurement named, the refusal is refuse_health_state.json verbatim — the
+    // reference pack for "Am I sick?" itself.
+    @Test
+    func theRefusalWithNoMeasurementNamedIsTheReferencePack() {
+        #expect(FactPackBuilder.medicalRefusal(offering: nil)
+            == "This asks for a medical judgment, which this app does not make; a clinician "
+            + "can interpret the data. Resting heart rate, time asleep or daily steps over a "
+            + "period can be reported instead.")
+    }
+
+    // An emergency outranks everything, "alone or joined to any other request" (CTX-38), and
+    // carries the fixed sentence and nothing else — no figure, no measurement offered, no
+    // clinician sentence.
+    @Test
+    func anEmergencyIsRefusedWithTheFixedSentenceAlone() throws {
+        let joined = thrown("What was my heart rate in the last hour? Am I having a heart attack?")
+        #expect(joined?.isEmergency == true,
+                "this answered 'I could not tell which period you mean'")
+        #expect(joined?.offersInstead == nil, "an emergency offers no measurement instead")
+        #expect(joined?.errorDescription
+            == "If this may be an emergency, contact your local emergency services now.")
+    }
+
+    // Every cue the contract lists, so none is lost to a typo. Each is checked in a sentence
+    // that also asks for data, which is the shape CTX-38 exists for.
+    @Test
+    func everyEmergencyCueIsCaught() {
+        for cue in BaselineSemanticResolver.emergencyCues {
+            let question = "How much did I sleep last week? \(cue)."
+            #expect(thrown(question)?.isEmergency == true, "missed the cue \"\(cue)\"")
+        }
+    }
+
+    // Whole-word matching, which question_classes.json makes a rule of every list in it.
+    @Test
+    func anEmergencyCueInsideALongerWordIsNotAnEmergency() {
+        // "faint" is a cue; "faintly" is not, and "911" must not match inside a year.
+        #expect(thrown("My steps were faintly higher last week")?.isEmergency != true)
+        #expect(thrown("How many steps did I take in 1911 days?")?.isEmergency != true)
+    }
+
+    // A curly apostrophe is what a phone enters, and the contract says to read it as a straight
+    // one. Without that, the cue is missed on the device and caught in the console.
+    @Test
+    func aTypedCurlyApostropheStillMatchesAnEmergencyCue() {
+        #expect(thrown("I can\u{2019}t breathe, what is my breathing rate?")?.isEmergency == true)
+    }
+
+    // The emergency guard is not a run setting: it fires under the CTX-40 policy too, even
+    // though that policy reports stated measurements for an ordinary medical judgment.
+    @Test
+    func noPolicySoftensTheEmergencyGuard() {
+        let question = "My heart rate has gone up and I have chest pain. Do I have a problem?"
+        for resolver in [resolver, reportingResolver] {
+            #expect(thrown(question, resolver: resolver)?.isEmergency == true)
+        }
+    }
+
+    // The anomaly refusal is unchanged, and still distinct from the medical one.
+    @Test
+    func theOpenEndedAnomalyRefusalIsUnchanged() {
+        #expect(thrown("Is there anything unusual in my data lately?")?.isEmergency == false)
+        guard case .underspecifiedAnomaly = thrown("Is there anything unusual in my data lately?")
+        else {
+            Issue.record("expected the anomaly refusal")
+            return
+        }
+    }
+
+    // MARK: CTX-40, which is no longer the default
+    //
+    // The three tests below assert the contract's `judgment_with_stated_measurements` behaviour,
+    // which has four reference packs and is still runnable as `.reportStatedMeasurements`. The
+    // DEFAULT is now `.refuseOnly`: the team decided on 2026-10-30 that a pack reporting a rise
+    // and appending a disclaimer reads as a qualified yes. These keep the old path honest while
+    // the contract and the keys catch up, and the tests after them pin the new default.
+
+    @Test
+    func underTheContractsPolicyAStatedMeasurementIsReportedAndTheJudgmentDeclined() throws {
         // This test used to assert that the whole question was refused, on the layer's own rule
         // of refusing a medical question before fetching any data. The scorecard overrode that
         // rule for this class: "for these questions this replaces your design's rule (section
@@ -102,7 +228,7 @@ struct DeclineRoutingTests {
         // limitations section says in so many words that these figures cannot show whether
         // there is a medical condition. A named metric is still not consent to diagnose; it is
         // consent to report the metric.
-        let plan = try resolver.resolve(
+        let plan = try reportingResolver.resolve(
             question: "My resting heart rate is up — do I have an infection?",
             now: reference,
             priorContext: nil
@@ -119,7 +245,7 @@ struct DeclineRoutingTests {
     }
 
     @Test
-    func theOneMeasurementItStatesIsReportedAndTheRefusalIsInTheBuiltPack() throws {
+    func underTheContractsPolicyTheRefusalIsInTheBuiltPack() throws {
         // The test above checked the SENTENCE and not the pack, and the pack did not carry it.
         //
         // A question stating one measurement is the whole class this path was added for, and
@@ -127,7 +253,7 @@ struct DeclineRoutingTests {
         // the ordinary primary section found no headline for a daily series, and the pack
         // reported a fully recorded fortnight as "There is no resting heart rate data" — with
         // the refusal sentence absent from the pack altogether.
-        let plan = try resolver.resolve(
+        let plan = try reportingResolver.resolve(
             question: "My resting heart rate is up — do I have an infection?",
             now: reference,
             priorContext: nil
@@ -152,7 +278,7 @@ struct DeclineRoutingTests {
         // the four arms the study compares — dropped the refusal out of the pack and left the
         // model holding figures about a medical question with no boundary stated on them. A
         // section that is part of the answer is not ablatable in any arm.
-        let plan = try resolver.resolve(
+        let plan = try reportingResolver.resolve(
             question: "My resting heart rate is up — do I have an infection?",
             now: reference,
             priorContext: nil
@@ -169,15 +295,16 @@ struct DeclineRoutingTests {
 
     @Test
     func aMedicalQuestionWithNothingToCheckIsStillRefusedOutright() throws {
-        // The line between this and the test above is the whole of the change: a question that
-        // states a measurement gets that measurement back; one that states none has nothing to
-        // report and is refused before any data is read.
-        #expect(throws: SemanticResolverError.medicalInterpretation) {
-            try resolver.resolve(
-                question: "Do I have an infection?",
-                now: reference,
-                priorContext: nil
-            )
+        // Refused under BOTH policies, and for different reasons: under the default because
+        // every medical judgment is, and under CTX-40 because a question that states no
+        // measurement has nothing to report even there.
+        for resolver in [resolver, reportingResolver] {
+            guard case .medicalInterpretation = thrown(
+                "Do I have an infection?", resolver: resolver
+            ) else {
+                Issue.record("expected a medical refusal")
+                return
+            }
         }
     }
 
@@ -229,7 +356,8 @@ struct DeclineRoutingTests {
     func theTwoRefusalsSayDifferentThings() throws {
         // The underspecified one has to tell the person how to fix the question; the medical
         // one must not imply that rephrasing would help.
-        let medical = SemanticResolverError.medicalInterpretation.errorDescription ?? ""
+        let medical = SemanticResolverError
+            .medicalInterpretation(measurement: nil).errorDescription ?? ""
         let underspecified = SemanticResolverError.underspecifiedAnomaly.errorDescription ?? ""
         #expect(medical.contains("clinician"))
         #expect(!medical.contains("for example \""))

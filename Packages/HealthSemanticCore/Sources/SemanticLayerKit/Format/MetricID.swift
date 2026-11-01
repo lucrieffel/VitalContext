@@ -77,7 +77,7 @@ public enum MetricID {
     /// Only sleep differs: the pipeline carries hours, the contract carries minutes. Every
     /// value written to the mirror passes through here, so a mirror entry is always canonical.
     public static func canonical(_ value: Double, for metric: HealthMetric) -> Double {
-        metric == .sleepDuration ? value * 60 : value
+        value * metric.canonicalScale
     }
 
     /// The noun a count takes for this metric: sleep is counted in nights, everything else in

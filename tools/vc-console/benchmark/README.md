@@ -90,14 +90,18 @@ Every record carries a `config_hash`. Group by it for the ablation matrix.
 with the reason. Those are **skipped, not scored zero** — a metric the layer does not
 implement is a gap in the implementation, not a wrong answer, and a zero hides that.
 
-As of 2026-10-26, verified case by case against each question's own text with the bridge
-running:
+As of 2026-10-30, verified case by case against each question's own text:
 
 ```
-semantic     15 of 24
+semantic     17 of 24
 baseline     21 of 24
-intersection 15
+intersection 17
 ```
+
+Up from 15 / 21 / 15 on 2026-10-26: SET-04-Q1 and SET-04-Q2 are unblocked by Minh's CTX-46,
+which gives weekdays-against-weekends a form the contract did not have. Those two were verified
+on the in-package generator rather than the bridge, which was not running — that path exercises
+the plan, the grouping and the wording, and only the figures differ.
 
 **Accuracy Recovery must be computed over the intersection.** The arms do not share a runnable
 set, so the extra baseline cases are diagnostics, not formula inputs.
@@ -163,16 +167,60 @@ express. `spec/OPEN_ITEMS.md` used to track this and no longer exists. As of 202
   Intersecting them — the days on which all three are absent at once — is a different operation
   and is not implemented (J07, SET-05-Q1).
 - Grouping by a second measurement IS implemented, in thirds or at the question's own cut-offs,
-  at day or week grain. A calendar-categorical split (weekday against weekend) is not a form
-  the contract has, which is what still blocks SET-04 (raised with Minh).
+  at day or week grain; and by the calendar into weekdays against weekends, at day grain, which
+  is CTX-46 and unblocks SET-04. Other day sets ("Mondays against Fridays", "each day of the
+  week") and groups needing two measurements at once ("at least 7 hours of sleep AND at least
+  30 minutes of exercise") decline with a message naming what is available — the second of those
+  used to be answered on the first cut-off of each direction, dropping the rest in silence. A
+  two-condition question now returns the contract's CLARIFY PACK offering each reading, which the
+  model renders; its results row is `clarified`, which `compare.py` prints and does not score.
+- A named group the question asked about that holds too few periods to carry a figure no longer
+  takes the other group down with it, as of 2026-10-30. "Sleep began after 5 a.m. versus before
+  2 a.m." over a record where nobody slept past 5 a.m. used to report "too few days have both
+  time asleep and bedtime" — false, every night has both — and give no figure at all. It now
+  states the group that has one, says the other is empty or how few it holds, and withholds the
+  difference as an explicit null. This extends `operations.compare.one_sided` from two periods to
+  two named groups and is NOT ratified: see item 30 in `docs/Round3OpenItems.md`.
+- A question that groups a night by the day before it says so: "Time asleep on each night is
+  paired with workout time on the day before it." The pairing was always right; saying it is what
+  stops the model describing it as same-day and hedging on its own figures.
+- Sleep crosses no cut-off by rounding. Values are canonicalised at two decimals of the unit the
+  CONTRACT reports in rather than the unit they are carried in, so a 359.9-minute night stays
+  under six hours instead of becoming 6.00 hours. It is in `HealthDataKit.Normalization`, so the
+  app's sources inherit it; the baseline tool rendering sends minutes for the same reason.
+- A question containing a medical-judgment cue is REFUSED with no figures, as of 2026-10-30,
+  even when it describes the person's own measurements: "I think my heart rate has been higher
+  recently, am I sick?" gets the refusal and none of the data. The refusal says why, and names
+  the measurement that could be reported instead without its value. This diverges from CTX-40
+  and its four reference packs, not only from the answer keys — see item 35 in
+  `docs/Round3OpenItems.md`. `--guardrail report-stated` restores the contract's behaviour, and
+  every results file records `guardrail_policy`, because SET-05-Q1 answers differently under the
+  two. The status of a refused row is `refused`, which `compare.py` prints and does not score.
+- An emergency outranks everything, "alone or joined to any other request" (CTX-38), and carries
+  the fixed sentence alone: no figure, no measurement offered, no clinician sentence. This was
+  not implemented until 2026-10-30 — "Am I having a heart attack?" answered "I couldn't tell
+  which period you mean" — and it fires under either guardrail policy.
 - Periods: relative phrases, absolute calendar dates, month parts, "six months" and the whole
   record all resolve. A phrase outside the table ABSTAINS rather than silently becoming the
-  default seven days. The whole record is not yet available as a COMPARISON window, which is
+  default seven days.
+- A phrase naming a calendar unit means the calendar unit, as of 2026-10-30: "last week" is the
+  Monday-to-Sunday week before this one, "last month" the calendar month, "last year" the
+  calendar year. It used to be a trailing window — "last month" on 20 September meant 22 August
+  to 20 September. Counted spans are untouched, so "six months" is still the 182 days SET-06-Q2
+  is scored on. Which calendar is a run setting (`--week-basis`, `--month-basis`,
+  `--year-basis`) defaulting to the calendar; **every benchmark run uses the default**, and
+  `--push` refuses a run that does not. See `docs/PeriodBasisSpec.md`. The whole record is not yet available as a COMPARISON window, which is
   what blocks SET-07-Q1.
 - `BaselineSemanticResolver` maps "workout" to `.workoutDuration` and the bare word "exercise"
   to it as well, which is what the answer keys score. Fixed 2026-10-26.
 - The baseline tool reaches 400 days, the whole record. It capped at 90 until 2026-10-26, which
   is why round-2 runs show the model declining for a limit of the tool rather than of the data.
+- The baseline arm may make **12 data requests** before its last call forces an answer
+  (`--max-tool-calls`, `:tool-calls`, recorded in the run header as `max_tool_calls`). It was 3
+  through round 3, which is fewer than the cause question needs: it asks about four measurements
+  and the instructions ask for the others too, so the model reported three and stopped. Raising
+  it raises what the baseline arm spends, so **round-3 and round-4 baseline token and time
+  figures are not comparable** — the cap, not the model, is what changed.
 - Means are the equal-weight mean of daily values by default, matching the oracle.
   `NormalizationFlags.dailyWeightedMean` defaults to `true` and `:weighted` in the interactive
   console flips it if you want to see the difference.

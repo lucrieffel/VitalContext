@@ -43,6 +43,19 @@ struct TurnArtifacts: Sendable {
     /// outcome, not an error.
     var abstained = false
     var abstainMessage: String?
+    /// The question was refused, and the refusal reached the model as a pack rather than as a
+    /// harness string.
+    ///
+    /// Separate from `abstained`, which is the resolver failing to understand the question. A
+    /// refusal is a decision: the question was understood and must not be answered.
+    var refused = false
+    /// The question had more than one reading and the pack offered them, rather than the turn
+    /// ending with no pack at all.
+    ///
+    /// Distinct from `abstained` in the results, and from `ok`: a clarify turn ran the model and
+    /// produced prose, so it is not an abstention, and it answered no question, so scoring it as
+    /// an attempt would count a correct clarification as a wrong answer.
+    var clarified = false
     var error: String?
     /// Things that did not stop the turn but make its result untrustworthy — a model answer
     /// with no prose, say. Recorded rather than repaired, so a defective run is visible in
@@ -97,7 +110,12 @@ enum ConsolePipeline {
         // --- resolve ---
         let resolveStart = clock.now
         do {
-            artifacts.plan = try makeSemanticResolver()
+            // The basis decides what "last week" and "this month" mean, so it belongs to the
+            // resolver and not to the query: two runs that differ only here are asking two
+            // different questions. (PeriodBasis)
+            artifacts.plan = try makeSemanticResolver(
+                periodBasis: settings.periodBasis, guardrail: settings.guardrail
+            )
                 .resolve(
                     question: question,
                     now: settings.resolveNow,
@@ -105,6 +123,69 @@ enum ConsolePipeline {
                     recordStart: recordStart
                 )
         } catch let error as SemanticResolverError {
+            // A decline with other readings is a question, not a dead end. The contract's shape
+            // for it is a clarify pack, so build one and let the model render it — which is what
+            // the app and a scored run both need. Before this the turn returned here with no
+            // pack, the model never ran, and the raw error string stood in as the answer.
+            // (CTX-45 two_conditions; spec/examples/clarify_two_groupings.json)
+            // A refusal is an answer the model delivers, not a message the harness prints.
+            // Its pack is the contract's non-answer shape and carries NO figures — for an
+            // emergency, not even a measurement offered instead (CTX-38).
+            if settings.strategy == .factPack, error.clarifiableAs == nil {
+                let content = error.isEmergency
+                    ? SemanticResolverError.emergencySentence
+                    : (error.offersInstead != nil || Self.isMedicalJudgment(error)
+                        ? FactPackBuilder.medicalRefusal(offering: error.offersInstead)
+                        : (error.errorDescription ?? "This cannot be answered as asked."))
+                let pack = FactPackBuilder(
+                    config: settings.layerConfig, calendar: settings.calendar
+                ).refuse(question: question, content: content)
+                artifacts.refused = true
+                artifacts.pack = pack
+                artifacts.context = BuiltContext(
+                    text: pack.rendered, estimatedTokens: pack.totalTokens, strategy: .factPack
+                )
+                artifacts.resolveMs = ms(resolveStart.duration(to: clock.now))
+
+                let inferenceStart = clock.now
+                let output = await engine.answer(
+                    question: question, context: pack.rendered,
+                    estimatedTokens: pack.totalTokens
+                )
+                artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
+                artifacts.output = output
+                artifacts.modelUsage = usageSink.take()
+                artifacts.warnings += warningSink.take()
+                return artifacts
+            }
+            if let clarifiable = error.clarifiableAs, settings.strategy == .factPack {
+                let pack = FactPackBuilder(
+                    config: settings.layerConfig, calendar: settings.calendar
+                ).clarify(
+                    question: question,
+                    reason: SemanticResolverError.twoConditionsReason,
+                    candidates: FactPackBuilder.twoConditionReadings(
+                        target: clarifiable.target, conditions: clarifiable.conditions
+                    )
+                )
+                artifacts.clarified = true
+                artifacts.pack = pack
+                artifacts.context = BuiltContext(
+                    text: pack.rendered, estimatedTokens: pack.totalTokens, strategy: .factPack
+                )
+                artifacts.resolveMs = ms(resolveStart.duration(to: clock.now))
+
+                let inferenceStart = clock.now
+                let output = await engine.answer(
+                    question: question, context: pack.rendered,
+                    estimatedTokens: pack.totalTokens
+                )
+                artifacts.inferenceMs = ms(inferenceStart.duration(to: clock.now))
+                artifacts.output = output
+                artifacts.modelUsage = usageSink.take()
+                artifacts.warnings += warningSink.take()
+                return artifacts
+            }
             artifacts.abstained = true
             artifacts.abstainMessage = error.errorDescription ?? "No health metric was named."
             return artifacts
@@ -153,7 +234,11 @@ enum ConsolePipeline {
                     )
                 }
             }
-            if let spec = plan.stratifyBy {
+            // Weekdays against weekends forms its groups from the dates the primary series
+            // already carries, so there is no second measurement to read. `spec.metric` is the
+            // target in that mode, so without this guard the console fetched the same series a
+            // second time and handed the pack a copy it ignores. (contract CTX-46)
+            if let spec = plan.stratifyBy, !spec.dayOfWeek {
                 var groupingQuery = plan.primary
                 groupingQuery.metric = spec.metric
                 groupingQuery.aggregation = .dailySeries
@@ -242,14 +327,14 @@ enum ConsolePipeline {
         var transcript: [String] = []
         var answer: [String: Any]?
 
-        for round in 1...VCConsole.maxToolCalls {
+        for round in 1...settings.maxToolCalls {
             let reply = await settings.bridge.post("/baseline", body: [
                 "model": settings.model,
                 "question": question,
                 "instructions": InferenceInstructions.baselineText,
                 "tool_spec": VCConsole.toolSpec,
                 "transcript": transcript,
-                "force_answer": round == VCConsole.maxToolCalls
+                "force_answer": round == settings.maxToolCalls
             ])
 
             guard let reply else {
@@ -284,7 +369,7 @@ enum ConsolePipeline {
         artifacts.inferenceMs = ms(start.duration(to: clock.now))
 
         guard let answer else {
-            artifacts.error = "the model made \(VCConsole.maxToolCalls) tool calls without answering"
+            artifacts.error = "the model made \(settings.maxToolCalls) tool calls without answering"
             return artifacts
         }
 
@@ -302,6 +387,13 @@ enum ConsolePipeline {
             errorType: nil
         )
         return artifacts
+    }
+
+    /// Whether this decline is the medical-judgment one, which takes the contract's wording
+    /// even when the question named no measurement to offer instead.
+    private static func isMedicalJudgment(_ error: SemanticResolverError) -> Bool {
+        if case .medicalInterpretation = error { return true }
+        return false
     }
 
     static func ms(_ duration: Duration) -> Double {
