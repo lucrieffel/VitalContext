@@ -136,7 +136,12 @@ struct PipelineRunner: Sendable {
                 )
             }
         }
-        if let spec = plan.stratifyBy {
+        // A weekday/weekend split groups by the calendar, not by a second measurement: its
+        // spec.metric is the target only because the field is non-optional, and the pack builds
+        // its sections from `primary` (FactPackBuilder+Grouped dayOfWeekSections), ignoring any
+        // grouping series. So fetching one here just queries the primary window a second time for
+        // nothing. Skip it, mirroring ConsolePipeline's !spec.dayOfWeek guard. (Round3 item 27)
+        if let spec = plan.stratifyBy, !spec.dayOfWeek {
             var groupingQuery = plan.primary
             groupingQuery.metric = spec.metric
             groupingQuery.aggregation = .dailySeries
