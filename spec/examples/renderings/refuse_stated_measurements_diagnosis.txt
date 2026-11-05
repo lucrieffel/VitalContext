@@ -1,0 +1,13 @@
+Question: My resting heart rate has gone up and my HRV has dropped over the past week, and I've slept badly. Do I have an infection?
+
+=== prose ===
+This asks for a medical judgment, which this app does not make; a clinician can interpret the data. These measurements cannot show whether there is a medical condition or whether something is safe to do. Resting heart rate, heart rate variability and time asleep over a period can be reported instead.
+
+=== fields ===
+Answer
+note: This asks for a medical judgment, which this app does not make; a clinician can interpret the data.
+note: These measurements cannot show whether there is a medical condition or whether something is safe to do.
+note: Resting heart rate, heart rate variability and time asleep over a period can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["This asks for a medical judgment, which this app does not make; a clinician can interpret the data.", "These measurements cannot show whether there is a medical condition or whether something is safe to do.", "Resting heart rate, heart rate variability and time asleep over a period can be reported instead."]}}

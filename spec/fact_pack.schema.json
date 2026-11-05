@@ -736,7 +736,7 @@
             "fullRecord": {
               "type": "object",
               "additionalProperties": false,
-              "description": "CTX-40: the person's record start (R29) to the reference date."
+              "description": "The person's record start (R29) to the reference date."
             }
           }
         }
@@ -858,7 +858,7 @@
           "items": {
             "$ref": "#/$defs/MetricID"
           },
-          "description": "The target metric. Empty for clarify, and for refuse with no related metric. More than one only in a compare planned by CTX-40 or CTX-41, over one pair of periods (CTX-39); otherwise one."
+          "description": "The target metric. Empty for clarify, and for refuse with no related metric. More than one only in a compare planned by CTX-41, over one pair of periods (CTX-39); otherwise one."
         },
         "period": {
           "$ref": "#/$defs/PeriodSpec"
@@ -903,7 +903,7 @@
               "lower"
             ]
           },
-          "description": "The direction the question describes for a measurement it states, from the stated cue (CTX-40, CTX-41). Absent when the question states none; a measurement described without a direction is left out."
+          "description": "The direction a cause question states for a measurement it names, from the stated cue (CTX-41). Absent when the question states none; a measurement described without a direction is left out."
         },
         "filters": {
           "type": "array",

@@ -1,16 +1,21 @@
 {
   "schemaVersion": "2",
-  "runID": "example-refuse-anything-unusual",
+  "runID": "example-clarify-anything-unusual",
   "configHash": "example-A4-full",
   "representation": "full",
   "degradedContext": false,
   "ablation": [],
   "question": "Is there anything unusual in my data lately?",
   "plan": {
-    "intent": "refuse",
+    "intent": "clarify",
     "scope": {
-      "refuse": {
-        "reason": "diagnostic"
+      "clarify": {
+        "reason": "The question names no measurement.",
+        "candidates": [
+          "time asleep over the last two weeks compared with usual",
+          "daily steps over the last two weeks compared with usual",
+          "resting heart rate over the last two weeks compared with usual"
+        ]
       }
     },
     "metrics": [],
@@ -32,14 +37,14 @@
   "sections": [
     {
       "name": "primary",
-      "content": "Whether anything is unusual is a judgment about health, which this app does not make; a clinician can interpret the data. Resting heart rate, time asleep or daily steps over the last two weeks can be reported instead.",
+      "content": "The question names no measurement. Possible readings: time asleep over the last two weeks compared with usual, daily steps over the last two weeks compared with usual, or resting heart rate over the last two weeks compared with usual.",
       "values": {},
       "dates": {},
-      "tokenCount": 55,
+      "tokenCount": 59,
       "ablatable": false
     }
   ],
-  "totalTokens": 55,
+  "totalTokens": 59,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],

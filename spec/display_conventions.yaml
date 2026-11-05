@@ -76,7 +76,7 @@ values_mirror_contract:
       mad:            median absolute deviation of the baseline window, unscaled
     ratio:
       delta_pct:          signed percent change of current over prior; omitted when prior is 0 or null
-      as_described:       "CTX-40: 1 when the measurement went the way the question describes, on the figures as shown, and 0 when it went the other way or did not change at the precision shown; carried only with a premise sentence"
+      as_described:       "CTX-41: 1 when the measurement went the way the question describes, on the figures as shown, and 0 when it went the other way or did not change at the precision shown; carried only with a premise sentence"
       coverage_pct:       days with a value as a percent of days in the primary window
       coverage_pct_prior: the same for the comparison window
       z:                  "robust z, (x - baseline) / (1.4826 * mad), where x is per_day when the plan's aggregator is sum and current otherwise (CTX-18); unitless"
@@ -364,7 +364,7 @@ derived_conventions:
     coverage_template: "{n_days} of {n_days_in_period} {noun} ({coverage_pct}%)"
 
 direction_words:
-  compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior; in the several-measurement form (CTX-39, a CTX-40 pack with one measurement included) zero is a difference that rounds to zero as shown (CTX-36)
+  compare:   {positive: higher, negative: lower, zero: unchanged}          # rule R08, sign of current - prior; in the several-measurement form (CTX-39) zero is a difference that rounds to zero as shown (CTX-36)
   trend:     {positive: upward, negative: downward, zero: unchanged, mixed: mixed}          # rule R10, sign of the least-squares slope; mixed when it disagrees with last - first
   stratified: {positive: higher in the highest group, negative: lower in the highest group, zero: no difference between the groups}   # sign of delta, highest group minus lowest
   rule: >
