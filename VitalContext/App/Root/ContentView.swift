@@ -32,6 +32,7 @@ struct ContentView: View {
             NavigationStack {
                 SettingsView()
                     .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
             }
             .tabItem { Label("Settings", systemImage: "gearshape") }
             .tag(Tab.settings)
