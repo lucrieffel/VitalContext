@@ -1,6 +1,6 @@
 // One conversation turn: the user's question (trailing bubble) and the model's answer
-// (leading bubble) with a compact metric row and an Inspector button. Renders identically
-// for live and historical turns because it is driven by a QueryRunRecord.
+// (leading card) with a subtle Details link into the Inspector. Renders identically for live
+// and historical turns because it is driven by a QueryRunRecord.
 #if canImport(HealthDataKit)
 import SwiftUI
 import HealthDataKit
@@ -14,7 +14,7 @@ struct ChatTurnView: View {
     private var isError: Bool { record.errorType != nil && !record.refused }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
             questionBubble
             answerBubble
         }
@@ -24,24 +24,38 @@ struct ChatTurnView: View {
 
     private var answerBubble: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
                 Text(answerText)
                     .font(Theme.body)
                     .foregroundStyle(isError ? Theme.Palette.negative : Theme.Palette.primaryText)
 
-                metricRow
+                statusPill
 
-                Button(action: onInspect) {
-                    Label("Inspector", systemImage: "magnifyingglass")
+                HStack {
+                    Spacer()
+                    Button(action: onInspect) {
+                        Label("Details", systemImage: "chevron.right.circle")
+                            .labelStyle(.titleAndIcon)
+                    }
+                    .buttonStyle(.plain)
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.Palette.secondaryText)
                 }
-                .buttonStyle(.borderless)
-                .font(Theme.monoCaption)
-                .tint(Theme.Palette.accent)
             }
-            .padding(14)
+            .padding(Theme.Spacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            .cardSurface()
             Spacer(minLength: 40)
+        }
+    }
+
+    // Only surface a status when something notable happened; a clean answer stays uncluttered.
+    @ViewBuilder
+    private var statusPill: some View {
+        if record.refused {
+            MetricChip(systemImage: "hand.raised", text: "Can't answer this", tint: Theme.Palette.warning)
+        } else if let error = record.errorType, isError {
+            MetricChip(systemImage: "exclamationmark.triangle", text: error, tint: Theme.Palette.negative)
         }
     }
 
@@ -59,22 +73,6 @@ struct ChatTurnView: View {
         if isError { return "Couldn't answer: \(record.errorType ?? "error")." }
         return "No answer produced."
     }
-
-    private var metricRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                MetricChip(systemImage: "number", text: "~\(record.estimatedTokens) tok")
-                MetricChip(systemImage: "clock", text: "\(Int(record.totalMs)) ms")
-                MetricChip(systemImage: "square.stack.3d.up", text: record.contextStrategy)
-                if record.refused {
-                    MetricChip(systemImage: "hand.raised", text: "refused", tint: Theme.Palette.warning)
-                }
-                if let error = record.errorType, isError {
-                    MetricChip(systemImage: "exclamationmark.triangle", text: error, tint: Theme.Palette.negative)
-                }
-            }
-        }
-    }
 }
 
 // The user's question bubble, shared by a completed turn and the optimistic pending bubble
@@ -88,9 +86,9 @@ struct QuestionBubble: View {
             Text(text)
                 .font(Theme.body)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, Theme.Spacing.md)
+                .padding(.vertical, Theme.Spacing.sm)
+                .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
     }
 }

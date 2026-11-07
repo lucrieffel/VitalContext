@@ -1,6 +1,6 @@
 import SwiftUI
 
-// An iMessage-style "typing" bubble: three dots that pulse while the model is working.
+// An iMessage-style "typing" bubble: three green dots that pulse while the model is working.
 struct TypingIndicator: View {
     @State private var animating = false
 
@@ -9,7 +9,7 @@ struct TypingIndicator: View {
             HStack(spacing: 5) {
                 ForEach(0..<3, id: \.self) { index in
                     Circle()
-                        .fill(Theme.Palette.secondaryText)
+                        .fill(Theme.Palette.accent)
                         .frame(width: 7, height: 7)
                         .scaleEffect(animating ? 1 : 0.55)
                         .opacity(animating ? 1 : 0.4)
@@ -21,9 +21,9 @@ struct TypingIndicator: View {
                         )
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, Theme.Spacing.md)
             .padding(.vertical, 14)
-            .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 16))
+            .cardSurface()
             Spacer(minLength: 40)
         }
         .onAppear { animating = true }

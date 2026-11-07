@@ -133,7 +133,7 @@ struct InspectorView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 12))
+        .cardSurface()
     }
 
     private func row(_ key: String, _ value: String) -> some View {

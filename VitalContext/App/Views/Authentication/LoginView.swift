@@ -6,11 +6,13 @@ struct LoginView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                VStack(spacing: 8) {
-                    Image(systemName: "heart.text.square")
-                        .font(Theme.title)
-                        .foregroundStyle(Theme.Palette.accent)
+            VStack(spacing: Theme.Spacing.lg) {
+                VStack(spacing: Theme.Spacing.sm) {
+                    Image(systemName: "heart.text.square.fill")
+                        .font(Theme.largeTitle)
+                        .foregroundStyle(.white)
+                        .frame(width: 72, height: 72)
+                        .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                     Text("VitalContext")
                         .font(Theme.title)
                         .foregroundStyle(Theme.Palette.primaryText)
@@ -18,13 +20,13 @@ struct LoginView: View {
                         .font(Theme.callout)
                         .foregroundStyle(Theme.Palette.secondaryText)
                 }
-                .padding(.top, 40)
+                .padding(.top, Theme.Spacing.xl)
 
                 if authViewModel.usingStubBackend, let message = authViewModel.configurationMessage {
                     BackendBanner(message: message)
                 }
 
-                VStack(spacing: 12) {
+                VStack(spacing: Theme.Spacing.sm) {
                     TextField("Email", text: $authViewModel.email)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
@@ -50,17 +52,16 @@ struct LoginView: View {
                         if authViewModel.isBusy { ProgressView().tint(.white) }
                         Text("Sign In")
                     }
-                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryButtonStyle(enabled: !authViewModel.isBusy))
                 .disabled(authViewModel.isBusy)
-                .font(Theme.body)
 
-                Button("Create an account") {
+                Button {
                     unauthorizedRouter.push(.register)
+                } label: {
+                    Text("Create an account")
                 }
-                .font(Theme.callout)
-                .foregroundStyle(Theme.Palette.accent)
+                .buttonStyle(SecondaryButtonStyle())
 
                 Spacer()
             }
@@ -76,11 +77,15 @@ struct BackendBanner: View {
     let message: String
 
     var body: some View {
-        Text(message)
-            .font(Theme.caption)
-            .foregroundStyle(Theme.Palette.warning)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 10))
+        HStack(alignment: .top, spacing: Theme.Spacing.sm) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.Palette.warning)
+            Text(message)
+                .font(Theme.caption)
+                .foregroundStyle(Theme.Palette.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(Theme.Spacing.md)
+        .background(Theme.Palette.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.field, style: .continuous))
     }
 }

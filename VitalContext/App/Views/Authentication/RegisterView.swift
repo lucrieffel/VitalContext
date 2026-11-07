@@ -5,18 +5,18 @@ struct RegisterView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
+            VStack(spacing: Theme.Spacing.lg) {
                 Text("Create Account")
                     .font(Theme.title)
                     .foregroundStyle(Theme.Palette.primaryText)
-                    .padding(.top, 24)
+                    .padding(.top, Theme.Spacing.lg)
 
                 Text("Four team accounts, created once. No password recovery in this research build.")
                     .font(Theme.caption)
                     .foregroundStyle(Theme.Palette.secondaryText)
                     .multilineTextAlignment(.center)
 
-                VStack(spacing: 12) {
+                VStack(spacing: Theme.Spacing.sm) {
                     TextField("Email", text: $authViewModel.email)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
@@ -42,11 +42,9 @@ struct RegisterView: View {
                         if authViewModel.isBusy { ProgressView().tint(.white) }
                         Text("Register")
                     }
-                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryButtonStyle(enabled: !authViewModel.isBusy))
                 .disabled(authViewModel.isBusy)
-                .font(Theme.body)
 
                 Spacer()
             }
