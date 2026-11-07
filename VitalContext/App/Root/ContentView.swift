@@ -1,24 +1,41 @@
 import SwiftUI
 
-// The authorized tab bar: Chat, History, Setup.
+// The authorized tab bar: Home, Ask, History, Settings. Selection is lifted into state so Home
+// can jump the user straight into Ask (optionally prefilling a starter question).
 struct ContentView: View {
+    enum Tab: Hashable {
+        case home, ask, history, settings
+    }
+
+    @State private var selection: Tab = .home
+
     var body: some View {
-        TabView {
+        TabView(selection: $selection) {
+            NavigationStack {
+                HomeView(selection: $selection)
+            }
+            .tabItem { Label("Home", systemImage: "house") }
+            .tag(Tab.home)
+
             NavigationStack {
                 ChatView()
             }
-            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+            .tabItem { Label("Ask", systemImage: "sparkles") }
+            .tag(Tab.ask)
 
             NavigationStack {
                 HistoryView()
             }
-            .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
+            .tabItem { Label("History", systemImage: "clock") }
+            .tag(Tab.history)
 
             NavigationStack {
-                SetupView()
-                    .navigationTitle("Setup")
+                SettingsView()
+                    .navigationTitle("Settings")
+                    .navigationBarTitleDisplayMode(.inline)
             }
-            .tabItem { Label("Setup", systemImage: "slider.horizontal.3") }
+            .tabItem { Label("Settings", systemImage: "gearshape") }
+            .tag(Tab.settings)
         }
         .tint(Theme.Palette.accent)
     }

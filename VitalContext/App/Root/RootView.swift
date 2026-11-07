@@ -52,10 +52,12 @@ private struct LockedView: View {
     var body: some View {
         ZStack {
             Theme.Palette.background.ignoresSafeArea()
-            VStack(spacing: 20) {
-                Image(systemName: "lock.shield")
-                    .font(Theme.title)
-                    .foregroundStyle(Theme.Palette.accent)
+            VStack(spacing: Theme.Spacing.md) {
+                Image(systemName: "lock.shield.fill")
+                    .font(Theme.largeTitle)
+                    .foregroundStyle(.white)
+                    .frame(width: 72, height: 72)
+                    .background(Theme.Palette.accent, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 Text("VitalContext is locked")
                     .font(Theme.title)
                     .foregroundStyle(Theme.Palette.primaryText)
@@ -63,15 +65,14 @@ private struct LockedView: View {
                     .font(Theme.callout)
                     .foregroundStyle(Theme.Palette.secondaryText)
                     .multilineTextAlignment(.center)
+                    .padding(.bottom, Theme.Spacing.sm)
 
                 Button {
                     Task { await authViewModel.unlock() }
                 } label: {
                     Text("Unlock with \(authViewModel.biometryLabel)")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .font(Theme.body)
+                .buttonStyle(PrimaryButtonStyle())
 
                 Button("Sign in with password") {
                     Task { await authViewModel.signOut() }

@@ -1,7 +1,6 @@
 import SwiftUI
 
-// Temporary empty-state shown in the tabs until their real screens arrive. Removed as each
-// tab is built out in Phases 4 and 6.
+// A friendly empty-state shown when a feature isn't available in the current build.
 struct PhasePlaceholder: View {
     let title: String
     let systemImage: String
@@ -9,10 +8,12 @@ struct PhasePlaceholder: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.Spacing.sm) {
                 Image(systemName: systemImage)
                     .font(Theme.title)
-                    .foregroundStyle(Theme.Palette.accent)
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Theme.Palette.accent, in: Circle())
                 Text(title)
                     .font(Theme.headline)
                     .foregroundStyle(Theme.Palette.primaryText)

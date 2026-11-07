@@ -1,6 +1,7 @@
 import SwiftUI
 
-// A small monospaced metric pill used under answers and in session headers.
+// A small pill used for status (refused / error) and inside the Inspector. The tint drives both
+// the text and a soft matching fill.
 struct MetricChip: View {
     let systemImage: String
     let text: String
@@ -11,10 +12,10 @@ struct MetricChip: View {
             Image(systemName: systemImage)
             Text(text)
         }
-        .font(Theme.monoCaption)
+        .font(Theme.caption)
         .foregroundStyle(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Theme.Palette.surfaceElevated, in: Capsule())
+        .padding(.horizontal, Theme.Spacing.sm)
+        .padding(.vertical, 5)
+        .background(tint.opacity(0.12), in: Capsule(style: .continuous))
     }
 }

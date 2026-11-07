@@ -4,71 +4,46 @@ import HealthDataKit
 #endif
 
 // The chat screen: a multi-turn transcript with iMessage-style bubble animations, a typing
-// indicator, suggested questions to start instantly, a session metrics header, a pinned input
-// bar, and toolbar actions.
+// indicator, suggested questions to start instantly, a pinned input bar, and toolbar actions.
 struct ChatView: View {
     #if canImport(HealthDataKit)
     @ObservedObject private var viewModel = AppEnvironment.shared.chatViewModel
     @State private var inspecting: QueryRunRecord?
+    // A rotating subset of starter prompts, re-rolled each time the empty state appears.
+    @State private var suggestions = SampleQuestions.random()
     private let typingID = "typing-indicator"
     private let pendingID = "pending-question"
-
-    private let suggestions = [
-        "How many steps did I take in the last 7 days?",
-        "Was my resting heart rate higher last week than the week before?",
-        "What was my average heart rate yesterday?",
-        "How much active energy did I burn in the last 30 days?"
-    ]
     #endif
 
     var body: some View {
         #if canImport(HealthDataKit)
         content
         #else
-        PhasePlaceholder(title: "Chat", systemImage: "text.bubble", detail: "Link HealthSemanticCore to enable chat.")
+        PhasePlaceholder(title: "Ask", systemImage: "text.bubble", detail: "Link HealthSemanticCore to enable chat.")
         #endif
     }
 
     #if canImport(HealthDataKit)
     private var content: some View {
-        VStack(spacing: 0) {
-            if !viewModel.session.turns.isEmpty {
-                sessionHeader
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            transcript
-        }
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: viewModel.session.turns.isEmpty)
-        .background(Theme.Palette.background)
-        .navigationTitle("VitalContext")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    Task { await viewModel.newChat() }
-                } label: {
-                    Image(systemName: "square.and.pencil")
+        transcript
+            .background(Theme.Palette.background)
+            .navigationTitle("Ask")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Task { await viewModel.newChat() }
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                    }
+                    .accessibilityLabel("New chat")
+                    .disabled(viewModel.session.turns.isEmpty && !viewModel.isRunning)
                 }
-                .accessibilityLabel("New chat")
-                .disabled(viewModel.session.turns.isEmpty && !viewModel.isRunning)
             }
-        }
-        .safeAreaInset(edge: .bottom) { inputBar }
-        .sheet(item: $inspecting) { record in
-            InspectorView(record: record)
-        }
-    }
-
-    private var sessionHeader: some View {
-        HStack(spacing: 8) {
-            MetricChip(systemImage: "bubble.left.and.bubble.right", text: "\(viewModel.session.turns.count)")
-            MetricChip(systemImage: "number", text: "~\(viewModel.session.totalEstimatedTokens) tok")
-            MetricChip(systemImage: "clock", text: "avg \(Int(viewModel.session.averageLatencyMs)) ms")
-            Spacer()
-        }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
-        .background(Theme.Palette.background)
+            .safeAreaInset(edge: .bottom) { inputBar }
+            .sheet(item: $inspecting) { record in
+                InspectorView(record: record)
+            }
     }
 
     private var transcript: some View {
@@ -78,7 +53,7 @@ struct ChatView: View {
                     emptyState
                         .transition(.opacity)
                 } else {
-                    LazyVStack(spacing: 16) {
+                    LazyVStack(spacing: Theme.Spacing.md) {
                         ForEach(viewModel.session.turns) { record in
                             ChatTurnView(record: record) { inspecting = record }
                                 .id(record.id)
@@ -125,11 +100,13 @@ struct ChatView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 12) {
-                Image(systemName: "heart.text.square")
+        VStack(spacing: Theme.Spacing.lg) {
+            VStack(spacing: Theme.Spacing.sm) {
+                Image(systemName: "heart.text.square.fill")
                     .font(Theme.title)
-                    .foregroundStyle(Theme.Palette.accent)
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Theme.Palette.accent, in: Circle())
                 Text("Ask about your health data")
                     .font(Theme.headline)
                     .foregroundStyle(Theme.Palette.primaryText)
@@ -139,12 +116,12 @@ struct ChatView: View {
                     .multilineTextAlignment(.center)
             }
 
-            VStack(spacing: 10) {
+            VStack(spacing: Theme.Spacing.sm) {
                 ForEach(suggestions, id: \.self) { suggestion in
                     Button {
                         Task { await viewModel.send(prefill: suggestion) }
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Theme.Spacing.sm) {
                             Image(systemName: "sparkles")
                                 .foregroundStyle(Theme.Palette.accent)
                             Text(suggestion)
@@ -153,23 +130,23 @@ struct ChatView: View {
                                 .multilineTextAlignment(.leading)
                             Spacer()
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
+                        .padding(Theme.Spacing.md)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .cardSurface()
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
-        .padding(.top, 60)
+        .padding(.top, 48)
         .padding()
         .iPadReadableWidthNarrow()
         .frame(maxWidth: .infinity)
+        .onAppear { suggestions = SampleQuestions.random() }
     }
 
     private var inputBar: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Theme.Spacing.xs) {
             if let error = viewModel.errorMessage {
                 Text(error)
                     .font(Theme.caption)
@@ -177,15 +154,16 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.opacity)
             }
-            HStack(alignment: .bottom, spacing: 10) {
+            HStack(alignment: .bottom, spacing: Theme.Spacing.sm) {
                 TextField("Ask a question", text: $viewModel.input, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(Theme.body)
                     .foregroundStyle(Theme.Palette.primaryText)
                     .lineLimit(1...5)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Theme.Spacing.md)
                     .padding(.vertical, 10)
-                    .background(Theme.Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                    .background(Theme.Palette.surface, in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).stroke(Theme.Palette.divider, lineWidth: 1))
                     .disabled(viewModel.isRunning)
 
                 Button {
@@ -201,7 +179,7 @@ struct ChatView: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.vertical, Theme.Spacing.sm)
         .background(.ultraThinMaterial)
         .animation(.easeInOut(duration: 0.2), value: viewModel.errorMessage)
         .iPadReadableWidth()
