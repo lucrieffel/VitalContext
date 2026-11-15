@@ -76,9 +76,9 @@ stay 11b and 6b wherever they now sit.
 | Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 46 | 24, 30, 31 | 7, 8, 8c | 1, 2, 3, 4, 5, 6, 6b, 8b, 35, 38, 39 |
-| Minh / team | — | 9, 10 | — | — |
+| Minh / team | — | 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
-| Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
+| Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 9, 36, 37, 43, 50 |
 | Frank | — | 40, 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
@@ -744,27 +744,6 @@ Neither is checkable from this side.
 
 
 ---
-
-### 🟡 9. [Minh / team] The contract's measure names differ from the app's for five of eleven metrics
-
-`display_conventions.yaml` → `measurement_labels` is the contract's prose vocabulary. The
-registry's `displayName` is the app's UI name. They disagree:
-
-| metric | registry `displayName` | contract label |
-|---|---|---|
-| `sleep_duration` | Sleep duration | **time asleep** |
-| `exercise_minutes` | Exercise time | **exercise minutes** |
-| `sleep_onset_time` | Sleep onset time | **bedtime** |
-| `hrv_sdnn` | Heart rate variability (SDNN) | **heart rate variability** |
-| `respiratory_rate` | Respiratory rate | **breathing rate** |
-
-The new grouped section uses the contract's wording, because it had the reference packs to match
-against. **Every other section still builds its prose from `displayName`**, so an existing pack
-says "Sleep duration" where the contract says "time asleep".
-
-**Needed:** a decision. Sweeping the rest is a one-line change per section but it alters the
-model-facing text of every question in A3 and A4, which is a deliberate change to the arms
-rather than a tidy-up. I have not done it.
 
 ### 🟡 10. [Minh / team] The provenance section fires where the contract's examples do not
 
@@ -1959,6 +1938,73 @@ something other than what the contract says, since the silent seven-day default 
 Implementing them is not hard (`calendar.dateInterval(of: .weekOfYear ...)`) but it changes
 the answer to every question using those phrases, so it is a decision rather than a fix. Three
 of the four relative phrases in the per-person benchmark files say "last week" or "last month".
+
+---
+
+### ✅ 9. [Team] Every pack section now uses the contract's labels — it was conformance, not a preference
+
+**CLOSED on 2026-11-15, and it turned out not to need the decision this item asked for.** The
+item said sweeping the remaining sections "alters the model-facing text of every question in A3
+and A4, which is a deliberate change to the arms rather than a tidy-up", so I left it. Checking
+the reference packs settles it the other way: **they use the contract's labels exclusively, and
+they always did.**
+
+Counted across every pack in `spec/examples/`:
+
+| Label | Occurrences | App's `displayName` form | Occurrences |
+|---|---|---|---|
+| Time asleep | **21** | Sleep duration | **0** |
+| Heart rate variability | **8** | Heart rate variability (SDNN) | **0** |
+| Exercise minutes | **6** | Exercise time | **0** |
+| Breathing rate | **5** | Respiratory rate | **0** |
+| Bedtime | **1** | Sleep onset time | **0** |
+
+And the one that decides it: `distribution_bedtime_30_days.json`'s **primary** section opens
+*"Bedtime over the last 30 nights, 22 August to 20 September…"*. The primary section was the
+main site still using `displayName`, so the layer said "Sleep onset time" where the pack it is
+scored against says "Bedtime".
+
+So this was never a change to the arms. It was the arms **failing to match the packs**, and the
+grouped sections only looked different because they were written late enough to have packs to
+check against.
+
+**Swept, in three places:** `FactPackBuilder.primarySection`, and both label sites in
+`TemplateRenderer` — the A5 deterministic control renders its answer FROM the pack, so a
+template saying "sleep duration" over a pack saying "time asleep" makes that arm disagree with
+its own context, which is the same reason it already follows the sub-precision rule.
+
+**One test changed, and it was the only one that noticed.** "missing data is stated without a
+reason" asserted `"no sleep duration data"`. Its subject is the absence of a REASON for missing
+data, not the label, so it now takes the label from `MetricID` instead of spelling it — it cannot
+go stale again. No other test in the package or the console asserted a `displayName` form, which
+is itself a finding: the app's vocabulary had never been pinned anywhere in the layer's tests.
+
+**What is still true and is deliberately NOT changed:** `MetricRegistry.displayName` remains the
+app's UI vocabulary, and the app's own screens should keep saying "Sleep duration" if that reads
+better to Luc. The rule is now simply that **a pack's prose is the contract's vocabulary and the
+UI's is the app's**, with `MetricID.label` as the only route into pack text.
+
+#### The original item, unchanged
+
+
+`display_conventions.yaml` → `measurement_labels` is the contract's prose vocabulary. The
+registry's `displayName` is the app's UI name. They disagree:
+
+| metric | registry `displayName` | contract label |
+|---|---|---|
+| `sleep_duration` | Sleep duration | **time asleep** |
+| `exercise_minutes` | Exercise time | **exercise minutes** |
+| `sleep_onset_time` | Sleep onset time | **bedtime** |
+| `hrv_sdnn` | Heart rate variability (SDNN) | **heart rate variability** |
+| `respiratory_rate` | Respiratory rate | **breathing rate** |
+
+The new grouped section uses the contract's wording, because it had the reference packs to match
+against. **Every other section still builds its prose from `displayName`**, so an existing pack
+says "Sleep duration" where the contract says "time asleep".
+
+**Needed:** a decision. Sweeping the rest is a one-line change per section but it alters the
+model-facing text of every question in A3 and A4, which is a deliberate change to the arms
+rather than a tidy-up. I have not done it.
 
 ---
 

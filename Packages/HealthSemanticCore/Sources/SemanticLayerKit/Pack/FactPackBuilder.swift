@@ -283,7 +283,15 @@ public struct FactPackBuilder: Sendable {
         let metric = result.metric
         let id = MetricID.id(for: metric)
         let noun = MetricID.countNoun(for: metric)
-        let name = MetricRegistry.definition(for: metric).displayName
+        // The CONTRACT's prose vocabulary, not the app's UI name. `display_conventions.yaml`
+        // measurement_labels is what a pack's prose uses, and every reference pack follows it:
+        // "Time asleep" appears 21 times across spec/examples and "Sleep duration" not once,
+        // including in a PRIMARY section (`distribution_bedtime_30_days.json` opens "Bedtime
+        // over the last 30 nights"). This section used `MetricRegistry.displayName`, so it said
+        // "Sleep duration" where the pack it is scored against says "Time asleep", and
+        // "Respiratory rate" for "Breathing rate". The grouped sections already used the
+        // contract's labels because they had packs to match; this is the rest of it. (item 9)
+        let name = MetricID.sentenceLabel(for: metric)
         let window = windowPhrase(plan.primaryLabel, from: plan.primary.start, to: plan.primary.end)
 
         var lines: [String] = []

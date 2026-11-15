@@ -570,7 +570,13 @@ struct ContractProhibitionTests {
     @Test("missing data is stated without a reason")
     func missingDataHasNoReason() {
         let text = fullPack().rendered.lowercased()
-        #expect(text.contains("no sleep duration data") || text.contains("no data"))
+        // "time asleep", not "sleep duration": a pack's prose uses the CONTRACT's
+        // measurement_labels, which every reference pack follows and which the primary section
+        // did not until item 9 was swept. The point of this test is the absence of a REASON for
+        // the missing data, so the label is named from `MetricID` rather than written out, and
+        // it cannot go stale again.
+        let label = MetricID.label(for: .sleepDuration)
+        #expect(text.contains("no \(label) data") || text.contains("no data"))
         for reason in ["not worn", "the watch recorded", "charging", "permission", "not recorded"] {
             #expect(!text.contains(reason), "pack text explains missing data: '\(reason)'")
         }
