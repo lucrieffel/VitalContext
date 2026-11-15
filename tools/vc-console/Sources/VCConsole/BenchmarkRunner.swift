@@ -449,6 +449,33 @@ enum BenchmarkRunner {
                 "sources": result.sourceNames,
                 "rules_applied": result.appliedNormalizationRules
             ]
+            // THE FLAT COLUMNS TOO, because the app writes them and the view reads them.
+            //
+            // `v_benchmark_results` selects eleven flat columns from `query_runs`
+            // (20260929_benchmark_eval.sql:140-158) and the console wrote none of them: it wrote
+            // the same facts as nested JSON, so a pushed run appeared in the view with its
+            // answer beside its expected answer and every other field null. The data was in the
+            // row under a different shape, and a console row could not be compared with an app
+            // row in the one view built to compare them.
+            //
+            // Flattened here rather than teaching the view to read JSON, because the app's
+            // `QueryRunRecord` already writes these column names — so the view was built for
+            // this shape and the console was the odd one out — and because changing the view
+            // means another migration, which is what items 22 and 29 are about. (item 23)
+            //
+            // In the CONTRACT's unit, not the carried one: `result.summary` for sleep is hours,
+            // and a flat column read beside a pack's minutes would be the one place in the row
+            // where two figures for one measurement disagree. (item 24, the sleep unit)
+            row["metric"] = MetricID.id(for: result.metric)
+            row["result_summary"] = json(result.summary.map {
+                $0 * result.metric.canonicalScale
+            })
+            row["result_unit"] = ModelFacingValue.unit(result.metric)
+            row["coverage_observed"] = result.coverage.observedBuckets
+            row["coverage_expected"] = result.coverage.expectedBuckets
+            row["coverage_missing"] = max(
+                0, result.coverage.expectedBuckets - result.coverage.observedBuckets
+            )
         }
         if let output = artifacts.output {
             row["answer_text"] = output.prose
@@ -458,6 +485,9 @@ enum BenchmarkRunner {
                 "direction": output.structured.direction.rawValue,
                 "insufficient_data": output.structured.insufficientData
             ]
+            // The flat pair the view reads, beside the nested record. (item 23)
+            row["answer_value"] = json(output.structured.value)
+            row["answer_direction"] = output.structured.direction.rawValue
             row["insufficient_data"] = output.structured.insufficientData
             row["refused"] = output.refused
         }
@@ -478,6 +508,15 @@ enum BenchmarkRunner {
             row["reported_output_tokens"] = json(usage.outputTokens)
             row["reported_api_ms"] = json(usage.apiMs)
             row["model_calls"] = usage.calls
+            // The view's three token columns. Only written when the model REPORTED them: the
+            // on-device arms have no usage API, so a null here means "not reported" rather than
+            // zero, and `estimated_tokens` beside it is the chars-over-4 figure the scorecard
+            // uses for every arm. (item 23)
+            row["prompt_tokens"] = json(usage.inputTokens)
+            row["completion_tokens"] = json(usage.outputTokens)
+            row["total_tokens"] = json(
+                usage.inputTokens.flatMap { input in usage.outputTokens.map { input + $0 } }
+            )
         }
         if let template = artifacts.template { row["template_answer"] = template }
         if let grounding = artifacts.grounding {

@@ -78,7 +78,7 @@ stay 11b and 6b wherever they now sit.
 | Minh | 46 | 24, 30, 31 | 7, 8, 8c | 1, 2, 3, 4, 5, 6, 6b, 8b, 35, 38, 39 |
 | Minh / team | — | — | — | 10 |
 | Frank / Minh | — | — | — | 32 |
-| Team | — | 23, 28 | 10b, 25, 26, 33, 44, 47 | 9, 36, 37, 43, 50 |
+| Team | — | 28 | 10b, 25, 26, 33, 44, 47 | 9, 23, 36, 37, 43, 50 |
 | Frank | — | 40, 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
@@ -745,28 +745,56 @@ Neither is checkable from this side.
 
 ---
 
-### 🟡 23. [Team] Console-pushed rows are mostly blank in `v_benchmark_results`
+### 🟡 24. [Minh] Three of the four are resolved — one real conformance gap left, and it is mine
 
-The view selects eleven flat columns from `query_runs`: `metric`, `answer_value`,
-`answer_direction`, `result_summary`, `result_unit`, `coverage_observed`, `coverage_expected`,
-`coverage_missing`, `prompt_tokens`, `completion_tokens`, `total_tokens`
-(`20260929_benchmark_eval.sql:140-158`).
+**Re-checked against `main` on 2026-11-15.** Three of the four disagreements this item listed
+have been settled, two of them by PR #15 and one by this branch.
 
-The console writes none of them. `BenchmarkRunner.record()` writes the same facts as **nested
-JSON** — `query_plan`, `health_result`, `structured_answer` — and `push_runs` upserts the record
-through unchanged, so a pushed run appears in the view with its `answer_text` and `expected_answer`
-side by side and every flat field null. The data is in the row, under a different shape.
+**1. Qualifiers outside the closed list — RESOLVED by PR #15.** `as_described`,
+`recorded_zero_days`, `recorded_positive_days` and `missing_days` are all in
+`fact_pack.schema.json` now, both in the qualifier list and in the `values` propertyNames
+pattern. A pack that answers SET-11-Q2 or a stated-measurement question validates against its
+own schema. That also closes the overlap with items 6 and 7.
 
-I have not flattened them, because which shape the team wants is the team's call: either the
-console flattens on push, or the view reads the JSON (`r.structured_answer->>'value'`). Say
-which and it is a short change either way.
+**3. `metrics_allowed` — RESOLVED by PR #15, and my description of it was imprecise.** There is
+no `metrics_allowed` in `fact_pack.schema.json` at all; it is in `display_conventions.yaml`, and
+it now reads *"Only the plan's metrics (several only in a CTX-39 compare or a CTX-41 cause
+question) and its stratifyBy metric"* — which admits the cause pack's measurements explicitly.
 
-Also: `push_runs` strips `status` (the column does not exist), and an **abstained** run then
-looks like an answered one — its `answer_text` is the abstain message and it carries no
-`error_type`. An errored run is still identifiable by `error_type`. Fixing that needs somewhere
-to put it, which is a schema decision rather than a bug I can fix alone.
+**4. The sleep unit on the wire — RESOLVED here, and this one was also partly wrong as written.**
+The item said `result_unit` reaches the table "as `hr`, beside figures in minutes". In fact the
+console wrote no `result_unit` at all (that was item 23), and the nested `health_result` carried
+hours with the unit `hr` — internally consistent, just not the contract's unit. The flat columns
+added for item 23 write `result_summary` in the contract's unit with the matching `result_unit`,
+so every figure in a row now reads in one unit.
 
-### 🟡 24. [Minh] Four more contract disagreements the code has to pick a side on
+**2. Enum raw values — STILL OPEN, and it is a conformance gap in our code rather than a
+question for you.** Our `SectionStatus.dropped` serialises as `dropped` where the schema says
+`droppedForBudget`; our `PlanOperation.comparison` serialises as `comparison` where the schema
+says `compare`; and the schema has `notInRepresentation`, for which we have no case at all. A
+consumer validating our JSON against `fact_pack.schema.json` rejects it today.
+
+I have not changed them in this pass, deliberately, and the reason is worth stating rather than
+leaving as an omission:
+
+- The raw values are **written into `query_runs`** in `query_plan` and `section_status`, so
+  changing them makes new rows disagree with every row already stored. The fix needs tolerant
+  DECODING alongside it — which this file already has a precedent for (`Query.swift:155`, "decoded
+  tolerantly, because a stored plan predates `dayOfWeek` and `bands`") — and that is a change
+  worth making on its own rather than inside a sweep of a dozen items.
+- `notInRepresentation` is not a rename but a behaviour: `section_policy.config_switches` says
+  "Sections a representation does not carry get `notInRepresentation` instead", and the layer
+  currently reports those as `notApplicable` or `configOff`. Getting it right means deciding, per
+  representation, which sections it does not carry — and A2's allow-list is in the contract, so
+  the answer is readable, but it is a real change to what every A2 pack reports.
+
+**So this is the one item in this sweep I am leaving open on purpose.** It is mine, not yours, it
+is three small changes rather than a decision, and it should land as its own commit with the
+stored-row compatibility thought through. Nothing in it affects an answer or a score — only
+whether a consumer can validate our JSON.
+
+#### The original item, unchanged
+
 
 Each of these is a place where the code and `spec/` do not agree. I kept the code as it is and
 flagged it in the source; none is a guess about what you meant.
@@ -777,6 +805,8 @@ flagged it in the source; none is a guess about what you meant.
 | Enum raw values | `FactPack.swift`, `Query.swift` | `SectionStatus.dropped` against the schema's `droppedForBudget`; `PlanOperation.comparison` against `compare`; the schema has `notInRepresentation` and we have no case for it. A consumer validating our JSON against `fact_pack.schema.json` rejects it. |
 | `metrics_allowed` | `fact_pack.schema.json` | The cause pack emits nine metric ids in one pack; the schema's `metrics_allowed` for that question class does not admit them all. |
 | The sleep unit on the wire | `HealthResult.unit` | The pipeline carries sleep in **hours** and the contract's canonical unit is minutes. The pack canonicalises before emitting, so the pack is right — but `result_unit` reaches `query_runs` and the view as `"hr"`, beside figures in minutes. |
+
+---
 
 ---
 
@@ -2067,6 +2097,78 @@ Ours emits "Recorded by Watch." whenever a result carries any source name. All n
 packs have `provenance: notTriggered`. The trigger is presumably narrower in the contract —
 more than one source, or a device change. Pre-existing and affects every operation, not just
 grouping.
+
+---
+
+### ✅ 23. [Team] The console writes the view's flat columns now — the app already did, so the view was right
+
+**CLOSED on 2026-11-15.** The item offered two shapes and asked the team to pick: the console
+flattens on push, or the view reads the JSON. **The evidence picks it.**
+
+`v_benchmark_results` selects eleven flat columns from `query_runs`, and the app's
+`QueryRunRecord` **already writes those column names** — `prompt_tokens`, `result_summary`,
+`coverage_observed`, `answer_value` and the rest are its own coding keys. So the view was built
+for the app's shape and the console was the odd one out, writing the same facts as nested
+`query_plan` / `health_result` / `structured_answer` JSON. A pushed console run appeared with its
+answer beside its expected answer and every other field null, which means **a C1 or C3 row and a
+C2 or C4 row could not be compared in the one view built to compare them.**
+
+Three reasons it is the console that moves, not the view: the app's shape is already there;
+`supabase/` is not mine to edit and a view change is another migration, which is what items 22
+and 29 are about; and flattening is additive — the nested JSON stays, so nothing that reads it
+breaks.
+
+**Written:** `metric`, `answer_value`, `answer_direction`, `result_summary`, `result_unit`,
+`coverage_observed`, `coverage_expected`, `coverage_missing`, `prompt_tokens`,
+`completion_tokens`, `total_tokens`.
+
+**Verified before writing them, not after:** every one of the eleven exists in `query_runs`,
+added by `supabase/migrations/20260929_inspector_columns.sql`, and `push_runs` filters by a
+DENYLIST of eight keys rather than an allowlist — so they reach the table rather than being
+dropped silently, and the push cannot fail on an unknown column.
+
+Two judgements inside it:
+
+- **`result_summary` is in the CONTRACT's unit**, not the carried one: for sleep the carried
+  figure is hours, and a flat column read beside a pack's minutes would be the one place in a row
+  where two figures for one measurement disagree. This also disposes of item 24's fourth row.
+- **The token columns are written only when the model REPORTED them.** The on-device arms have no
+  usage API, so a null there means "not reported" rather than zero, and `estimated_tokens` beside
+  it is the chars-over-4 figure the scorecard uses for every arm.
+
+**Deliberately NOT written:** `operation`, which is also a flat column. Our raw value is
+`comparison` where the schema says `compare` — item 24's second row — so filling it would spread
+that divergence into the database rather than leave it in one place. It goes in when 24 is
+settled.
+
+**The other half of this item stands and is still a schema decision:** `push_runs` strips
+`status`, so an **abstained** run looks like an answered one — its `answer_text` is the abstain
+message and it carries no `error_type`. An errored run is still identifiable by `error_type`.
+Fixing it needs a column to put it in, which is Luc's or the team's call rather than something I
+can add from here. Now that `refused` and `clarified` exist as distinct statuses (item 37), the
+cheapest version is one `status text` column and the strip list loses a name.
+
+#### The original item, unchanged
+
+
+The view selects eleven flat columns from `query_runs`: `metric`, `answer_value`,
+`answer_direction`, `result_summary`, `result_unit`, `coverage_observed`, `coverage_expected`,
+`coverage_missing`, `prompt_tokens`, `completion_tokens`, `total_tokens`
+(`20260929_benchmark_eval.sql:140-158`).
+
+The console writes none of them. `BenchmarkRunner.record()` writes the same facts as **nested
+JSON** — `query_plan`, `health_result`, `structured_answer` — and `push_runs` upserts the record
+through unchanged, so a pushed run appears in the view with its `answer_text` and `expected_answer`
+side by side and every flat field null. The data is in the row, under a different shape.
+
+I have not flattened them, because which shape the team wants is the team's call: either the
+console flattens on push, or the view reads the JSON (`r.structured_answer->>'value'`). Say
+which and it is a short change either way.
+
+Also: `push_runs` strips `status` (the column does not exist), and an **abstained** run then
+looks like an answered one — its `answer_text` is the abstain message and it carries no
+`error_type`. An errored run is still identifiable by `error_type`. Fixing that needs somewhere
+to put it, which is a schema decision rather than a bug I can fix alone.
 
 ---
 
