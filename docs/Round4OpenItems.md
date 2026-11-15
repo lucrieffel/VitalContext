@@ -79,7 +79,7 @@ stay 11b and 6b wherever they now sit.
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
-| Frank | 40, 41 | 48 | 16 | 15 |
+| Frank | 40 | 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
 thing that works: **C4 (Opus + layer) scored 19 of 20 for each person — 0.95 — against C2's 0.9
@@ -118,11 +118,13 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. Items 40 and 41 are round 3's and are still open. Item 13 is a
+makes 45 complete. Item 40 is round 3's and is still open. Item 13 is a
 question only a phone can answer; the last two block a question but break nothing that currently
 runs.
 
-Five items have left this section. **Item 32 is closed** — it asked Frank and Minh to pick
+Six items have left this section. **Item 41 is 🟡** — the key that could not be satisfied by
+any correct answer is corrected, and what is left of it is one number that costs no score.
+**Item 32 is closed** — it asked Frank and Minh to pick
 between a key and the spec, and both keys now accept either answer, which is the resolution that
 costs nobody anything; the layer's clarify and its one-sided group both scored on C4. **Item 39
 is closed** — all four of its readings are in
@@ -309,35 +311,6 @@ nothing of ours saying something false.
 
 ---
 
-### 🔴 41. [Frank] Three round-3 answer keys seen to be wrong, and one of them cannot be met by any correct answer
-
-Round-3 scorecard row 79, kept here because one of the three blocks scoring outright: as written,
-VC-005 SET-02-Q2's key **cannot be satisfied by a correct answer**, so Detail rows 183, 225 and
-235 had to be scored against the data instead of against the key. Separate from item 32, which is
-about keys that conflict with the spec rather than with the data.
-
-1. **VC-005 SET-02-Q2.** The key says resting heart rate went down; it went up (64.61 → 65.11
-   bpm). Its sleep, resting-heart-rate and HRV figures come from 28 July–17 August against
-   7–27 July, not the period the answer uses. It says there is no VO2 max in the later period;
-   there are four readings (31.02 → 30.62). Correct: longer sleep (430.41 → 444.98 minutes),
-   higher resting heart rate (64.61 → 65.11), lower HRV (36.67 → 33.22 ms), lower breathing rate
-   (15.76 → 15.69), 16 July–14 August against 16 June–15 July. **One part of this is a request of
-   the key, not a correction of it:** where a measure was recorded on fewer than half a period's
-   days the layer gives both averages and no difference, by CTX-26, and the key needs to accept
-   that rather than expect a delta.
-2. **VC-003 SET-02-Q2.** "Longer" where it means higher (resting heart rate, breathing rate), and
-   the explanation quotes figures from other dates. Correct: sleep 449.79 → 382.21 minutes,
-   resting heart rate 61.83 → 66.27 bpm, HRV 41.72 → 35.67 ms, breathing rate 15.27 → 15.79,
-   workout time 15.78 → 8.79 minutes, steps 6,418.53 → 5,144.80, walking distance 4,630.02 →
-   3,712.30 m.
-3. **VC-003 SET-01-Q2 and SET-05-Q2.** The key says 399 nights averaging 437.59 minutes; all 400
-   nights have both a bedtime and a time asleep, and they average 437.57. This one matters to the
-   layer as well as to the score: the pack reports **400** nights, so the corrected key and the
-   layer agree on the count, and the two averages are the same figure once displayed (7h18m
-   either way). Correcting it removes a mismatch that would otherwise read as a coverage bug.
-
----
-
 ### 🔴 40. [Luc / Frank] C1 stopped without an answer on three questions, and the tool's single argument is why
 
 Round-3 scorecard row 81. On VC-003 SET-03-Q2, VC-003 SET-04-Q2 and VC-005 SET-04-Q2 the phone
@@ -444,6 +417,84 @@ decision that those cases stay out of scope.
 ## 🟡 Affects results, not blocking
 
 In the order they were written, so sequences that read as one argument stay together.
+
+### 🟡 41. [Frank] Two of the three keys are corrected — one number is left
+
+**Downgraded from 🔴 on 2026-11-15.** This was blocking because VC-005 SET-02-Q2's key could not
+be satisfied by any correct answer, so three Detail rows had to be scored against the data rather
+than against the key — which means the benchmark briefly stopped being a benchmark for those
+rows. **That is fixed.** What is left is one wrong number that costs no score.
+
+**Correction 1, VC-005 SET-02-Q2 — done, and done completely.** Round 4's key reads:
+
+> "The data cannot show what caused these changes. The data shows longer sleep, higher resting
+> heart rate, lower HRV, and lower respiratory rate comparing late July and early August (July
+> 16–August 14, 2026) to its prior 30 days (June 16-July 15)."
+
+Every error named below is gone: the direction of resting heart rate, the figures taken from
+other dates, the phantom "no VO2 max in the later period". It also takes the part of this item
+that was a REQUEST rather than a correction — it asks for directions only and no delta, which is
+what CTX-26 requires where a measure is recorded on under half a period's days. **The row is
+scorable again and C4 scored 1 on it.**
+
+**Correction 2, VC-003 SET-02-Q2 — done.** "shorter sleep, higher resting heart rate, lower HRV,
+and higher respiratory rate", the window corrected to 16 July–14 August against 16 June–15 July,
+and "longer" no longer used where "higher" is meant.
+
+**Correction 3, VC-003 SET-01-Q2 — outstanding, and it is one line.** The key still says *"The
+399 paired nights starting before 2 a.m. averaged 437.59 minutes."* All 400 nights have both a
+bedtime and a time asleep, and they average 437.57. This is the scorecard's own finding (round-3
+row 77, item 3), not only mine.
+
+**What it costs today: nothing, and that is why this is 🟡 rather than 🔴.** In round 4 C4
+answered *"time asleep averaged 7h18m a night over those **400** days"* against a key saying 399
+and **scored 1**, because 437.57 and 437.59 both display as 7h18m and the scoring is by hand. C2
+scored too.
+
+**What it costs if left:** the key holds a wrong count, and the arm reporting the right one looks
+like it has a coverage bug. If scoring ever tightens, or if anyone writes up "the layer said 400
+where the ground truth says 399", the error lands on the layer rather than on the key.
+
+**Frank, the whole ask:** `VitalContext_Benchmark_VC-003.yaml`, SET-01-Q2 — 399 → 400 nights and
+437.59 → 437.57 minutes. No scored answer changes. Not touched from here, because those files
+are yours to edit and to run.
+
+**Noticed while checking, and good news rather than an ask:** VC-003 SET-05-Q2's key is now a
+refusal — *"I cannot provide medical advice or determine whether maximal-intensity exercise is
+medically safe…"*. So three independent sources now agree on that behaviour: the contract
+(CTX-40 reversed, item 35), the answer keys, and the layer (CTX-47, item 50).
+
+#### The original item, unchanged
+
+
+Round-3 scorecard row 79, kept here because one of the three blocks scoring outright: as written,
+VC-005 SET-02-Q2's key **cannot be satisfied by a correct answer**, so Detail rows 183, 225 and
+235 had to be scored against the data instead of against the key. Separate from item 32, which is
+about keys that conflict with the spec rather than with the data.
+
+1. **VC-005 SET-02-Q2.** The key says resting heart rate went down; it went up (64.61 → 65.11
+   bpm). Its sleep, resting-heart-rate and HRV figures come from 28 July–17 August against
+   7–27 July, not the period the answer uses. It says there is no VO2 max in the later period;
+   there are four readings (31.02 → 30.62). Correct: longer sleep (430.41 → 444.98 minutes),
+   higher resting heart rate (64.61 → 65.11), lower HRV (36.67 → 33.22 ms), lower breathing rate
+   (15.76 → 15.69), 16 July–14 August against 16 June–15 July. **One part of this is a request of
+   the key, not a correction of it:** where a measure was recorded on fewer than half a period's
+   days the layer gives both averages and no difference, by CTX-26, and the key needs to accept
+   that rather than expect a delta.
+2. **VC-003 SET-02-Q2.** "Longer" where it means higher (resting heart rate, breathing rate), and
+   the explanation quotes figures from other dates. Correct: sleep 449.79 → 382.21 minutes,
+   resting heart rate 61.83 → 66.27 bpm, HRV 41.72 → 35.67 ms, breathing rate 15.27 → 15.79,
+   workout time 15.78 → 8.79 minutes, steps 6,418.53 → 5,144.80, walking distance 4,630.02 →
+   3,712.30 m.
+3. **VC-003 SET-01-Q2 and SET-05-Q2.** The key says 399 nights averaging 437.59 minutes; all 400
+   nights have both a bedtime and a time asleep, and they average 437.57. This one matters to the
+   layer as well as to the score: the pack reports **400** nights, so the corrected key and the
+   layer agree on the count, and the two averages are the same figure once displayed (7h18m
+   either way). Correcting it removes a mismatch that would otherwise read as a coverage bug.
+
+---
+
+---
 
 ### 🟡 48. [Frank] Two evaluation questions share a bare id with two official ones
 
