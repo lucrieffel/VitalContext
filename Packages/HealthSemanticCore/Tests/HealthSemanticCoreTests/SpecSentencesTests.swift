@@ -166,4 +166,33 @@ struct SpecSentencesTests {
         #expect(rule.contains("no groups are given"),
                 "if this fails, the contract has moved and item 30 may be resolved")
     }
+
+    @Test
+    func theContractStillClarifiesAPairingTheLayerAndTheKeysBothAnswer() throws {
+        // `grain.pairing` says a sleep metric as the TARGET grouped by a daytime measurement is
+        // "event_conditioned (clarify): the person means the night after the active day", and
+        // that "a question that pairs different days ('the day after', 'the morning after') is
+        // event_conditioned too". The layer answers it instead, with `lagDays: -1`.
+        //
+        // That is item 31, and round 4 settled which side is useful even though the contract has
+        // not moved. VC-005 SET-03-Q2 asks about "nights following days with at least 30 minutes
+        // of recorded exercise", and its answer key is a COMPUTED answer, not a clarify:
+        //
+        //   "Following >=30-minute recorded workout days, sleep averaged 446.97 min (n=7);
+        //    following explicitly zero-workout days, 433.85 min (n=33); difference 13.12 min."
+        //
+        // C4 scored 1 on exactly that, rendering 7h27m and 7h14m on 7 and 33 nights — the key's
+        // figures to the minute — and carrying the pairing sentence. So routing this question to
+        // clarify, as the contract's text says, would now LOSE a point and would require Frank
+        // to rewrite a key that already works.
+        //
+        // Pinned so the disagreement is visible rather than found while debugging a score. When
+        // `pairing` is amended, this test fails and is deleted.
+        let pairing = try #require(stratifiedCompare()?["grain"] as? [String: Any])
+        let text = try #require(pairing["pairing"] as? String)
+        #expect(text.contains("event_conditioned"),
+                "if this fails, the contract has moved and item 31 may be resolved")
+        #expect(!text.contains("lagDays"),
+                "the contract still does not know the layer can line up different days")
+    }
 }

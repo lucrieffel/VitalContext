@@ -620,7 +620,59 @@ these three wordings either ratified or replaced. Code: `Stratification.ShortGro
 
 ---
 
-### 🟡 31. [Minh] `grain.pairing` routes a question to clarify that the layer now answers correctly
+### 🟡 31. [Minh] `grain.pairing` still says clarify — and round 4's key demands the computed answer
+
+**Re-checked against `main` on 2026-11-15: the contract has not moved, and round 4 settled which
+reading is useful.** `grain.pairing` still reads *"a sleep metric as the target, grouped by a
+daytime measurement at day grain… is event_conditioned (clarify)"*, and still adds that *"a
+question that pairs different days ('the day after', 'the morning after') is event_conditioned
+too"*. `lagDays` appears nowhere in the contract.
+
+**The evidence that settles it.** VC-005 SET-03-Q2 asks about "nights following days with at
+least 30 minutes of recorded exercise". Its round-4 answer key is a **computed answer**, not a
+clarify:
+
+> "Following >=30-minute recorded workout days, sleep averaged 446.97 min (n=7); following
+> explicitly zero-workout days, 433.85 min (n=33); difference 13.12 min."
+
+**C4 scored 1 on exactly that**, rendering 7h27m and 7h14m on 7 and 33 nights — the key's figures
+to the minute — and carrying the pairing sentence this item proposed:
+
+> "each night is paired with workout time on the day before"
+
+So routing this question to clarify, as the contract's text says, would **lose a point the layer
+currently earns** and would require Frank to rewrite a key that already works. C2 scored on it
+too, without the layer, which means the computed reading is what the question is understood to
+mean by everyone except `grain.pairing`.
+
+**The assumption we are running on:** that `pairing` will be amended so an explicitly directional
+phrase — "nights following days", "the morning after" — is answerable rather than a clarify. The
+layer already does that and has since 30 October, and `GroupedResolverTests
+.theSleepAfterExerciseQuestionPairsThePreviousDay` pins it on the question's verbatim text:
+`stratifiedCompare`, target time asleep, grouped by workout time, `lagDays: -1`, and the two
+bands with the 1-to-29-minute gap between them.
+
+**Pinned the other way too.** `SpecSentencesTests
+.theContractStillClarifiesAPairingTheLayerAndTheKeysBothAnswer` asserts that the contract still
+says `event_conditioned` and still does not mention `lagDays`. When you amend it, that test fails
+and is deleted — so the disagreement cannot be forgotten, and clearing it is a visible event
+rather than a silent one.
+
+**Two things still yours, and both are wording rather than work:**
+
+1. Amend `pairing` for the directional case. If you instead want it to stay a clarify, say so —
+   it is one line to route it there, but it throws away a computation that the key, C2 and C4 all
+   agree is correct, and Frank would have to change the key back.
+2. Ratify or replace the sentence. It has now scored in a round, which is not the same as being
+   in the contract.
+
+**And one stale string to delete whichever way you rule:** both clarify packs for this class give
+the reason as *"the data cannot yet line up exercise on a day with the night that follows"*.
+`lagDays` lines them up, so that sentence is false today regardless of how the routing is
+decided.
+
+#### The original item, unchanged
+
 
 `operations.stratifiedCompare.grain.pairing` says a sleep metric as the TARGET grouped by a
 daytime measurement is `event_conditioned (clarify)`, and both clarify packs for it give the
@@ -641,6 +693,8 @@ Verified on the generator. Two decisions wanted: amend `pairing` so an explicitl
 phrase ("nights following days", "the morning after") is answerable rather than a clarify, and
 ratify or replace that sentence. If instead this should stay a clarify, say so — it costs one
 line to route it there, but it throws away a correct computation.
+
+---
 
 ---
 
