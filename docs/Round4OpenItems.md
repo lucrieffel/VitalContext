@@ -73,13 +73,13 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 13, 40, 45 | 27, 34, 42, 49 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21 |
+| Luc | 13, 40, 45 | 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
 | Database | — | 29 | 22 | — |
-| Minh | 1, 2, 39, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38 |
+| Minh | 1, 2, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | 32 | — | — | — |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
-| Frank | 40, 41 | 48, 49 | 16 | 15 |
+| Frank | 40, 41 | 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
 thing that works: **C4 (Opus + layer) scored 19 of 20 for each person — 0.95 — against C2's 0.9
@@ -118,11 +118,13 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. Items 32, 39, 40 and 41 are round 3's and are still open. Item 13 is a
+makes 45 complete. Items 32, 40 and 41 are round 3's and are still open. Item 13 is a
 question only a phone can answer; the last two block a question but break nothing that currently
 runs.
 
-Three items have left this section. **Item 35 is closed** — the contract reversed CTX-40 and came
+Four items have left this section. **Item 39 is closed** — all four of its readings are in
+the baseline instructions now, and the one that could not be followed is expressible because the
+tool takes a date window (item 49, built on approval). **Item 35 is closed** — the contract reversed CTX-40 and came
 to the behaviour it argued for. **Item 38 is closed** — its one ask, that the refusal come before
 the figures and brevity be a floor, is what narrator-factpack-18 does; three of its four rows
 are fixed and the fourth is waiting on item 45's build rather than on a decision. Both now sit
@@ -301,44 +303,6 @@ claiming authority from a file that no longer exists. Every citation now names `
 last commit before your spec change, so each one stays checkable with
 `git show 8fb16e0:spec/examples/<name>.json`. Your merge breaks nothing of ours and leaves
 nothing of ours saying something false.
-
----
-
-### 🔴 39. [Minh] The baseline instructions do not give Opus four of the readings the spec uses — and one of them is already there
-
-Round-3 scorecard row 82, which cost C2 **seven** answers: 'late July and early August' (both
-people), 'my baseline' (both people), the 84 nights (VC-003 SET-03-Q2) and the previous day's
-sleep (SET-04-Q2, both people). Checked against `spec/instructions/baseline_tool.txt` rather
-than assumed, the four are not in the same state:
-
-1. **'late <month> and early <next month>' = the 16th to the 14th, against the same number of
-   days just before.** Not in the file at all. It also cannot be followed as the tool now stands:
-   `queryHealthData` takes `days`, "counting back from today and including today"
-   (`BaselineInference.swift:89`, mirrored in the console at `BaselineToolLoop.swift:153`), and
-   has no start or end, so any calendar window can only be reached by fetching the whole record
-   and slicing it. `:28-29` does tell the model to do that — "when the tool returns more days
-   than the period asked about, leave the extra days out" — and it is what blows C1's context
-   window (item 40). A `start`/`end` argument would make this reading expressible instead of
-   merely instructed; that is one function in the shared package and one line of tool spec in the
-   console, and I will do both on your word.
-2. **'my baseline' or 'usual' = the whole record, recent days included.** **Already there**, at
-   `:116-117`: "or for as far back as the tool reaches when they compare with their usual level or
-   baseline". Opus still used only the days before the last 14. So this one is not a missing rule
-   but a rule that lost — it sits in the middle of the medical-judgment paragraph, after two other
-   period rules in the same sentence. Worth lifting into the period rules rather than restating.
-3. **'nights following days' over the last N days = the last N nights, each with the day before.**
-   Not there. `:38-41` dates sleep correctly ("the sleep value for a date is the night that ended
-   that morning") but says nothing about which N nights the window selects, and VC-003 SET-03-Q2
-   is where Opus took the 84 *workout* days instead of the 84 nights.
-4. **The sleep before a day is the night ending that morning, even when the question says "on the
-   previous day".** Half there: `:40-41` gives the dating rule, and SET-04-Q2 shows the model
-   attaching "on the previous day" to the sleep condition as well as the exercise one, which
-   shifts the whole group by a day. This is the one Frank may reword in the question instead.
-
-Worth knowing either way: these are instructions for the arms **without** the layer, so none of
-this affects C3 or C4, and the layer already reads all four correctly (CTX-39's `late_early`,
-`baseline` as the full record, `lagDays`). The gap is only that the no-layer arms are being asked
-to infer what the layer is told.
 
 ---
 
@@ -530,32 +494,6 @@ id.
 `VC005-EVAL1-SET-05-Q1`, in set 2's style. That is a good change on its own terms — two
 questions with one id is confusing in any tool, not only in ours — and after it the two
 namespaces cannot touch even by accident. It is no longer load-bearing.
-
----
-
-### 🟡 49. [Luc / Frank] `queryHealthData` has no start and no end, so a period the instructions name cannot be asked for
-
-**The scorecard marks this "no action, out of our control" (Summary row 113). I disagree on the
-evidence, and this is that disagreement recorded rather than acted on.**
-
-Row 113 is C2 reading "late July and early August" as 28 July–17 August for VC-003 and 21
-July–10 August for VC-005, where the key uses 16 July–14 August, and it costs three answers. The
-stated reason is "Opus didn't have the instructions on how to read these periods". It has them
-now — `baseline-tool-9` added *"'Late <month> and early <next month>' runs from the 16th to the
-14th"* — and **it still cannot comply**, because the tool takes `(metric, days, aggregation)`
-with `days` counting back from today and including today. There is no way to express a window
-that ENDS before today. `BaselineInference.swift:85-90` in the app and
-`BaselineToolLoop.swift:142-158` in the console, and they agree.
-
-So the instructions now ask the model for something its only tool cannot do, which is a worse
-position than not having the rule. Three answers hang on it, and C2 is the study's frontier
-baseline: a limit we imposed on the tool reads as a limit of the model.
-
-**Why I have not changed it.** The two tools must stay in parity or C1 and C2 stop being
-comparable, so it needs the app and the console changed together, and it is an argument
-signature in a shared package rather than a rendering detail. One optional `end_days_ago`, or a
-`start`/`end` pair, would do it. Not mine to pick alone — but worth picking before round 5,
-because it is the difference between measuring Opus and measuring our tool.
 
 ---
 
@@ -1285,6 +1223,148 @@ ceiling. C4 obeys the file as it stands, so whatever changes should be measured 
 
 ---
 
+### ✅ 39. [Minh] The four readings are all in the baseline instructions now — and the one that was impossible is expressible
+
+**Closed on 2026-11-15.** Three of the four were written into `baseline_tool.txt` by
+`baseline-tool-9`, which merged with PR #15 on 1 November; the fourth was already there. Checked
+in the embedded text on this branch rather than assumed:
+
+| Reading | Where it is now |
+|---|---|
+| "late \<month\> and early \<next month\>" = the 16th to the 14th | **added**, `SpecInstructions.generated.swift:493-494` |
+| "my baseline" / "usual" = the whole record | was already there, `:584` |
+| "nights following days" = the last N nights, each with the day before | **added**, `:517` |
+| the sleep before a day is that night, even when the question says the previous day | **added**, `:516` |
+
+Round 4 ran `baseline-tool-8` and saw none of them, which is why row 113 still shows C2 reading
+"late July and early August" as 28 July to 17 August and why the scorecard marks it "no action".
+**C2 picks all four up as soon as this branch merges** — the console arm reads the same package
+constants, so unlike C1 it needs no app rebuild.
+
+**And the first reading is no longer instructed-but-impossible.** It could not be followed at
+all: the tool took `days` counting back from today, so a window ending earlier than today was
+unaskable, and the only compliant route was to fetch the whole record and slice it — the route
+that put C1 over the 8,192-token limit. `queryHealthData` now takes optional `start` and `end`
+dates in both arms, and "16 July to 14 August" is one call. That was item 49, now also closed.
+
+**Reading 2 is the one to watch after the merge**, and not because it might be missing. It was
+present all along and *lost*: it sits mid-paragraph in the medical-judgment section, after two
+other period rules in the same sentence, and it is still in that position. If C2 reads "my
+baseline" wrongly again on v9, the lesson is not "add the rule" — it is that position in the
+document decides whether a rule is followed, which is the same lesson item 38 produced on the
+other arm. Worth lifting into the period rules if it recurs.
+
+The original item follows, unchanged, because its reading of which four were where is what
+decided how each was fixed.
+
+---
+
+
+Round-3 scorecard row 82, which cost C2 **seven** answers: 'late July and early August' (both
+people), 'my baseline' (both people), the 84 nights (VC-003 SET-03-Q2) and the previous day's
+sleep (SET-04-Q2, both people). Checked against `spec/instructions/baseline_tool.txt` rather
+than assumed, the four are not in the same state:
+
+1. **'late <month> and early <next month>' = the 16th to the 14th, against the same number of
+   days just before.** Not in the file at all. It also cannot be followed as the tool now stands:
+   `queryHealthData` takes `days`, "counting back from today and including today"
+   (`BaselineInference.swift:89`, mirrored in the console at `BaselineToolLoop.swift:153`), and
+   has no start or end, so any calendar window can only be reached by fetching the whole record
+   and slicing it. `:28-29` does tell the model to do that — "when the tool returns more days
+   than the period asked about, leave the extra days out" — and it is what blows C1's context
+   window (item 40). A `start`/`end` argument would make this reading expressible instead of
+   merely instructed; that is one function in the shared package and one line of tool spec in the
+   console, and I will do both on your word.
+2. **'my baseline' or 'usual' = the whole record, recent days included.** **Already there**, at
+   `:116-117`: "or for as far back as the tool reaches when they compare with their usual level or
+   baseline". Opus still used only the days before the last 14. So this one is not a missing rule
+   but a rule that lost — it sits in the middle of the medical-judgment paragraph, after two other
+   period rules in the same sentence. Worth lifting into the period rules rather than restating.
+3. **'nights following days' over the last N days = the last N nights, each with the day before.**
+   Not there. `:38-41` dates sleep correctly ("the sleep value for a date is the night that ended
+   that morning") but says nothing about which N nights the window selects, and VC-003 SET-03-Q2
+   is where Opus took the 84 *workout* days instead of the 84 nights.
+4. **The sleep before a day is the night ending that morning, even when the question says "on the
+   previous day".** Half there: `:40-41` gives the dating rule, and SET-04-Q2 shows the model
+   attaching "on the previous day" to the sleep condition as well as the exercise one, which
+   shifts the whole group by a day. This is the one Frank may reword in the question instead.
+
+Worth knowing either way: these are instructions for the arms **without** the layer, so none of
+this affects C3 or C4, and the layer already reads all four correctly (CTX-39's `late_early`,
+`baseline` as the full record, `lagDays`). The gap is only that the no-layer arms are being asked
+to infer what the layer is told.
+
+---
+
+### ✅ 49. [Luc] `queryHealthData` takes a date window now, in both arms — the app needs a rebuild to get it
+
+**Built on 2026-11-15, on Bryce's approval, against the scorecard's "no action".** Row 113 marked
+this out of our control. It was our tool's argument list, and `baseline-tool-9` had made it
+worse by instructing a window the tool could not express, so the only compliant route was the
+one that breaks the other arm.
+
+**What changed.** `start` and `end`, optional, `yyyy-mm-dd`, in the app's `HealthQueryTool` and
+the console's tool loop alike. Omit both and the behaviour is exactly what it was, so every call
+written against `(metric, days, aggregation)` is unaffected. Give both for an exact span; give
+`end` with `days` for a length ending on a day, which is the shape "runs from the 16th to the
+14th" asks for. Every result now also states the window it covered — `window: 2026-07-16 to
+2026-08-14` — so a period can be checked rather than inferred from the rows, which is what went
+wrong in row 113 in the first place.
+
+**The arithmetic is in `HealthDataKit/ToolWindow.swift`, not in either tool, deliberately.** The
+app's tool is inside `#if canImport(FoundationModels)` and cannot be compiled on Linux, where
+the tests run. Putting the resolver in the shared target means both arms get the same code, it
+is covered by eleven tests (`ToolWindowTests`), and only the argument plumbing differs between
+them — including the window the answer keys use, the "same number of days just before"
+comparison, a span longer than the record (clamped from the END, so the question's last day does
+not move), and what happens when a model sends "14 August" or "2026-04-31".
+
+**What I could not verify, stated plainly.** The `@Generable` argument struct in
+`BaselineInference.swift` is type-checked only by the real SDK, so the app half is unproven here
+beyond parsing. The risk is low rather than absent: `GeneratedHealthAnswer` in
+`FoundationModelsEngine.swift:13-30` already carries `@Guide` on `Double?` and `String?` and has
+run on device since round 1, so the optional-argument pattern is proven in this codebase. **Luc,
+if that struct does not compile, it is mine and tell me rather than working around it.**
+
+**Luc's step:** the rebuild in item 45 ships this too. Nothing else to do.
+
+**Frank's step:** nothing, and one thing to notice. C2's three row-113 misses should go once it
+has both v9 and the window, and if they do not, the next question is whether the model used the
+window — the tool log now prints `start` and `end` when it sends them, so the run file answers
+it without guesswork.
+
+Parity was the reason for doing both arms together: changing only the console would have made C1
+and C2 incomparable, which is worse than the bug.
+
+The original item follows, unchanged.
+
+---
+
+
+**The scorecard marks this "no action, out of our control" (Summary row 113). I disagree on the
+evidence, and this is that disagreement recorded rather than acted on.**
+
+Row 113 is C2 reading "late July and early August" as 28 July–17 August for VC-003 and 21
+July–10 August for VC-005, where the key uses 16 July–14 August, and it costs three answers. The
+stated reason is "Opus didn't have the instructions on how to read these periods". It has them
+now — `baseline-tool-9` added *"'Late <month> and early <next month>' runs from the 16th to the
+14th"* — and **it still cannot comply**, because the tool takes `(metric, days, aggregation)`
+with `days` counting back from today and including today. There is no way to express a window
+that ENDS before today. `BaselineInference.swift:85-90` in the app and
+`BaselineToolLoop.swift:142-158` in the console, and they agree.
+
+So the instructions now ask the model for something its only tool cannot do, which is a worse
+position than not having the rule. Three answers hang on it, and C2 is the study's frontier
+baseline: a limit we imposed on the tool reads as a limit of the model.
+
+**Why I have not changed it.** The two tools must stay in parity or C1 and C2 stop being
+comparable, so it needs the app and the console changed together, and it is an argument
+signature in a shared package rather than a rendering detail. One optional `end_days_ago`, or a
+`start`/`end` pair, would do it. Not mine to pick alone — but worth picking before round 5,
+because it is the difference between measuring Opus and measuring our tool.
+
+---
+
 ### ✅ 50. [Team] The round-4 causes the layer and the console owned, row by row
 
 All fixed on this branch. Listed so the scorecard's round-4 table can be read against it.
@@ -1304,7 +1384,8 @@ adding the two new refusals (a population norm and advice) I checked that no que
 benchmark file contains an S4 or S7-advice word, so none of this can refuse a scored question.
 
 What is NOT fixed here and is nobody's oversight: C3's twenty misses, every one of which needs
-the app rebuilt (item 45), and the three C2 misses that need a tool window (item 49).
+the app rebuilt (item 45). C2's three row-113 misses needed a tool window the tool did not have;
+that was built here on approval and is item 49, so they need the merge and nothing more.
 
 ---
 

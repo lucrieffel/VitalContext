@@ -153,6 +153,10 @@ extension VCConsole {
       days:        how many days to include, counting back from today and INCLUDING today, \
     1-400. The record covers a little over a year, so a question about the full record or a \
     span of several months can ask for the whole window.
+      start, end:  OPTIONAL, yyyy-mm-dd. A period that does not end today: give both for an \
+    exact span ("start": "2026-07-16", "end": "2026-08-14"), or `end` with `days` for a length \
+    ending on a day. Omit both for the last `days` days ending today. Every result states the \
+    window it covered, so a period can be checked before it is used.
       aggregation: one of sum, mean, min, max, latest, dailySeries
     """
 
@@ -160,7 +164,12 @@ extension VCConsole {
         let metric = call["metric"] as? String ?? "?"
         let days = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 0)
         let aggregation = call["aggregation"] as? String ?? "?"
-        return "queryHealthData(metric: \(metric), days: \(days), aggregation: \(aggregation))"
+        // The dates only when the model sent them, so an ordinary call logs as it always did.
+        let dates = [("start", call["start"] as? String), ("end", call["end"] as? String)]
+            .compactMap { name, value in value.map { date in ", \(name): \(date)" } }
+            .joined()
+        return "queryHealthData(metric: \(metric), days: \(days)\(dates), "
+            + "aggregation: \(aggregation))"
     }
 
     /// Executes one model-requested query against the live source and renders it the way
@@ -180,26 +189,41 @@ extension VCConsole {
         let aggregation = Aggregation(rawValue: call["aggregation"] as? String ?? "")
             ?? (metric.kind == .cumulative ? .sum : .mean)
         let requested = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 7)
-        // The dataset holds 400 days, and HealthQueryTool's own range is 1...400. The old
-        // 90-day cap silently truncated anything longer: asked about the full record or 182
-        // days, the model either answered over a window it had not asked for or declined for
-        // a limit of the tool rather than of the data. Six round-2 cases failed this way.
-        let days = max(1, min(400, requested))
 
-        // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
-        // decision, 2026-09-29). This used to be [today - days, now), which both excluded the
-        // reference day and left `now` mid-day, so a 7-day request returned 8 days of rows —
-        // the tool reported "coverage: 6/8 days observed" for days: 7, and the model's
-        // arithmetic was then correct over the wrong window.
+        // The window, including one that ends before today. `start` and `end` are optional and
+        // absent means exactly what `days` alone used to mean, so a call written against the
+        // old argument list behaves identically. The arithmetic, the 400-day ceiling and the
+        // inclusive reference day all live in ToolWindowResolver, which the app's tool calls
+        // too — it is in HealthDataKit precisely so the behaviour both arms see is the same
+        // code and is covered by tests on Linux, where the app's tool cannot be compiled.
         let calendar = ReferenceClock.calendar
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
-        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
+        let window: ToolWindow
+        do {
+            window = try ToolWindowResolver.resolve(
+                days: requested,
+                start: call["start"] as? String,
+                end: call["end"] as? String,
+                now: now,
+                calendar: calendar
+            )
+        } catch let failure as ToolWindowResolver.Failure {
+            // Returned to the model rather than thrown, so it can correct the call instead of
+            // losing the turn.
+            return "queryHealthData: \(failure.description)"
+        } catch {
+            return "queryHealthData: \(error.localizedDescription)"
+        }
+        let days = window.days
+        let query = HealthQuery(
+            metric: metric, start: window.start, end: window.end, aggregation: aggregation
+        )
 
         do {
             let result = try await source.query(query, flags: flags)
-            return render(metric: metric, days: days, aggregation: aggregation, result: result)
+            return render(
+                metric: metric, days: days, aggregation: aggregation,
+                result: result, window: window
+            )
         } catch {
             return "queryHealthData failed: \(error.localizedDescription)"
         }
@@ -227,8 +251,21 @@ extension VCConsole {
         metric == .sleepDuration ? "min" : metric.canonicalUnit
     }
 
-    static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
+    static func render(
+        metric: HealthMetric,
+        days: Int,
+        aggregation: Aggregation,
+        result: HealthResult,
+        window: ToolWindow? = nil
+    ) -> String {
         var lines = ["queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))"]
+        // Which days it actually got. The model used to infer the window from the rows, and
+        // when it inferred wrongly — 28 July to 17 August where the key uses 16 July to 14
+        // August — every figure after that was faithful to the wrong window and read as a
+        // reasoning failure. (round-3 row 82, round-4 row 113)
+        if let window {
+            lines.append("window: \(window.label(calendar: ReferenceClock.calendar))")
+        }
         // A dailySeries has no single summary value (result.summary is nil by design), so the
         // old line read "dailySeries: no data" and the model reported gaps that were not
         // there. Point at the per-day values instead; coverage below states the real gaps.

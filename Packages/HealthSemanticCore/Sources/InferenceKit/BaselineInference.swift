@@ -90,6 +90,14 @@ final class HealthQueryTool: Tool {
         let days: Int
         @Guide(description: "One of: sum, mean, min, max, latest, dailySeries.")
         let aggregation: String
+        // Optional, so every call written against the three arguments above behaves exactly as
+        // it did. A period that ends before today could not be asked for at all, and the only
+        // compliant route was to fetch the whole record and slice it — which is what put this
+        // arm over the 8,192-token limit on three questions. (tracker items 40 and 49)
+        @Guide(description: "Optional. First day of the period as yyyy-mm-dd, for a period that does not end today. With end, an exact span. Omit both for the last `days` days ending today.")
+        let start: String?
+        @Guide(description: "Optional. Last day of the period as yyyy-mm-dd, included. Give it with start for an exact span, or with days for a length ending on that day. Omit both for the last `days` days ending today.")
+        let end: String?
     }
 
     private let source: any HealthDataSource
@@ -114,34 +122,56 @@ final class HealthQueryTool: Tool {
         // Fall back to the metric's natural aggregation if the model names an unknown one.
         let aggregation = Aggregation(rawValue: arguments.aggregation)
             ?? (metric.kind == .cumulative ? .sum : .mean)
-        // The dataset holds 400 days; the previous 90-day cap silently truncated any question
-        // spanning more (the 182-day and full-record questions), so the model summed a partial
-        // window and answered confidently wrong. Cap at the record length instead.
-        let days = max(1, min(400, arguments.days))
-
-        // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
-        // decision, 2026-09-29), and the day boundaries come from the fixed calendar rather
-        // than the device's zone.
-        //
-        // This was [today - days, now): it excluded the reference day AND left `now` mid-day,
-        // so a 7-day request returned 8 days of rows. The model's arithmetic over that is
-        // correct and its answer is still wrong, which is the worst shape of bug — it looks
-        // like a reasoning failure.
+        // The window, the 400-day ceiling and the inclusive reference day all come from
+        // ToolWindowResolver, which the console's tool loop calls too. It is in HealthDataKit
+        // rather than here because this file is inside `#if canImport(FoundationModels)` and
+        // cannot be compiled on Linux, where the tests run — so the arithmetic that decides
+        // what the model is shown is the same code in both arms AND is tested, and only the
+        // argument plumbing differs. (ToolWindowTests)
         let calendar = ReferenceClock.calendar
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
-        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
+        let window: ToolWindow
+        do {
+            window = try ToolWindowResolver.resolve(
+                days: arguments.days,
+                start: arguments.start,
+                end: arguments.end,
+                now: now,
+                calendar: calendar
+            )
+        } catch let failure as ToolWindowResolver.Failure {
+            // Handed back to the model rather than thrown, so it can correct the call instead
+            // of losing the turn.
+            let message = "queryHealthData: \(failure.description)"
+            await recorder.record(message)
+            return message
+        }
+        let query = HealthQuery(
+            metric: metric, start: window.start, end: window.end, aggregation: aggregation
+        )
 
         let result = try await source.query(query, flags: flags)
-        let rendering = Self.render(metric: metric, days: days, aggregation: aggregation, result: result)
+        let rendering = Self.render(
+            metric: metric, days: window.days, aggregation: aggregation,
+            result: result, window: window
+        )
         await recorder.record(rendering)
         return rendering
     }
 
-    private static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
+    private static func render(
+        metric: HealthMetric,
+        days: Int,
+        aggregation: Aggregation,
+        result: HealthResult,
+        window: ToolWindow? = nil
+    ) -> String {
         var lines: [String] = []
         lines.append("queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))")
+        // Which days it actually got, so a period can be checked rather than inferred from the
+        // rows. Mirrors BaselineToolLoop.render, so a device log and a console log read alike.
+        if let window {
+            lines.append("window: \(window.label(calendar: ReferenceClock.calendar))")
+        }
         // A dailySeries has no single summary value (result.summary is nil by design), so the
         // old "dailySeries: no data" line read as "every day is missing" and the model reported
         // phantom gaps. Point at the per-day values instead; coverage below states the real gaps.
