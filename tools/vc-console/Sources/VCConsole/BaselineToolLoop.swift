@@ -157,7 +157,10 @@ extension VCConsole {
     exact span ("start": "2026-07-16", "end": "2026-08-14"), or `end` with `days` for a length \
     ending on a day. Omit both for the last `days` days ending today. Every result states the \
     window it covered, so a period can be checked before it is used.
-      aggregation: one of sum, mean, min, max, latest, dailySeries
+      aggregation: one of sum, mean, min, max, latest, dailySeries. Every aggregation returns \
+    the per-day values as well as the summary, but only dailySeries returns ALL of them: the \
+    others return the most recent 60 and say how many earlier days they left out. Use \
+    dailySeries when you need every day, for example to group days yourself.
     """
 
     static func describe(_ call: [String: Any]) -> String {
@@ -276,9 +279,28 @@ extension VCConsole {
             lines.append("\(aggregation.rawValue): \(summary) \(Self.modelFacingUnit(metric))")
         }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
-        let daily = result.buckets.map { bucket -> String in
+        // Truncated for every aggregation but dailySeries, and the omission is stated. A
+        // 400-day mean call used to return 400 dated rows the model had not asked for, which is
+        // most of an 8,192-token window before it writes a word. (ToolRowBudget, item 40)
+        let calendarForDates = ReferenceClock.calendar
+        let budget = ToolRowBudget.plan(
+            rows: result.buckets.count, fullSeries: aggregation == .dailySeries
+        )
+        if budget.omitted > 0 {
+            let dropped = result.buckets.prefix(budget.omitted)
+            lines.append(ToolRowBudget.omissionNote(
+                omitted: budget.omitted,
+                from: BridgeDatasetSource.dateString(
+                    dropped.first?.start ?? result.interval.start, calendar: calendarForDates
+                ),
+                to: BridgeDatasetSource.dateString(
+                    dropped.last?.start ?? result.interval.start, calendar: calendarForDates
+                )
+            ))
+        }
+        let daily = result.buckets.suffix(budget.kept).map { bucket -> String in
             let value = bucket.value.map { Self.modelFacing($0, metric: metric) } ?? "no data"
-            return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: ReferenceClock.calendar)): \(value)"
+            return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: calendarForDates)): \(value)"
         }
         if !daily.isEmpty {
             lines.append("daily values:")

@@ -73,13 +73,13 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 13, 40, 45 | 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
+| Luc | 13, 45 | 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 1, 2, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
-| Frank | 40 | 41, 48 | 16 | 15 |
+| Frank | — | 40, 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
 thing that works: **C4 (Opus + layer) scored 19 of 20 for each person — 0.95 — against C2's 0.9
@@ -118,11 +118,13 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. Item 40 is round 3's and is still open. Item 13 is a
-question only a phone can answer; the last two block a question but break nothing that currently
-runs.
+makes 45 complete. Item 13 is a question only a phone can answer; the last two block a
+question but break nothing that currently runs. Every round-3 item that was blocking has now
+either closed or moved down a colour.
 
-Six items have left this section. **Item 41 is 🟡** — the key that could not be satisfied by
+Seven items have left this section. **Item 40 is 🟡** — the context stop did not recur, and
+both of its causes are fixed here: the tool takes a date window, and its daily rows are
+truncated with the omission stated rather than returned uncapped. **Item 41 is 🟡** — the key that could not be satisfied by
 any correct answer is corrected, and what is left of it is one number that costs no score.
 **Item 32 is closed** — it asked Frank and Minh to pick
 between a key and the spec, and both keys now accept either answer, which is the resolution that
@@ -311,41 +313,6 @@ nothing of ours saying something false.
 
 ---
 
-### 🔴 40. [Luc / Frank] C1 stopped without an answer on three questions, and the tool's single argument is why
-
-Round-3 scorecard row 81. On VC-003 SET-03-Q2, VC-003 SET-04-Q2 and VC-005 SET-04-Q2 the phone
-model without the layer passed its own context limit on the first try — 9,201 and 11,128 tokens
-against 8,192 — and the first try is the one that scores, so all three are 0.
-
-**Two things in `HealthQueryTool` make this near-inevitable, and both are in the shared package
-rather than in the app**, so this is one file and no app edits, the same shape as item 34:
-
-- **Every daily value comes back on every call, uncapped.** `render`
-  (`BaselineInference.swift:144-166`) appends one line per bucket whatever the aggregation, so
-  even `mean` over the full record returns 400 dated rows the model did not ask for and cannot
-  use. For an 84-day question over two metrics that is 168 rows plus two summaries, on top of
-  ~2,700 tokens of instructions, before the model has written a word.
-- **The window is `days` back from today, with no start or end** (`:89`). A question about a span
-  inside the record can only be answered by fetching at least that span, and a calendar window by
-  fetching the whole record and slicing — see item 39. The model has no way to ask for less.
-
-Two of the three tries also repeated a request they had already made, which the instructions do
-not forbid; a line in `baseline_tool.txt` would.
-
-The smallest fix that closes all three is in the rendering, not in the instructions: return the
-daily rows **only** for `aggregation: dailySeries`, and cap them. That is a few lines and it
-shortens C1 and C2 both. A `start`/`end` argument is the better fix and a slightly bigger one.
-Neither is done here: the rendering is in the semantic-layer package, which I do not change
-without your word, and the scorecard assigns the item to you. Say so and it is mine — note that
-it moves C1's and C2's token figures, so it belongs in the same round as items 2 and 7's other
-token changes, not between rounds.
-
-**Frank's half**, from the same row: count the first try, and repeat a run only when the cause
-was outside the system (network, console, device). Two of these three second tries exist because
-the first was retried.
-
----
-
 ### 🔴 13. [Luc] Does the TestFlight build on Frank's phone have the date fixes?
 
 Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Either the build
@@ -417,6 +384,100 @@ decision that those cases stay out of scope.
 ## 🟡 Affects results, not blocking
 
 In the order they were written, so sequences that read as one argument stay together.
+
+### 🟡 40. [Frank] The context stop did not recur, and both of its causes are now fixed
+
+**Downgraded from 🔴 on 2026-11-15, and both halves of the tool's share are built.** Round-3 row
+81: on three questions the phone model without the layer passed its own 8,192-token limit on the
+first try — 9,201 and 11,128 tokens — and the first try is the one that scores, so all three
+took 0.
+
+**It did not recur in round 4.** C1's highest token count in the entire round was **4,713**, and
+no answer came back empty:
+
+| Row | Tokens | Tool calls |
+|---|---|---|
+| VC-005 set 2 SET-03-Q2 | 4,713 | 4 |
+| VC-003 set 2 SET-04-Q2 | 4,626 | 3 |
+| VC-003 set 2 SET-03-Q2 | 4,105 | 2 |
+
+**Read why before taking comfort from it.** C1's median tool calls in round 4 was **0** — it did
+not blow the window because it barely used the tool, which is its own failure (round-3 row 70:
+"looked up no data on 29 of the 40 questions"). The failure mode was latent, not removed. And
+v18 pushes C1 *towards* calling the tool properly, so the risk rises after item 45's rebuild
+rather than falling. That is why both causes are fixed here rather than left on the evidence of
+one quiet round.
+
+**Cause 1, the window: fixed.** `queryHealthData` takes optional `start` and `end` dates, so a
+question about a span inside the record no longer has to fetch the whole record and slice it.
+That was item 49.
+
+**Cause 2, the uncapped daily rows: fixed, and NOT the way this item originally proposed.** The
+item said "return the daily rows only for `aggregation: dailySeries`, and cap them". On reading
+it again that is wrong, and the reason matters: **this arm exists as the study's control
+precisely because the model does its own arithmetic over raw daily values**, and a question that
+groups days by a second measurement needs them. Suppressing them for `mean` would have measured
+a restriction of our tool rather than a limit of the model, and changed what the arm is.
+
+So the rows are **truncated, not suppressed**: `dailySeries` returns everything, every other
+aggregation returns the most recent 60 and states what it dropped —
+
+> `(340 earlier days omitted, 2025-08-17 to 2026-07-22; ask with aggregation: dailySeries for
+> every day)`
+
+— so the model is never reasoning over a silently partial series, and the days it needs are one
+call away. `ToolRowBudget` in `HealthDataKit/ToolWindow.swift`, shared by both arms for the same
+reason the window resolver is, with four tests. A 400-day `mean` call drops about 340 rows,
+roughly 2,000 tokens, and an ordinary question's output does not move at all: anything at or
+under 60 rows is untouched.
+
+**⚠ This moves C1's and C2's reported token figures, and that is the point.** The item itself
+said it "belongs in the same round as items 2 and 7's other token changes, not between rounds" —
+so it is going in alongside the window, before round 5 runs, and both are recorded here. A
+round-4-to-round-5 token comparison for the no-layer arms is **not** a model-behaviour
+comparison; it includes this and the window.
+
+**Frank's half stands, unchanged and still yours:** count the first try, and repeat a run only
+when the cause was outside the system (network, console, device). Two of round 3's three stops
+exist because a first try was retried, and that is a scoring rule rather than a code change.
+
+#### The original item, unchanged
+
+
+Round-3 scorecard row 81. On VC-003 SET-03-Q2, VC-003 SET-04-Q2 and VC-005 SET-04-Q2 the phone
+model without the layer passed its own context limit on the first try — 9,201 and 11,128 tokens
+against 8,192 — and the first try is the one that scores, so all three are 0.
+
+**Two things in `HealthQueryTool` make this near-inevitable, and both are in the shared package
+rather than in the app**, so this is one file and no app edits, the same shape as item 34:
+
+- **Every daily value comes back on every call, uncapped.** `render`
+  (`BaselineInference.swift:144-166`) appends one line per bucket whatever the aggregation, so
+  even `mean` over the full record returns 400 dated rows the model did not ask for and cannot
+  use. For an 84-day question over two metrics that is 168 rows plus two summaries, on top of
+  ~2,700 tokens of instructions, before the model has written a word.
+- **The window is `days` back from today, with no start or end** (`:89`). A question about a span
+  inside the record can only be answered by fetching at least that span, and a calendar window by
+  fetching the whole record and slicing — see item 39. The model has no way to ask for less.
+
+Two of the three tries also repeated a request they had already made, which the instructions do
+not forbid; a line in `baseline_tool.txt` would.
+
+The smallest fix that closes all three is in the rendering, not in the instructions: return the
+daily rows **only** for `aggregation: dailySeries`, and cap them. That is a few lines and it
+shortens C1 and C2 both. A `start`/`end` argument is the better fix and a slightly bigger one.
+Neither is done here: the rendering is in the semantic-layer package, which I do not change
+without your word, and the scorecard assigns the item to you. Say so and it is mine — note that
+it moves C1's and C2's token figures, so it belongs in the same round as items 2 and 7's other
+token changes, not between rounds.
+
+**Frank's half**, from the same row: count the first try, and repeat a run only when the cause
+was outside the system (network, console, device). Two of these three second tries exist because
+the first was retried.
+
+---
+
+---
 
 ### 🟡 41. [Frank] Two of the three keys are corrected — one number is left
 

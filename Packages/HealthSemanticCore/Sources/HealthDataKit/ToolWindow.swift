@@ -161,3 +161,43 @@ public enum ToolWindowResolver {
         return calendar.startOfDay(for: date)
     }
 }
+
+/// How many daily rows a tool result renders, and what it says about the rest.
+///
+/// Every daily value used to come back on every call whatever the aggregation, so `mean` over
+/// the full record returned 400 dated rows the model had not asked for: roughly 2,400 tokens on
+/// top of ~2,774 of instructions, against an on-device window of 8,192. That is round-3
+/// scorecard row 81, where the phone model without the layer passed its own limit on three
+/// questions — 9,201 and 11,128 tokens — and scored 0 on all three. (tracker item 40)
+///
+/// TRUNCATED, NOT SUPPRESSED, and that distinction is the design. Item 40 originally proposed
+/// returning daily rows only for `dailySeries`. That would have been wrong: this arm exists as
+/// the study's control precisely BECAUSE the model does its own arithmetic over raw daily
+/// values, and a question that groups days by a second measurement needs them. Suppressing them
+/// would measure a restriction of our tool rather than a limit of the model. So a `dailySeries`
+/// call still returns everything, and every other aggregation keeps the most recent
+/// `maximumRows` and SAYS how many it dropped and how to get them — the model is never left
+/// reasoning over a silently partial series.
+public enum ToolRowBudget {
+
+    /// Enough for a month-long question to arrive whole. A 400-day `mean` call drops about 340
+    /// rows, roughly 2,000 tokens.
+    public static let maximumRows = 60
+
+    /// How many rows to render, and how many to drop.
+    ///
+    /// `fullSeries` means the model asked for `dailySeries`: it wants every row, and gets them.
+    public static func plan(rows count: Int, fullSeries: Bool) -> (kept: Int, omitted: Int) {
+        guard !fullSeries, count > maximumRows else { return (count, 0) }
+        return (maximumRows, count - maximumRows)
+    }
+
+    /// What the result says in place of the rows it dropped.
+    ///
+    /// Names the days it dropped, so a model that needs them can ask for exactly those, and
+    /// names the aggregation that returns all of them.
+    public static func omissionNote(omitted: Int, from first: String, to last: String) -> String {
+        "(\(omitted) earlier days omitted, \(first) to \(last); "
+            + "ask with aggregation: dailySeries for every day)"
+    }
+}

@@ -88,7 +88,7 @@ final class HealthQueryTool: Tool {
         let metric: String
         @Guide(description: "How many days to include, counting back from today and including today. The record covers a little over a year, so a question about the full record or a span of several months can ask for the whole window.", .range(1...400))
         let days: Int
-        @Guide(description: "One of: sum, mean, min, max, latest, dailySeries.")
+        @Guide(description: "One of: sum, mean, min, max, latest, dailySeries. Every aggregation returns the per-day values as well as the summary, but only dailySeries returns all of them: the others return the most recent 60 and say how many earlier days they left out. Use dailySeries when you need every day, for example to group days yourself.")
         let aggregation: String
         // Optional, so every call written against the three arguments above behaves exactly as
         // it did. A period that ends before today could not be asked for at all, and the only
@@ -184,7 +184,23 @@ final class HealthQueryTool: Tool {
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate]
-        let dailyValues = result.buckets.map { bucket -> String in
+        // Truncated for every aggregation but dailySeries, and the omission is stated. A
+        // 400-day mean call used to return 400 dated rows the model had not asked for, which is
+        // most of an 8,192-token window before it writes a word — and is what put this arm over
+        // that window on three round-3 questions. Mirrors BaselineToolLoop.render, so a device
+        // log and a console log read alike. (ToolRowBudget, item 40)
+        let budget = ToolRowBudget.plan(
+            rows: result.buckets.count, fullSeries: aggregation == .dailySeries
+        )
+        if budget.omitted > 0 {
+            let dropped = result.buckets.prefix(budget.omitted)
+            lines.append(ToolRowBudget.omissionNote(
+                omitted: budget.omitted,
+                from: formatter.string(from: dropped.first?.start ?? result.interval.start),
+                to: formatter.string(from: dropped.last?.start ?? result.interval.start)
+            ))
+        }
+        let dailyValues = result.buckets.suffix(budget.kept).map { bucket -> String in
             let value = bucket.value.map { String(format: "%.2f", $0) } ?? "no data"
             return "  \(formatter.string(from: bucket.start)): \(value)"
         }

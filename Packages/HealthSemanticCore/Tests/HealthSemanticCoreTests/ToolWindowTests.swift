@@ -134,6 +134,51 @@ struct ToolWindowTests {
         }
     }
 
+    // MARK: How many daily rows come back
+
+    @Test
+    func aDailySeriesCallKeepsEveryRow() {
+        // The arm exists because the model does its own arithmetic over raw daily values, so a
+        // question that asks for the series gets all of it however long.
+        let plan = ToolRowBudget.plan(rows: 400, fullSeries: true)
+        #expect(plan == (kept: 400, omitted: 0))
+    }
+
+    @Test
+    func anyOtherAggregationIsTruncatedAndSaysSo() {
+        let plan = ToolRowBudget.plan(rows: 400, fullSeries: false)
+        #expect(plan.kept == ToolRowBudget.maximumRows)
+        #expect(plan.omitted == 340, "the rows the model did not ask for")
+        // It must say which days it dropped, so a model that needs them can ask for exactly
+        // those, and name the aggregation that returns everything.
+        let note = ToolRowBudget.omissionNote(
+            omitted: plan.omitted, from: "2025-08-17", to: "2026-07-22"
+        )
+        #expect(note == "(340 earlier days omitted, 2025-08-17 to 2026-07-22; "
+                + "ask with aggregation: dailySeries for every day)")
+    }
+
+    @Test
+    func aWindowInsideTheBudgetIsUntouched() {
+        // The common case: nothing about an ordinary question's output moves.
+        for rows in [0, 1, 7, 28, ToolRowBudget.maximumRows] {
+            #expect(ToolRowBudget.plan(rows: rows, fullSeries: false) == (kept: rows, omitted: 0),
+                    "\(rows) rows")
+        }
+        #expect(ToolRowBudget.plan(rows: 61, fullSeries: false) == (kept: 60, omitted: 1))
+    }
+
+    @Test
+    func theRowsKeptAreTheMostRecent() {
+        // Asserted on the slicing the renderers use, so the contract between `plan` and
+        // `suffix(kept)` is written down: a follow-up question is about recent days far more
+        // often than about the start of the record.
+        let days = Array(1...400)
+        let plan = ToolRowBudget.plan(rows: days.count, fullSeries: false)
+        #expect(Array(days.suffix(plan.kept)).first == 341)
+        #expect(Array(days.prefix(plan.omitted)).last == 340, "the dropped run ends where the kept run starts")
+    }
+
     // MARK: The window is stated back
 
     @Test
