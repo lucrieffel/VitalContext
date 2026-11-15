@@ -8,6 +8,20 @@
 //
 // That is a much stronger claim than "the shape looks right", and it is the only way to be sure
 // the wording is the contract's rather than a plausible paraphrase of it.
+//
+// WHERE THOSE PACKS ARE NOW. CTX-40 was reversed on 2026-11-04
+// (origin/minh/context-eval-spec, 82235b7): a judgment that states the person's own
+// measurements is refused with no figures, and the four `compare_stated_measurements_*` packs
+// were DELETED in favour of three `refuse_stated_measurement*` ones. Every pack this file cites
+// is therefore in git history rather than in `spec/examples/` — readable at `8fb16e0`, the last
+// commit before that spec change, with `git show 8fb16e0:spec/examples/<name>.json`.
+//
+// The tests below are still worth having and still pass: they pin the LEGACY `report-stated`
+// path, which stays runnable because rounds 2 and 3 were scored against it (GuardrailPolicy).
+// What they no longer do is let a reader check them against a file in the working tree, so each
+// one now names the commit instead of only the path. Under the current default policy these
+// questions are refused and never reach this builder at all — see
+// DeclineRoutingTests.theClearanceQuestionIsRefusedWithNoFigures.
 
 import Foundation
 import Testing
@@ -106,7 +120,7 @@ private func statedMeasurements() -> [FactPackBuilder.Measurement] {
 
 /// The second reference pack: two described measurements over the last 14 days against the 14
 /// before, both of which moved by less than the precision they are shown at.
-/// (`spec/examples/compare_stated_measurements_unchanged.json`)
+/// (`compare_stated_measurements_unchanged.json`, deleted by 82235b7; readable at `8fb16e0`)
 private func unchangedPlan() -> QueryPlan {
     QueryPlan(
         question: "My resting heart rate has gone up and my HRV has gone down over the last "
@@ -306,8 +320,8 @@ struct SeveralMeasurementTests {
 
     // MARK: The second reference pack: a difference below the precision shown
 
-    // `spec/examples/compare_stated_measurements_unchanged.json`, which is VC-003 SET-05-Q1's
-    // exact shape — the question the round-3 scorecard lost on it.
+    // `compare_stated_measurements_unchanged.json` (deleted by 82235b7; readable at `8fb16e0`),
+    // which is VC-003 SET-05-Q1's exact shape — the question the round-3 scorecard lost on it.
     //
     // The test above passed throughout, because it calls `premiseSentence` with a delta of
     // EXACTLY zero. Nothing drove a sub-precision but non-zero difference through the builder,
@@ -348,7 +362,7 @@ struct SeveralMeasurementTests {
     @Test
     func noPercentageIsGivenForADifferenceThatRoundsAway() throws {
         // The reference pack carries no delta_pct for either measurement, while
-        // compare_stated_measurements_diagnosis.json carries one for both: "+0.0%" beside
+        // compare_stated_measurements_diagnosis.json (same commit) carries one for both: "+0.0%" beside
         // "unchanged" is the contradiction sub_precision exists to prevent.
         let values = try #require(unchangedPack().section(.comparison)).values
         #expect(values.keys.contains("resting_heart_rate.delta_pct") == false)

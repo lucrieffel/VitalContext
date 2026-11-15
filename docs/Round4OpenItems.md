@@ -219,11 +219,12 @@ hours), item 40 (the 8,192-token stop), item 13 (which TestFlight build Frank ha
 
 ---
 
-### 🔴 46. [Minh] Please merge 82235b7 — CTX-47 and CTX-40's reversal are implemented against it
+### 🔴 46. [Minh, then Luc] Get 82235b7 merged — CTX-47 and CTX-40's reversal are implemented against it
 
 **This is the second round running where the layer is built against your branch rather than
 against `main`.** It worked last time and I would rather say so plainly than let it become a
-habit by default.
+habit by default. Minh owns the branch and the one open decision in it; Luc holds the merge, so
+the steps below name who does which.
 
 What is on `origin/minh/context-eval-spec` and not on `main`:
 
@@ -239,22 +240,60 @@ What is on `origin/minh/context-eval-spec` and not on `main`:
 - **narrator-factpack-21, narrator-daily-13, baseline-tool-12.** Three revisions past the v18
   this branch embeds.
 
-**Two things follow from the merge, in this order.** First, `python
-tools/generate-instructions.py` (item 45) picks up v21/v13/v12 — it cannot be run here, because
-the guard added in `19fa1cb` correctly refuses to embed texts against `main`'s recorded hashes.
-Second, the word lists in `Packages/HealthSemanticCore/Sources/SemanticKit/SpecQuestionClasses.swift`
-become generatable: 359 words and phrases across the S1-S7 families, `medical_words`, the stated
-cues and the "do I have" exception. They are a hand copy today, which is the same shape as the
-23-phrase list that caused row 117. `SpecQuestionClassesTests` already compares them against
-`spec/question_classes.json` and skips when that file has no `medical_words`, so **the drift
-test starts working the moment you merge, with no further work**. The transcription was checked
-against 82235b7 out of band and all twenty lists match.
+#### Who does what, in order
 
-One question that is yours and is not answered anywhere: `off_topic` is the only class in
-`question_classes.json` with no word list — a description and eight examples. I wrote a cue list
-from that description and tested it against all eight, but it is mine and a wording it misses
-reaches the model instead of being refused. Worth a list, or worth saying that the instructions
-are the backstop there on purpose.
+**1. Minh — answer one question, in a sentence, before anything else.** Does 82235b7 land this
+week? Everything below is sequenced off that answer, and Luc's build order depends on it
+(item 45). A yes or a no is enough.
+
+**2. Minh — add `off_topic` a word list, or say that it does not get one.** This is the only
+question in this item that is a decision rather than a merge. `off_topic` is the one class in
+`question_classes.json` with no list: a description and eight examples. I wrote a cue list from
+that description and tested it against all eight, but **it is mine, and it is now in the layer**
+— a wording it misses reaches the model as an answer pack instead of being refused. Either give
+the class a list, as every other class has, or state that the instructions are the intended
+backstop there and the layer should not be guessing. Both are fine; the layer having an
+undocumented list of my invention is the thing that is not.
+
+**3. Minh — open the pull request.** Nothing else on the branch needs changing. I checked it for
+dangling references to the five files it deletes — the four `compare_stated_measurements_*` packs
+and `refuse_anything_unusual` — and there are **none**: your `spec/` is internally consistent
+and the deletions are clean. Two observations that are not blockers, for your judgement rather
+than mine: `refuse_stated_measurements_clearance.json` keeps `period: {relativeDays: 14}` on a
+pack whose `status.code` is `notRetrieved` and which fetches nothing, where a verifier reading
+the plan would expect null; and `plan.metrics` carries only the first stated measurement while
+the content names all of them, which your own text says is deliberate, so the question is only
+whether a reader can tell.
+
+**4. Luc — merge it.** You hold the merge button on this repo, so this step is yours even though
+the branch is Minh's. Merge 82235b7 **before** you rebuild the app, or the rebuild ships v18 and
+you will be doing it twice (item 45).
+
+**5. Luc — then, and only then, `python tools/generate-instructions.py`.** After the merge it
+picks up v21/v13/v12. It cannot be run before, and that is the guard working rather than a
+problem: `19fa1cb` makes the generator refuse to write when a file does not hash to what the
+contract records, and against `main`'s recorded hashes the v21 texts are not the signed text.
+
+**6. Nobody — the word lists look after themselves.** Once the merge lands, the 359 words and
+phrases in `Packages/HealthSemanticCore/Sources/SemanticKit/SpecQuestionClasses.swift` — the
+S1-S7 families, `medical_words`, the stated cues and the "do I have" exception — stop being a
+hand copy in the sense that matters: `SpecQuestionClassesTests` already compares every one of
+them against `spec/question_classes.json` and skips while that file has no `medical_words`, so
+**the drift test starts working on merge with no further work from anyone**. The transcription
+was checked against 82235b7 out of band and all twenty lists match as sets under the resolver's
+own normalisation, with the three `figure_asks` patterns matching character for character. They
+should still become generated rather than copied, and that is mine to do once the spec is here.
+
+#### Done on your behalf already
+
+The four deleted packs were cited in eight places across two of our files, and
+`SeveralMeasurementTests` *reproduces* `compare_stated_measurements_unchanged.json` content and
+token count. Those tests still pass after your merge — they pin the legacy `report-stated` path,
+which stays runnable because rounds 2 and 3 were scored against it — but they would have been
+claiming authority from a file that no longer exists. Every citation now names `8fb16e0`, the
+last commit before your spec change, so each one stays checkable with
+`git show 8fb16e0:spec/examples/<name>.json`. Your merge breaks nothing of ours and leaves
+nothing of ours saying something false.
 
 ---
 
