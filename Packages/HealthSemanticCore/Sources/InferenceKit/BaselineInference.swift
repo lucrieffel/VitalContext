@@ -39,7 +39,15 @@ public func runBaselineInference(
 ) async -> BaselineInferenceResult {
     #if canImport(FoundationModels)
     if #available(iOS 26, macOS 26, *) {
-        let engine = FoundationModelsEngine()
+        // NAMED, not defaulted. `FoundationModelsEngine()` defaults to `.semantic` so existing
+        // callers were unaffected when A2 gained its own instructions — which meant every
+        // baseline run on the phone was stamped `apple-system-lm+narrator-factpack-17` while the
+        // session was opened with `baselineText`. The text was right and only the label was
+        // wrong, which is the worse way round: nothing in the output showed it, and
+        // `model_identifier` is the only thing in a stored row that names the instructions, so a
+        // C1 row and an A3 row were indistinguishable from the data alone for rounds 1 to 4.
+        // (round-3 row 80, tracker item 42)
+        let engine = FoundationModelsEngine(arm: .baselineTool)
         if await engine.availability() == .available {
             return await engine.answerWithHealthTool(question: question, source: source, flags: flags, now: now, priorContext: priorContext)
         }

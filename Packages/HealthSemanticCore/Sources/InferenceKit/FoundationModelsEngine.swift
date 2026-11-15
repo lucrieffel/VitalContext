@@ -34,11 +34,19 @@ public final class FoundationModelsEngine: InferenceEngine {
     private let model: SystemLanguageModel
     /// Which instruction text this run is given. A2 (the daily arm) reads daily rows and has its
     /// own instructions, the only ones that let the model do arithmetic; sending it the
-    /// fact-pack text would forbid the very thing A2 exists to require. Defaults to the semantic
-    /// arm so existing callers are unaffected. (Round2 item 19)
+    /// fact-pack text would forbid the very thing A2 exists to require. (Round2 item 19)
+    ///
+    /// NO DEFAULT, deliberately. It used to default to `.semantic` "so existing callers are
+    /// unaffected", and the caller it left unaffected was the baseline arm: `runBaselineInference`
+    /// constructed the engine with no arm, so every C1 run on the phone was stamped
+    /// `apple-system-lm+narrator-factpack-17` while its session was opened with `baselineText`.
+    /// The text was right and only the label was wrong, which nothing in the output showed. A
+    /// convenience default on a field that identifies the experimental arm is how that happens,
+    /// so the arm is now always named at the call site — there are three, all in this package.
+    /// (round-3 row 80, tracker item 42)
     private let arm: InferenceInstructions.Arm
 
-    public init(arm: InferenceInstructions.Arm = .semantic) {
+    public init(arm: InferenceInstructions.Arm) {
         self.model = SystemLanguageModel.default
         self.arm = arm
         self.modelIdentifier = "apple-system-lm+\(InferenceInstructions.version(for: arm))"

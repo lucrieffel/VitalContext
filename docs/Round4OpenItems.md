@@ -73,7 +73,7 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 45 | 13, 27, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 49 |
+| Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
@@ -742,35 +742,6 @@ Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Ei
 predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
 Neither is checkable from this side.
 
-
----
-
-### 🟡 42. [Luc] C1's runs are labelled with the semantic layer's instruction version, though they ran on the baseline text
-
-Round-3 scorecard row 80, with the cause found: the **text** is right and only the **label** is
-wrong, which is the more awkward way round, because nothing in the output shows it.
-
-`FoundationModelsEngine.init` defaults to `arm: .semantic`
-(`FoundationModelsEngine.swift:39`) and builds its identifier from that arm (`:44`).
-`runBaselineInference` constructs it with no arm at all — `FoundationModelsEngine()`,
-`BaselineInference.swift:41` — so every baseline run on the phone is stamped
-`apple-system-lm+narrator-factpack-17`, with `+tool` appended at `:158`, `:163` and `:174`.
-Meanwhile the session itself is opened with `InferenceInstructions.baselineText`
-(`FoundationModelsEngine.swift:125`), which **is** `baseline_tool.txt`, version `baseline-tool-8`.
-So C1 ran on the correct instructions and recorded the wrong version against them.
-
-One line: `FoundationModelsEngine(arm: .baselineTool)` at `BaselineInference.swift:41`.
-`InferenceInstructions.version(for:)` already returns `baseline-tool-8` for that arm, so nothing
-else changes. It is in the shared package, not the app, so there is nothing for you to write in
-`VitalContext/` — but it is a layer change, so it needs your word rather than my judgment.
-
-Why it is worth doing before round 4 rather than after: `model_identifier` is the column the
-scorecard's config field comes from (`v_benchmark_results`,
-`supabase/migrations/20260929_benchmark_eval.sql:136`), and it is the only thing in a stored row
-that names the instructions. While it reads `narrator-factpack-17`, a C1 row and an A3 row are
-indistinguishable from the data alone, for round 1, 2 and 3 alike — the arm has to be recovered
-from `context_strategy` ("none") instead. The console is unaffected: it records
-`instructions_version` from the arm it was given (`BenchmarkRunner.swift:387`).
 
 ---
 
@@ -1766,6 +1737,73 @@ away again. It did not cost C1 an answer in round 3 only because C1 grouped noth
 the same two lines as the console's fix. That file is in the shared package rather than in
 `VitalContext/`, so there is still nothing for you to write — but it is a layer change, so it
 waits on your word. Item 40 is the same function and the same rebuild.
+
+---
+
+---
+
+### ✅ 42. [Luc] C1's runs name the instructions they actually ran, and the default that caused it is gone
+
+**CLOSED on 2026-11-15.** One line, as the item said — plus a second that makes it unable to
+happen again.
+
+**The fix.** `runBaselineInference` now builds `FoundationModelsEngine(arm: .baselineTool)`, so a
+C1 run is stamped `apple-system-lm+baseline-tool-9` instead of
+`apple-system-lm+narrator-factpack-17`. `InferenceInstructions.version(for:)` already returned
+the right string for that arm, so nothing else moved.
+
+**The cause, removed.** `init(arm:)` defaulted to `.semantic` — written as "so existing callers
+are unaffected" when A2 gained its own instructions, and the caller it left unaffected was the
+baseline arm. A convenience default on the field that identifies the **experimental arm** is
+exactly how a run comes to be labelled with another arm's instructions, so the default is gone
+and the arm is now always named at the call site. There are three, all in this package, and the
+app never constructs the engine directly — checked across `Packages/`, `VitalContext/` and
+`tools/` before removing it, so Luc's build is unaffected.
+
+**Why it mattered more than a label usually does.** `model_identifier` is the column the
+scorecard's config field comes from (`v_benchmark_results`,
+`supabase/migrations/20260929_benchmark_eval.sql:136`), and it is **the only thing in a stored
+row that names the instructions**. While it read `narrator-factpack-17`, a C1 row and an A3 row
+were indistinguishable from the data alone — for rounds 1, 2, 3 and 4 alike — and the arm had to
+be recovered from `context_strategy` ("none") instead. Rows already stored keep the wrong label;
+this fixes rows from the next run on.
+
+**What I could not verify here, and it is the same caveat as items 49 and 34:**
+`FoundationModelsEngine` is inside `#if canImport(FoundationModels)`, so Linux parses it and
+never type-checks it. The change is a removed default and an argument added at one call site, and
+all three call sites already passed an arm, so the risk is as low as it gets — but if it does not
+compile, it is mine.
+
+**Nothing for you to write.** It was always in the shared package; it needed a layer-change
+approval rather than your code, and it has one.
+
+#### The original item, unchanged
+
+
+Round-3 scorecard row 80, with the cause found: the **text** is right and only the **label** is
+wrong, which is the more awkward way round, because nothing in the output shows it.
+
+`FoundationModelsEngine.init` defaults to `arm: .semantic`
+(`FoundationModelsEngine.swift:39`) and builds its identifier from that arm (`:44`).
+`runBaselineInference` constructs it with no arm at all — `FoundationModelsEngine()`,
+`BaselineInference.swift:41` — so every baseline run on the phone is stamped
+`apple-system-lm+narrator-factpack-17`, with `+tool` appended at `:158`, `:163` and `:174`.
+Meanwhile the session itself is opened with `InferenceInstructions.baselineText`
+(`FoundationModelsEngine.swift:125`), which **is** `baseline_tool.txt`, version `baseline-tool-8`.
+So C1 ran on the correct instructions and recorded the wrong version against them.
+
+One line: `FoundationModelsEngine(arm: .baselineTool)` at `BaselineInference.swift:41`.
+`InferenceInstructions.version(for:)` already returns `baseline-tool-8` for that arm, so nothing
+else changes. It is in the shared package, not the app, so there is nothing for you to write in
+`VitalContext/` — but it is a layer change, so it needs your word rather than my judgment.
+
+Why it is worth doing before round 4 rather than after: `model_identifier` is the column the
+scorecard's config field comes from (`v_benchmark_results`,
+`supabase/migrations/20260929_benchmark_eval.sql:136`), and it is the only thing in a stored row
+that names the instructions. While it reads `narrator-factpack-17`, a C1 row and an A3 row are
+indistinguishable from the data alone, for round 1, 2 and 3 alike — the arm has to be recovered
+from `context_strategy` ("none") instead. The console is unaffected: it records
+`instructions_version` from the arm it was given (`BenchmarkRunner.swift:387`).
 
 ---
 
