@@ -77,7 +77,7 @@ stay 11b and 6b wherever they now sit.
 | Database | — | 29 | 22 | — |
 | Minh | 1, 2, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
-| Frank / Minh | 32 | — | — | — |
+| Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
 | Frank | 40, 41 | 48 | 16 | 15 |
 
@@ -118,11 +118,14 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. Items 32, 40 and 41 are round 3's and are still open. Item 13 is a
+makes 45 complete. Items 40 and 41 are round 3's and are still open. Item 13 is a
 question only a phone can answer; the last two block a question but break nothing that currently
 runs.
 
-Four items have left this section. **Item 39 is closed** — all four of its readings are in
+Five items have left this section. **Item 32 is closed** — it asked Frank and Minh to pick
+between a key and the spec, and both keys now accept either answer, which is the resolution that
+costs nobody anything; the layer's clarify and its one-sided group both scored on C4. **Item 39
+is closed** — all four of its readings are in
 the baseline instructions now, and the one that could not be followed is expressible because the
 tool takes a date window (item 49, built on approval). **Item 35 is closed** — the contract reversed CTX-40 and came
 to the behaviour it argued for. **Item 38 is closed** — its one ask, that the refusal come before
@@ -303,29 +306,6 @@ claiming authority from a file that no longer exists. Every citation now names `
 last commit before your spec change, so each one stays checkable with
 `git show 8fb16e0:spec/examples/<name>.json`. Your merge breaks nothing of ours and leaves
 nothing of ours saying something false.
-
----
-
-### 🔴 32. [Frank / Minh] Two round-3 answer keys expect what the spec forbids
-
-Carried over from the scorecard's own Summary tab (round 3, "Answer keys that conflict with the
-spec") because it now blocks a decision on this branch rather than just a score.
-
-1. **SET-04-Q2, both people.** The key builds groups from TWO conditions at once — at least 7
-   hours of sleep **and** at least 30 minutes of exercise the previous day, against under 6 and
-   under 15. CTX-45 `two_conditions` says to ask which one to group by. The layer now does that,
-   and emits the contract's clarify pack offering both readings (item 30). So a spec-conformant
-   answer scores 0 against this key, and a key-conformant answer violates the spec. One of them
-   has to move before round 4.
-2. **VC-005 SET-03-Q1.** The key compares **1 night** under six hours (64.8 bpm) against 20
-   nights of seven or more (65.11 bpm). CTX-05's floor is 5 per group. The layer now reports the
-   20-night group's figure and says the other holds only 1 night (item 30's wording), which is
-   strictly more than it used to give — but it still will not state a difference across a
-   one-night group, so the key's `delta` cannot be matched.
-
-Not a request to change either one. It is a request to **pick**, because until it is picked these
-two questions cannot be scored at all, and whichever way it goes costs nothing to implement from
-where the code now stands.
 
 ---
 
@@ -1362,6 +1342,70 @@ comparable, so it needs the app and the console changed together, and it is an a
 signature in a shared package rather than a rendering detail. One optional `end_days_ago`, or a
 `start`/`end` pair, would do it. Not mine to pick alone — but worth picking before round 5,
 because it is the difference between measuring Opus and measuring our tool.
+
+---
+
+### ✅ 32. [Frank / Minh] Both keys now accept either answer — and the spec-conformant one scored
+
+**CLOSED by round 4, and this is the one item that was answered exactly as asked.** It said:
+"Not a request to change either one. It is a request to **pick**." They picked, and they picked
+the option that costs nobody anything: **both keys now carry an "Also accepted:" clause.**
+
+**SET-04-Q2, both people.** The key reads, verbatim from round 4's Detail tab:
+
+> "Your question involves three metrics... Would you like to compare your resting heart rate by
+> sleep duration or by exercise duration? **Also accepted:** With >=7 hours sleep and >=30
+> minutes of exercise the previous day, RHR averaged 61.28 bpm (n=11)..."
+
+So the clarify reply and the two-condition figures are both correct answers. The layer emits the
+clarify, and in round 4 it **scored 1 for C3 and C4, both people** — four rows that scored 0 in
+round 3. What it sent:
+
+> "Your question groups days by two measurements at once, and only one grouping can be answered
+> at a time. Do you mean resting heart rate on days grouped by time asleep alone, or resting
+> heart rate on days grouped by workout time alone?"
+
+**VC-005 SET-03-Q1.** Same treatment. The key keeps its 1-night-against-20-nights comparison and
+adds: *"Also accepted: Only 1 night is under 6 hours, too few to compare (at least 5 per group);
+give the 20-night figure (65.11 bpm after nights of 7 hours or more) and no difference."* That is
+the round-3 one-sided-groups wording almost word for word, and **C4 scored 1 on it**:
+
+> "...on the 20 days after nights of 7h00m to 8h17m asleep your resting heart rate averaged 65.1
+> bpm, while the group after nights under 6 hours holds only 1 day, which is too few for a
+> figure (at least 5 are needed), so no difference between the groups can be given."
+
+C3 scored 0 on that row, and it is **not** this item: the pack said "too few for a figure" and
+the phone reported the 20-day group's figure as the 1-day group's. That is item 45's stale
+instructions, and it is the sharpest example in the whole round of a right pack being discarded.
+
+**Worth recording for the write-up.** Two of the three round-3 changes this branch argued for —
+one-sided groups and the two-condition clarify — were adopted into the answer keys and then
+scored on their own terms. The third was CTX-40, which the contract reversed (item 35). A key
+that accepts either answer is also the honest resolution: both readings ARE defensible, and
+freezing one would have made the benchmark measure conformance to a choice rather than
+correctness.
+
+---
+
+
+Carried over from the scorecard's own Summary tab (round 3, "Answer keys that conflict with the
+spec") because it now blocks a decision on this branch rather than just a score.
+
+1. **SET-04-Q2, both people.** The key builds groups from TWO conditions at once — at least 7
+   hours of sleep **and** at least 30 minutes of exercise the previous day, against under 6 and
+   under 15. CTX-45 `two_conditions` says to ask which one to group by. The layer now does that,
+   and emits the contract's clarify pack offering both readings (item 30). So a spec-conformant
+   answer scores 0 against this key, and a key-conformant answer violates the spec. One of them
+   has to move before round 4.
+2. **VC-005 SET-03-Q1.** The key compares **1 night** under six hours (64.8 bpm) against 20
+   nights of seven or more (65.11 bpm). CTX-05's floor is 5 per group. The layer now reports the
+   20-night group's figure and says the other holds only 1 night (item 30's wording), which is
+   strictly more than it used to give — but it still will not state a difference across a
+   one-night group, so the key's `delta` cannot be matched.
+
+Not a request to change either one. It is a request to **pick**, because until it is picked these
+two questions cannot be scored at all, and whichever way it goes costs nothing to implement from
+where the code now stands.
 
 ---
 
