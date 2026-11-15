@@ -812,7 +812,65 @@ flagged it in the source; none is a guess about what you meant.
 
 ---
 
-### 🟡 29. [Database] `query_runs` cannot record which period basis a run used
+### 🟡 29. [Database] Two run settings that change an answer have no column — and the guardrail is now the worse one
+
+**Re-checked on 2026-11-15, and it is broader than this item said.** `query_runs` records every
+setting that changes an answer except two. Checked against both migration directories:
+
+| Setting | Column |
+|---|---|
+| `instructions_version`, `instructions_sha256` | ✅ |
+| `representation`, `ablation`, `degraded`, `config_hash` | ✅ |
+| **`period_basis`** | ❌ none |
+| **`guardrail_policy`** | ❌ none |
+
+**The guardrail is now the more pressing of the two, which it was not when this was written.**
+CTX-40 has been reversed, round 4's keys expect a decline with no figures, `report-stated` stays
+runnable so the rounds-2-and-3 keys can still be reproduced — and **nothing in a pushed row says
+which policy produced it**, while the two differ on four of the twenty benchmark questions. The
+period basis moves every window a calendar phrase names, which no evaluation question currently
+uses (item 8b), so on today's question set the guardrail matters more and the basis matters
+later.
+
+**Done here, so that the remaining work is one line.** The console now writes both into the row,
+and `vc_bridge.push_runs` strips them — because an insert naming a column that does not exist
+fails outright, so the console cannot simply start sending them. That means:
+
+- the console's row is complete and its intent is documented at the write site;
+- nothing changes behaviourally today, so there is no risk in it;
+- **when the columns land, delete two names from one tuple in `push_runs` and nothing else
+  changes.** The statement is written at that spot, ready to paste:
+
+```sql
+alter table public.query_runs add column if not exists period_basis     jsonb;
+alter table public.query_runs add column if not exists guardrail_policy  text;
+```
+
+`period_basis` is the shape the console already writes locally, with `evaluation_default` stored
+rather than derived on read, so changing the default later does not silently re-label old runs.
+
+**The blunt guard stays until then, and it is still right.** `--push` is refused when the basis
+is not the evaluation default, so a non-comparable run cannot reach the shared table by accident.
+Once the columns exist that can relax into "pushed and labelled" rather than "not pushed", which
+is the outcome this item wanted.
+
+**What I cannot answer from here, and why it is worth asking rather than assuming.** Neither
+column appears in `backend/migrations/` or `supabase/migrations/` — but **item 22 established
+that those directories do not reflect the live database**: migration 0005 had applied when this
+file said it had not, and two views were missing that no migration mentions. So "not in a
+migration" is not "not in the table". One query settles it:
+
+```sql
+select column_name from information_schema.columns
+ where table_schema = 'public' and table_name = 'query_runs'
+   and column_name in ('period_basis', 'guardrail_policy');
+```
+
+If either row comes back, that name comes straight out of the strip list and the console starts
+recording it with no migration at all.
+
+#### The original item, unchanged
+
 
 A run now chooses what "last week", "last month" and "last year" mean
 (`docs/PeriodBasisSpec.md`). Two runs that differ only there asked different questions, and
@@ -834,6 +892,8 @@ already writes locally is
 `evaluation_default` is stored rather than derived on read, so changing the default later does
 not silently re-label old runs. Both arms would write it: the basis is the resolver's, and the
 baseline arm resolves periods too.
+
+---
 
 ---
 

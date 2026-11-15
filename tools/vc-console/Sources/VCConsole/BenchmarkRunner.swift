@@ -403,6 +403,32 @@ enum BenchmarkRunner {
             // NULL for both.
             "instructions_version": InferenceInstructions.version(for: settings.instructionsArm),
             "instructions_sha256": InferenceInstructions.sha256(for: settings.instructionsArm),
+            // THE TWO RUN SETTINGS THAT CHANGE AN ANSWER AND HAVE NO COLUMN YET.
+            //
+            // `query_runs` records instructions_version, instructions_sha256, representation,
+            // ablation, degraded and config_hash — every setting that changes an answer except
+            // these two. A row cannot say which reading of "last week" produced it, nor which
+            // guardrail policy, and both change figures: the basis moves every window a
+            // calendar phrase names, and the guardrail changes four of the twenty benchmark
+            // questions outright.
+            //
+            // The guardrail is now the more pressing of the two, which it was not when item 29
+            // was written: round 4's keys expect a decline with no figures, `report-stated`
+            // stays runnable for the earlier keys, and nothing in a pushed row says which ran.
+            //
+            // Written here so the console's row is complete. `vc_bridge.push_runs` STRIPS both
+            // today, because the columns do not exist and an insert naming an unknown column
+            // fails — so this costs nothing now and the work left is one `alter table` plus
+            // deleting two names from that strip list. (item 29)
+            "period_basis": [
+                "week": settings.periodBasis.week.rawValue,
+                "month": settings.periodBasis.month.rawValue,
+                "year": settings.periodBasis.year.rawValue,
+                // Stored rather than derived on read, so changing the default later does not
+                // silently re-label an old run.
+                "evaluation_default": settings.periodBasis.isEvaluationDefault
+            ],
+            "guardrail_policy": settings.guardrail.rawValue,
             "data_source": settings.source.rawValue,
             "resolve_ms": artifacts.resolveMs,
             "query_ms": artifacts.queryMs,

@@ -560,8 +560,19 @@ def push_runs(records, case_ids=None):
         # is for the team by definition.
         row["shared"] = True
         # Columns that exist only in the result file, not in the table.
+        #
+        # period_basis and guardrail_policy are the two run settings that change an ANSWER and
+        # have no column yet: the basis moves every window a calendar phrase names, and the
+        # guardrail changes four of the twenty benchmark questions outright. The console writes
+        # both into the row so it is complete; they are stripped here because an insert naming a
+        # column that does not exist fails outright. **When the columns land, delete those two
+        # names from this tuple and nothing else changes.** (tracker item 29)
+        #
+        #   alter table public.query_runs add column if not exists period_basis     jsonb;
+        #   alter table public.query_runs add column if not exists guardrail_policy  text;
         for key in ("case_id", "set_id", "split",
-                    "blocked", "blocked_reason", "status", "tool_calls", "warnings"):
+                    "blocked", "blocked_reason", "status", "tool_calls", "warnings",
+                    "period_basis", "guardrail_policy"):
             row.pop(key, None)
         rows.append(row)
 
