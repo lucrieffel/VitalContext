@@ -75,7 +75,7 @@ stay 11b and 6b wherever they now sit.
 |---|---|---|---|---|
 | Luc | 45 | 13, 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
 | Database | — | 29 | 22 | — |
-| Minh | 1, 2, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38, 39 |
+| Minh | 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
@@ -118,11 +118,14 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. The last two block a question but break nothing that currently runs, and
-both are implemented already — they are waiting on the schema that 46 merges. **Every other
-round-3 item that was blocking has closed or moved down a colour.**
+makes 45 complete. **Nothing else is blocking.** Every other round-3 item that was in this
+section has closed or moved down a colour, and the two that remain are both other people acting
+rather than code that is missing.
 
-Eight items have left this section. **Item 13 is 🟡** — unverified rather than resolved, but
+Ten items have left this section. **Items 1 and 2 are closed** — `buckets` is 2 or 3 with a
+`bands` array, `dayOfWeek` is in the schema with a `oneOf` that makes the two grouping kinds
+mutually exclusive, and the conjunction shape is ruled a clarify by the contract, the layer and
+Frank's key alike. Both were answered on `main` by PR #15 on 1 November. **Item 13 is 🟡** — unverified rather than resolved, but
 no longer unanswerable: every tool result now states its own window, so the next C1 run file
 answers it without anyone recalling a build number. **Item 40 is 🟡** — the context stop did not recur, and
 both of its causes are fixed here: the tool takes a date window, and its daily rows are
@@ -312,68 +315,6 @@ claiming authority from a file that no longer exists. Every citation now names `
 last commit before your spec change, so each one stays checkable with
 `git show 8fb16e0:spec/examples/<name>.json`. Your merge breaks nothing of ours and leaves
 nothing of ours saying something false.
-
----
-
-### 🔴 1. [Minh] `StratificationSpec.buckets` is pinned to 3, but four questions name two cut-offs
-
-**Implemented 2026-10-30 against CTX-45.** `StratificationSpec.buckets` is 2 or 3 with a `bands` array, which is the shape the schema now admits. Two changes followed from the decision rather than from the code: the three-band labels are "Lower / Middle / Upper group" where this had numbered them, and the out-of-band sentence is the contract's ("fell outside the groups the question names") with `n_periods_outside` now mirrored — it was stated in prose and mirrored by nothing, so no verifier could check it. The conjunction shape is the one thing NOT built: CTX-45 says clarify, and it now does, via `SemanticResolverError.groupsNeedTwoConditions`. That guard matters more than it looks — the band reader takes the first cut-off of each direction, so "at least 7 hours of sleep and at least 30 minutes of exercise" had been building two bands from the sleep cut-offs and dropping the exercise ones in silence.
-
-`spec/fact_pack.schema.json` has `"buckets": {"type": "integer", "const": 3}` — terciles only.
-Four of the ten round-2 questions give their own two cut-offs instead:
-
-- *"less than 6 hours of sleep against at least 7 hours"* (SET-03-Q1)
-- *"at least 30 minutes of recorded exercise against no recorded exercise"* (SET-03-Q2)
-- *"at least 8,000 recorded steps compared with fewer than 4,000"* (SET-04-Q1)
-- *"sleep began after 5 a.m. versus before 2 a.m."* (SET-01-Q2)
-
-and SET-04-Q2 needs **two conditions at once** (at least 7 hours of sleep *and* at least 30
-minutes of exercise, against under 6 hours *and* under 15 minutes), which is a third shape again.
-
-Terciles cannot express any of these. The scorecard's row 45 and row 47 both say *"add groups at
-the question's own cut-offs… the spec only splits into thirds"*, assigned to Minh and Bryce
-jointly, and I could find no cut-off or threshold rule anywhere in `spec/` — the only
-`threshold` hits in `context_routing_rules.json` are coverage thresholds.
-
-**The cut-offs are not dividing lines.** This is the part worth your attention. Every one of
-those questions names **two bands with a gap between them**:
-
-| question | lower band | gap — belongs to neither | upper band |
-|---|---|---|---|
-| SET-03-Q1 | under 6 hours | 6h to 7h | 7 hours or more |
-| SET-04-Q1 | under 4,000 steps | 4,000 to 8,000 | 8,000 or more |
-| SET-03-Q2 | no recorded exercise (exactly 0) | 1 to 29 minutes | 30 minutes or more |
-
-A night of six and a half hours is evidence about neither group. My first implementation treated
-the cut-offs as thresholds that partition the range, which silently produced a **third group the
-question never asked about** and would have reported it as though it had. Caught by writing the
-test for the gap case, which my earlier test had avoided by accident.
-
-**What I built, pending your ruling:** named bands — each group is an explicit range, inclusive
-below and exclusive above so two bands cannot both claim a value. Periods in no band are counted
-and stated, not moved to the nearest group. It reuses the tercile key vocabulary exactly, so
-nothing new enters the closed qualifier list: `bucket1` is the lower group, `bucket2` the upper,
-`delta` is `bucket2 - bucket1`, and `bucketN.min`/`.max` carry each group's observed edges. The
-per-group floor of 5 still applies; the 15-period floor does not, since the question asked about
-two specific bands rather than about the shape of the distribution.
-
-**Needed from you:** relax `buckets` to `2` or `3`, or tell me the form you want instead. Also
-whether the conjunction shape (SET-04-Q2 — at least 7 hours of sleep *and* at least 30 minutes of
-exercise) is in scope, or should stay unsupported.
-
-### 🔴 2. [Minh] Weekday/weekend grouping is not expressible as `stratifiedCompare`
-
-**Implemented 2026-10-30 against CTX-46.** `StratificationSpec.dayOfWeek` groups by the calendar with no grouping measurement: weekdays `bucket1`, weekends `bucket2`, `delta` weekends minus weekdays, `bucketN.n_in_period` for each group's days in the window. Read ahead of `period_comparison` as the contract requires — every one of these questions says "compare with" and used to resolve as 182 days against the preceding 182. Other day sets decline (`dayGroupingUnsupported`). **SET-04-Q1 and SET-04-Q2 are unblocked**, taking the semantic arm to 17 of 24 and the Accuracy Recovery denominator with it.
-
-`blocked.yaml` skips four cases for *"weekday/weekend grouping needs stratifiedCompare"*. But
-`StratificationSpec` is terciles **of a second measurement**, and weekday/weekend is a
-calendar-categorical split with no second measurement at all. Two different grouping kinds are
-sharing one section name.
-
-**Needed from you:** either a separate operation/spec shape for a categorical split, or a
-decision that those cases stay out of scope.
-
----
 
 ---
 
@@ -1562,6 +1503,122 @@ Not a request to change either one. It is a request to **pick**, because until i
 two questions cannot be scored at all, and whichever way it goes costs nothing to implement from
 where the code now stands.
 
+---
+
+### ✅ 1. [Minh] `buckets` is 2 or 3 with a `bands` array, and the conjunction stays a clarify
+
+**CLOSED on 2026-11-15, and closed on `main` rather than on a branch.** Both of this item's asks
+were answered by PR #15, so the code has not been ahead of the contract on this since 1 November
+and nobody noticed.
+
+**Ask 1 — "relax `buckets` to 2 or 3, or tell me the form you want instead."**
+`spec/fact_pack.schema.json` now reads:
+
+> `"buckets": {"type": "integer", "enum": [2, 3], "description": "Terciles, lowest first (rule
+> R14), or the number of bands the question names (CTX-45); 2 only with two bands or day-of-week
+> groups (CTX-46)."}`
+
+and carries the `bands` array: lowest first, lower edge included, upper excluded, null for no
+edge, `minItems` 2 and `maxItems` 3. **That is the shape this item built**, ratified rather than
+replaced — the non-partitioning reading, the explicit ranges, `n_periods_outside` for periods in
+the gap, and the "Lower / Middle / Upper group" labels all survive into the contract unchanged.
+
+**Ask 2 — "whether the conjunction shape is in scope, or should stay unsupported."** Ruled, and
+ruled three times over. `context_routing_rules.json` CTX-45 `two_conditions`: *"Groups defined by
+two measurements at once ('at least 7 hours of sleep and at least 30 minutes of exercise') are
+not built: clarify, offering one measurement at a time."* The layer does that via
+`SemanticResolverError.groupsNeedTwoConditions`. And **Frank's answer key now accepts the clarify
+reply** (item 32), so the ruling is backed by the contract, by the implementation and by the
+scoring.
+
+Worth keeping the paragraph below on the gap between bands: it is the part of this item that was
+a genuine finding rather than a request, and the contract adopted it word for word.
+
+#### The original item, unchanged
+
+
+
+**Implemented 2026-10-30 against CTX-45.** `StratificationSpec.buckets` is 2 or 3 with a `bands` array, which is the shape the schema now admits. Two changes followed from the decision rather than from the code: the three-band labels are "Lower / Middle / Upper group" where this had numbered them, and the out-of-band sentence is the contract's ("fell outside the groups the question names") with `n_periods_outside` now mirrored — it was stated in prose and mirrored by nothing, so no verifier could check it. The conjunction shape is the one thing NOT built: CTX-45 says clarify, and it now does, via `SemanticResolverError.groupsNeedTwoConditions`. That guard matters more than it looks — the band reader takes the first cut-off of each direction, so "at least 7 hours of sleep and at least 30 minutes of exercise" had been building two bands from the sleep cut-offs and dropping the exercise ones in silence.
+
+`spec/fact_pack.schema.json` has `"buckets": {"type": "integer", "const": 3}` — terciles only.
+Four of the ten round-2 questions give their own two cut-offs instead:
+
+- *"less than 6 hours of sleep against at least 7 hours"* (SET-03-Q1)
+- *"at least 30 minutes of recorded exercise against no recorded exercise"* (SET-03-Q2)
+- *"at least 8,000 recorded steps compared with fewer than 4,000"* (SET-04-Q1)
+- *"sleep began after 5 a.m. versus before 2 a.m."* (SET-01-Q2)
+
+and SET-04-Q2 needs **two conditions at once** (at least 7 hours of sleep *and* at least 30
+minutes of exercise, against under 6 hours *and* under 15 minutes), which is a third shape again.
+
+Terciles cannot express any of these. The scorecard's row 45 and row 47 both say *"add groups at
+the question's own cut-offs… the spec only splits into thirds"*, assigned to Minh and Bryce
+jointly, and I could find no cut-off or threshold rule anywhere in `spec/` — the only
+`threshold` hits in `context_routing_rules.json` are coverage thresholds.
+
+**The cut-offs are not dividing lines.** This is the part worth your attention. Every one of
+those questions names **two bands with a gap between them**:
+
+| question | lower band | gap — belongs to neither | upper band |
+|---|---|---|---|
+| SET-03-Q1 | under 6 hours | 6h to 7h | 7 hours or more |
+| SET-04-Q1 | under 4,000 steps | 4,000 to 8,000 | 8,000 or more |
+| SET-03-Q2 | no recorded exercise (exactly 0) | 1 to 29 minutes | 30 minutes or more |
+
+A night of six and a half hours is evidence about neither group. My first implementation treated
+the cut-offs as thresholds that partition the range, which silently produced a **third group the
+question never asked about** and would have reported it as though it had. Caught by writing the
+test for the gap case, which my earlier test had avoided by accident.
+
+**What I built, pending your ruling:** named bands — each group is an explicit range, inclusive
+below and exclusive above so two bands cannot both claim a value. Periods in no band are counted
+and stated, not moved to the nearest group. It reuses the tercile key vocabulary exactly, so
+nothing new enters the closed qualifier list: `bucket1` is the lower group, `bucket2` the upper,
+`delta` is `bucket2 - bucket1`, and `bucketN.min`/`.max` carry each group's observed edges. The
+per-group floor of 5 still applies; the 15-period floor does not, since the question asked about
+two specific bands rather than about the shape of the distribution.
+
+**Needed from you:** relax `buckets` to `2` or `3`, or tell me the form you want instead. Also
+whether the conjunction shape (SET-04-Q2 — at least 7 hours of sleep *and* at least 30 minutes of
+exercise) is in scope, or should stay unsupported.
+
+---
+
+### ✅ 2. [Minh] `dayOfWeek` is in the schema, and the two grouping kinds can no longer be confused
+
+**CLOSED on 2026-11-15, on `main`.** The ask was: *"either a separate operation/spec shape for a
+categorical split, or a decision that those cases stay out of scope."*
+
+**He took the first, and did it better than a new operation would have.** `StratificationSpec`
+gains `"dayOfWeek": {"type": "string", "enum": ["weekdaysWeekends"]}` — and, more to the point of
+this item, a `oneOf` that makes the two grouping kinds **mutually exclusive in the schema**:
+either `metric` is required and `dayOfWeek` forbidden, or `dayOfWeek` and `buckets: 2` are
+required and `metric` and `bands` are both forbidden.
+
+That answers the actual complaint, which was not "there is no shape for this" but "two different
+grouping kinds are sharing one section name" with nothing to stop a plan carrying both. A
+discriminated union inside the existing spec is a smaller change than a new operation and makes
+the invalid combination unrepresentable, which a new operation would not have done on its own.
+
+The layer already matches it: weekdays `bucket1`, weekends `bucket2`, `delta` as weekends minus
+weekdays rather than highest minus lowest, `bucketN.n_in_period`, read ahead of
+`period_comparison`, other day sets declining through `dayGroupingUnsupported`.
+
+#### The original item, unchanged
+
+
+
+**Implemented 2026-10-30 against CTX-46.** `StratificationSpec.dayOfWeek` groups by the calendar with no grouping measurement: weekdays `bucket1`, weekends `bucket2`, `delta` weekends minus weekdays, `bucketN.n_in_period` for each group's days in the window. Read ahead of `period_comparison` as the contract requires — every one of these questions says "compare with" and used to resolve as 182 days against the preceding 182. Other day sets decline (`dayGroupingUnsupported`). **SET-04-Q1 and SET-04-Q2 are unblocked**, taking the semantic arm to 17 of 24 and the Accuracy Recovery denominator with it.
+
+`blocked.yaml` skips four cases for *"weekday/weekend grouping needs stratifiedCompare"*. But
+`StratificationSpec` is terciles **of a second measurement**, and weekday/weekend is a
+calendar-categorical split with no second measurement at all. Two different grouping kinds are
+sharing one section name.
+
+**Needed from you:** either a separate operation/spec shape for a categorical split, or a
+decision that those cases stay out of scope.
+
+---
 ---
 
 ### ✅ 50. [Team] The round-4 causes the layer and the console owned, row by row
