@@ -122,10 +122,25 @@ public struct FactPackBuilder: Sendable {
 
         if several != nil {
             note(.provenance, .notApplicable)
-        } else if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
-            sections.append(section)
-            note(.provenance, .included)
         } else {
+            // NEVER TRIGGERED in this build, and that is the contract rather than an omission.
+            // CTX-12 (section_policy.conditional_triggers.provenance) fires provenance on two
+            // things only: operationIsSourceBreakdown, and reconciliationChangedValue --
+            // "reconciliation changed the reported value by more than 5 percent against the
+            // naive sum or pool". The layer has no sourceBreakdown operation (PlanOperation has
+            // no such case), and the contract itself notes "Dataset v1.1 is watch-only, so
+            // reconciliationChangedValue never fires on it. It fires on the --sources all
+            // build." So neither can fire, which is why all nine reference packs record
+            // provenance: notTriggered.
+            //
+            // This used to emit "Recorded by Watch." whenever the result carried any source
+            // name -- on a watch-only dataset, every result -- so every pack carried a sentence
+            // no reference pack contains, costing tokens to tell the model something it cannot
+            // use. Filed as a decision needed from Minh (item 10); the decision already existed
+            // and had a number.
+            //
+            // When sourceBreakdown or --sources all arrives, the section goes back here: one
+            // sentence, "Recorded by <sources>.", with <metric>.n_devices mirrored.
             note(.provenance, config.ablation.contains(.provenance) ? .configOff : .notTriggered)
         }
 
@@ -549,18 +564,6 @@ public struct FactPackBuilder: Sendable {
 
         let content = lines.joined(separator: "\n")
         return FactSection(name: .baseline, content: content, values: values, dates: [:], tokenCount: counter.count(content))
-    }
-
-    private func provenanceSection(result: HealthResult) -> FactSection? {
-        guard !result.sourceNames.isEmpty else { return nil }
-        let id = MetricID.id(for: result.metric)
-        let content = "Recorded by \(Self.list(result.sourceNames))."
-        return FactSection(
-            name: .provenance,
-            content: content,
-            values: ["\(id).n_devices": Double(result.sourceNames.count)],
-            tokenCount: counter.count(content)
-        )
     }
 
     private func limitationsSection(plan: QueryPlan, result: HealthResult, comparison: HealthResult?) -> FactSection? {

@@ -76,9 +76,9 @@ stay 11b and 6b wherever they now sit.
 | Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 46 | 24, 30, 31 | 7, 8, 8c | 1, 2, 3, 4, 5, 6, 6b, 8b, 35, 38, 39 |
-| Minh / team | — | 10 | — | — |
+| Minh / team | — | — | — | 10 |
 | Frank / Minh | — | — | — | 32 |
-| Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 9, 36, 37, 43, 50 |
+| Team | — | 23, 28 | 10b, 25, 26, 33, 44, 47 | 9, 36, 37, 43, 50 |
 | Frank | — | 40, 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
@@ -745,26 +745,6 @@ Neither is checkable from this side.
 
 ---
 
-### 🟡 10. [Minh / team] The provenance section fires where the contract's examples do not
-
-Ours emits "Recorded by Watch." whenever a result carries any source name. All nine reference
-packs have `provenance: notTriggered`. The trigger is presumably narrower in the contract —
-more than one source, or a device change. Pre-existing and affects every operation, not just
-grouping.
-
-### 🟡 10b. [Team] Week-grain grouping cannot succeed on the synthetic source
-
-`SyntheticSource` drops a non-wear day every ninth day by design, so almost no week has the
-grouping measurement recorded on *every* one of its days. The completeness rule (CTX-42) then
-leaves nearly all of them out and the answer is correctly `insufficientData`.
-
-That is not a defect in either the source or the rule. But anything sweeping a week-grain
-grouping question over synthetic data will see nothing but below-floor packs, which reads as a
-broken feature rather than as a property of the fixture. Real data is far cleaner: the
-contract's own week-grain example groups 23 of 26 weeks.
-
-Pinned by a test, so it is stated rather than rediscovered as a mystery.
-
 ### 🟡 23. [Team] Console-pushed rows are mostly blank in `v_benchmark_results`
 
 The view selects eleven flat columns from `query_runs`: `metric`, `answer_value`,
@@ -859,6 +839,40 @@ baseline arm resolves periods too.
 ---
 
 ## ⚪️ Tidy-up
+
+### ⚪️ 10b. [Team] Week-grain grouping cannot succeed on the synthetic source — recorded, nothing to decide
+
+**Downgraded to tidy-up on 2026-11-15: already handled, and it never needed a decision.**
+`SyntheticSource` drops a non-wear day every ninth day by design, so almost no week has the
+grouping measurement recorded on *every* one of its days, CTX-42's completeness rule leaves
+nearly all of them out, and the answer is correctly `insufficientData`.
+
+That is a property of the fixture, not a defect in the source or in the rule. The action this
+item wanted was for it to be **written down where someone sweeping week-grain questions would
+hit it**, and that is done:
+`GroupedResolverTests.weekGrainOnTheSyntheticSourceFallsBelowTheFloorAndSaysSo` asserts the
+below-floor outcome on the verbatim 182-day question and explains why in the test itself,
+including the contrast that the contract's own week-grain example groups 23 of 26 weeks on real
+data.
+
+So it stays in the file as a fact worth knowing and leaves the amber list, where it was implying
+an action nobody owns.
+
+#### The original item, unchanged
+
+
+`SyntheticSource` drops a non-wear day every ninth day by design, so almost no week has the
+grouping measurement recorded on *every* one of its days. The completeness rule (CTX-42) then
+leaves nearly all of them out and the answer is correctly `insufficientData`.
+
+That is not a defect in either the source or the rule. But anything sweeping a week-grain
+grouping question over synthetic data will see nothing but below-floor packs, which reads as a
+broken feature rather than as a property of the fixture. Real data is far cleaner: the
+contract's own week-grain example groups 23 of 26 weeks.
+
+Pinned by a test, so it is stated rather than rediscovered as a mystery.
+
+---
 
 ### ⚪️ 8c. [Minh] A relative phrase older than about thirteen months is unreachable
 
@@ -2005,6 +2019,54 @@ says "Sleep duration" where the contract says "time asleep".
 **Needed:** a decision. Sweeping the rest is a one-line change per section but it alters the
 model-facing text of every question in A3 and A4, which is a deliberate change to the arms
 rather than a tidy-up. I have not done it.
+
+---
+
+### ✅ 10. [Team] Provenance follows CTX-12 now — the decision existed and had a number
+
+**CLOSED on 2026-11-15.** This item said the trigger was "presumably narrower in the contract —
+more than one source, or a device change" and asked for a decision. **The contract already had
+one, with a decision id**, and I had not found it.
+
+`section_policy.conditional_triggers.provenance`, CTX-12, fires on two things only:
+
+- `operationIsSourceBreakdown`
+- `reconciliationChangedValue` — "reconciliation changed the reported value by more than 5
+  percent against the naive sum or pool"
+
+and adds a note that settles it for this dataset outright: **"Dataset v1.1 is watch-only, so
+reconciliationChangedValue never fires on it. It fires on the `--sources all` build."**
+
+**Neither can fire in this build.** `PlanOperation` has no `sourceBreakdown` case — the layer
+does not implement that operation — and the dataset is watch-only. So provenance is
+`notTriggered` on every pack, which is exactly what all nine reference packs record.
+
+The layer emitted "Recorded by Watch." whenever the result carried any source name, which on a
+watch-only dataset is **every result** — a sentence no reference pack contains, on every
+question, telling the model something it cannot use. The section is now never built, with both
+triggers and the dataset note written at the call site so the next person does not have to find
+CTX-12 either, and with what to restore when `sourceBreakdown` or `--sources all` arrives.
+
+**Two tests moved, and one is worth noting.** "disabling provenance reduces the total by exactly
+its token count" used provenance as its ablation subject *because* it fired on everything. It
+now ablates coverage instead — and the property it checks is unchanged and worth keeping, that
+switching a section off removes exactly its tokens, so an ablation arm measures missing evidence
+rather than an accounting error. My first retarget picked `comparison` and failed correctly:
+comparison is REQUIRED for a compare, so ablation cannot remove it. A new test states
+provenance's own behaviour across four operations rather than leaving it as the absence of a
+test.
+
+**⚠ Pack token counts fall slightly for every question that used to carry it.** Recorded beside
+the other round-4 token changes (items 40 and 49): a round-4-to-round-5 token comparison is not
+a model-behaviour comparison.
+
+#### The original item, unchanged
+
+
+Ours emits "Recorded by Watch." whenever a result carries any source name. All nine reference
+packs have `provenance: notTriggered`. The trigger is presumably narrower in the contract —
+more than one source, or a device change. Pre-existing and affects every operation, not just
+grouping.
 
 ---
 
