@@ -526,7 +526,64 @@ namespaces cannot touch even by accident. It is no longer load-bearing.
 
 ---
 
-### 🟡 30. [Minh] CTX-45 has no reference pack, and the band path now needs three sentences it does not define
+### 🟡 30. [Minh] Three of the four proposals are ratified — one disagreement left, and we are running on an assumption
+
+**Re-checked against `main` on 2026-11-15.** Most of this item is closed, and closed by PR #15
+adopting the wording it proposed. What is left is one disagreement and two missing reference
+packs.
+
+**Ratified, in the contract's own words, and matching the layer character for character:**
+
+| Proposal | Where it landed |
+|---|---|
+| "Lower group" / "Middle group" / "Upper group" | `bands.labels` |
+| "{n} {grain}s fell outside the groups the question names and were left out." | `bands.outside` |
+| `bucketN` means the question's Nth band, not the Nth survivor | `bands.keys`: "bucket1 is the lowest band, bucket2 the next" |
+| 5 per band, and the 15-period floor of thirds does not apply | `bands.floor` |
+| two bands state the difference and direction only, no pattern sentence | `bands.pattern` |
+
+**Pinned, so they cannot drift apart again.** `SpecSentencesTests` reads
+`operations.stratifiedCompare` from the contract, fills the placeholders and compares the result
+with what the builder renders — six sentences, including the two below-floor wordings for thirds
+that this branch never touched. Two copies of one decision is the shape of every drift this
+project has had (three copies of the instruction version, which is how v18 shipped labelled
+v17), so the band sentences get the same treatment as the instructions and the word lists. The
+test asserts the layer says what the contract says; whether the contract is RIGHT stays yours.
+
+**The one disagreement, and the assumption we are running on.** `below_floor.rule` says: *"When
+the floor is not met the stratification section says why, and **no groups are given**."* The
+layer gives the group that DOES clear the floor, names the short one with its count, and
+withholds only the difference.
+
+We are proceeding as though you will adopt the layer's behaviour, for four reasons, and this
+paragraph is here so that assumption is visible rather than buried in a diff:
+
+1. **The contract already rules this way for two PERIODS.** `operations.compare.one_sided`:
+   "the recorded side is kept. The empty window is stated once… delta and delta_pct are null."
+   Extending it from periods to named groups is the same decision, not a new one.
+2. **Frank's answer key already accepts it.** VC-005 SET-03-Q1 now reads *"Also accepted: Only 1
+   night is under 6 hours, too few to compare (at least 5 per group); give the 20-night figure
+   (65.11 bpm after nights of 7 hours or more) and no difference."* **C4 scored 1 on exactly
+   that answer in round 4.**
+3. **`below_floor` predates the fix.** It was written on 26 October; the one-sided behaviour did
+   not exist until 30 October. It is stale rather than a considered rejection of it.
+4. **The alternative discards real data.** Round 3's largest single loss was this sentence: all
+   400 of VC-003's nights have a bedtime and a time asleep, no night began after 5 a.m., and the
+   layer said "too few days have both" and gave no figure for the 400 nights it did have.
+
+`theContractStillSaysNoGroupsBelowTheFloorAndTheLayerGivesTheRecordedOne` pins the disagreement
+as a named, visible thing rather than something found while debugging a score. **When you rule,
+one side changes and that test is deleted or inverted.** If you rule the other way, the change is
+in `Stratification.build`'s floor guard and is about four lines — tell me and it is done.
+
+**Still missing, and not ours to add:** `spec/examples/` has no band pack. Nine
+`stratified_*.json` packs exist and every one is terciles. Two would close it — two named bands
+with figures, and one with an empty band — and until they exist a band answer is scored against
+prose rather than against a pack, which is how the round-3 band questions came to be judged on
+wording a verifier could not check.
+
+#### The original item, unchanged
+
 
 CTX-45 ratified the band labels and the out-of-band sentence, and `spec/examples/` has **no
 `stratified_bands_*.json`** — not on `main` and not on `minh/context-eval-spec`. Every band
@@ -558,6 +615,8 @@ Three sentences the fixes on this branch had to write, all **proposals, none rat
 What would close it: one reference pack with two named bands and one with an empty band, and
 these three wordings either ratified or replaced. Code: `Stratification.ShortGroup`,
 `bucketBandIndices`, `deltaIsWithheld`; tests in `StratificationTests` and `GroupedPackTests`.
+
+---
 
 ---
 
