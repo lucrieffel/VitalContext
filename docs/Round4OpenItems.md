@@ -73,7 +73,7 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 13, 45 | 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
+| Luc | 45 | 13, 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 1, 2, 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
@@ -118,11 +118,13 @@ generated — the user's call, recorded in that file and in item 46.
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
 all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is what
-makes 45 complete. Item 13 is a question only a phone can answer; the last two block a
-question but break nothing that currently runs. Every round-3 item that was blocking has now
-either closed or moved down a colour.
+makes 45 complete. The last two block a question but break nothing that currently runs, and
+both are implemented already — they are waiting on the schema that 46 merges. **Every other
+round-3 item that was blocking has closed or moved down a colour.**
 
-Seven items have left this section. **Item 40 is 🟡** — the context stop did not recur, and
+Eight items have left this section. **Item 13 is 🟡** — unverified rather than resolved, but
+no longer unanswerable: every tool result now states its own window, so the next C1 run file
+answers it without anyone recalling a build number. **Item 40 is 🟡** — the context stop did not recur, and
 both of its causes are fixed here: the tool takes a date window, and its daily rows are
 truncated with the omission stated rather than returned uncapped. **Item 41 is 🟡** — the key that could not be satisfied by
 any correct answer is corrected, and what is left of it is one number that costs no score.
@@ -312,12 +314,6 @@ last commit before your spec change, so each one stays checkable with
 nothing of ours saying something false.
 
 ---
-
-### 🔴 13. [Luc] Does the TestFlight build on Frank's phone have the date fixes?
-
-Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Either the build
-predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
-Neither is checkable from this side.
 
 ### 🔴 1. [Minh] `StratificationSpec.buckets` is pinned to 3, but four questions name two cut-offs
 
@@ -645,6 +641,53 @@ Verified on the generator. Two decisions wanted: amend `pairing` so an explicitl
 phrase ("nights following days", "the morning after") is answerable rather than a clarify, and
 ratify or replace that sentence. If instead this should stay a clarify, say so — it costs one
 line to route it there, but it throws away a correct computation.
+
+---
+
+### 🟡 13. [Luc] Which build Frank has — and from the next run on, the run file answers it
+
+**Downgraded from 🔴 on 2026-11-15. Unverified rather than resolved, and it was never going to be
+resolved by these questions.** Scorecard row 56: the phone's tool returned **92 days for a
+90-day request**. Either the build predated the fix or the fix did not cover it. Row 45 asks the
+same about the bedtime update.
+
+**Round 4 showed no symptom, and that is very nearly no evidence.** Every day count the phone
+arms quoted is exactly the window the question named — C1 quoted 7, C3 quoted 7, 21, 28 and 400 —
+with no 9, no 30, no 92 and no 402 anywhere, and no note mentioning extra days. But:
+
+1. **C1 quoted exactly one denominator in the whole round.** Its median tool-call count was 0,
+   the same reason item 40's context stop did not recur. One "7 of 7" is consistent with a fixed
+   tool and proves almost nothing.
+2. **C3 does not test the tool at all.** Its windows come from the layer's resolver, not from
+   `queryHealthData`, so its 21s and 28s being right says the layer is right, which was known.
+3. **No eval question asks for 90 days.** The two files use 28 days (ten questions), 21 (four),
+   7 (two) and 182 (two). The original symptom was a 90-day request, so it **cannot recur by
+   construction** in this question set.
+
+**What makes it self-answering from here.** Every tool result now states its own window —
+`window: 2026-07-16 to 2026-08-14`, in both arms as of this branch — and the app's tool log is
+captured per run by `ToolCallRecorder`. So **any C1 run file after your rebuild answers this
+without anyone remembering a build number**: a 7-day request that logs a 9-day window is visible
+in the log. That was a side effect of item 49 rather than the point of it, and it retires the
+"not checkable from this side" that made this 🔴.
+
+**Luc:** when you rebuild for item 45, note the build number against the run — not to answer
+this, which the window line now does, but so row 45's bedtime question has an answer too.
+
+**Frank, optional and not worth adding to the scored set:** one ad-hoc 90-day question under C1
+reproduces or kills this in a single run.
+
+**A prediction worth having on the record.** This is the second item whose round-4 "no problem"
+is really "C1 did not use the tool enough to show one" — item 40 is the other. v18 pushes C1
+towards calling the tool properly, so **both could resurface in round 5 with more tool calls
+behind them.** Better a prediction than a surprise.
+
+#### The original item, unchanged
+
+Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Either the build
+predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
+Neither is checkable from this side.
+
 
 ---
 
