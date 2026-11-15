@@ -18,14 +18,19 @@ public enum OnDeviceModel {
     /// The instruction text, measured with the same chars-over-4 heuristic.
     ///
     /// Was 120, which measured the short string the repo used to send. The contract's narrator
-    /// instructions are about 2,653 tokens, so this rose twentyfold and the pack ceiling below
-    /// fell from roughly 3,646 to 1,113. The contract's own largest pack ceiling is 650, so
+    /// instructions are about 2,774 tokens, so this rose twentyfold and the pack ceiling below
+    /// fell from roughly 3,646 to 992. The contract's own largest pack ceiling is 650, so
     /// nothing overflows -- but this ceiling is a figure the study reports, and the on-device
     /// arms have far less headroom than they appear to.
     ///
+    /// 2,653 at narrator-factpack-17. narrator-factpack-18 moved the safety checks to the top
+    /// of the document and added the ordering rule, which costs 121 tokens and takes the pack
+    /// ceiling under a thousand: 650 of headroom is now 342. Rising with every instruction
+    /// revision is the shape of this number, so it is worth watching rather than only fixing.
+    ///
     /// Stated rather than computed because this module does not depend on InferenceKit.
     /// `theInstructionReserveMatchesTheRealText` fails if the two drift apart.
-    public static let reservedForInstructions = 2_653
+    public static let reservedForInstructions = 2_774
     /// A long natural-language question.
     public static let reservedForQuestion = 80
     /// Guided generation still spends the window on what it emits.

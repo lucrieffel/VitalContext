@@ -30,22 +30,39 @@ literal would break on any `\"\"\"#` the prose happens to contain.
 
 import hashlib
 import io
+import json
 import os
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "spec", "instructions")
+RULES = os.path.join(ROOT, "spec", "context_routing_rules.json")
 TARGET = os.path.join(
     ROOT, "Packages", "HealthSemanticCore", "Sources", "InferenceKit",
     "SpecInstructions.generated.swift",
 )
 
-# file -> (Swift constant name, the version the contract records for it)
+# file -> (Swift constant name, the contract's key for it under
+# global.model_input.instructions)
+#
+# The VERSION IS NOT REPEATED HERE. It used to be, and that is how instructions v18 came to be
+# embedded as v17: the version string a run is stamped with came from this list, so bumping the
+# text without bumping the list relabels the new instructions as the old ones -- the same defect
+# as an arm built with the wrong instructions, one layer down. The contract records the version
+# and the sha256 per arm (FP-08), so both are read from it.
 FILES = [
-    ("narrator_factpack.txt", "narratorFactPack", "narrator-factpack-17"),
-    ("narrator_daily.txt", "narratorDaily", "narrator-daily-9"),
-    ("baseline_tool.txt", "baselineTool", "baseline-tool-8"),
+    ("narrator_factpack.txt", "narratorFactPack", "semantic"),
+    ("narrator_daily.txt", "narratorDaily", "daily"),
+    ("baseline_tool.txt", "baselineTool", "baseline_tool"),
 ]
+
+
+def contract_instructions():
+    """Version and sha256 per arm, as the contract records them. {key: (version, sha256)}"""
+    with io.open(RULES, encoding="utf-8") as handle:
+        rules = json.load(handle)
+    block = rules["global"]["model_input"]["instructions"]
+    return {key: (block[key]["version"], block[key]["sha256"]) for _, _, key in FILES}
 
 
 def swift_lines(text):
@@ -75,11 +92,32 @@ def main():
         "public enum SpecInstructions {",
     ]
 
-    summary = []
-    for filename, constant, version in FILES:
+    contract = contract_instructions()
+    embedded, drift = [], []
+    for filename, constant, key in FILES:
         raw = io.open(os.path.join(SOURCE, filename), "rb").read()
         text = raw.replace(b"\r\n", b"\n").decode("utf-8")
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        version, declared = contract[key]
+        if digest != declared:
+            drift.append((filename, key, declared, digest))
+        embedded.append((filename, constant, version, digest, text))
+
+    # Refuse rather than guess. A file that does not hash to what the contract records is
+    # either an unapproved edit or a contract whose hash was not updated with it, and the
+    # generator cannot tell which -- so embedding either one would launder the disagreement
+    # into every run's instructions_sha256.
+    if drift:
+        print("REFUSING to generate: a file does not match the contract's sha256.", file=sys.stderr)
+        for filename, key, declared, digest in drift:
+            print("  %s (global.model_input.instructions.%s)" % (filename, key), file=sys.stderr)
+            print("    contract: %s" % declared, file=sys.stderr)
+            print("    on disk:  %s" % digest, file=sys.stderr)
+        print("Update spec/context_routing_rules.json, or restore the file.", file=sys.stderr)
+        return 1
+
+    summary = []
+    for filename, constant, version, digest, text in embedded:
         summary.append((filename, constant, version, digest, len(text)))
 
         parts.append("")
