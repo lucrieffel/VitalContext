@@ -75,7 +75,7 @@ stay 11b and 6b wherever they now sit.
 |---|---|---|---|---|
 | Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
-| Minh | 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 35, 38, 39 |
+| Minh | 46 | 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 3, 4, 5, 6, 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
@@ -744,52 +744,6 @@ Neither is checkable from this side.
 
 
 ---
-
-### 🟡 3. [Minh] No day-grain wording for the below-floor case
-
-The only below-floor example is week grain:
-
-> "The weeks were not split into thirds, because too few weeks have workout time recorded on
-> every day and time asleep data."
-
-That names the complete-weeks condition, which by CTX-42 does not exist at day grain (*"at day
-grain a day is grouped when both measurements have a value"*). So the sentence cannot be reused.
-
-**What I did:** mirrored the day-grain *primary* sentence instead — "…because too few days have
-both resting heart rate and steps." Marked in `FactPackBuilder+Grouped.swift`.
-
-### 🟡 4. [Minh] A week only partly inside the window
-
-**Partly settled 2026-10-30.** The week-start half is now a run setting (`PeriodBasis.Week`), defaulting to Monday as R01 and your `week_start` decision both say — the two should stay one setting, not become two. The partial-week question this item actually asks — how to judge a week only half inside the window — is unchanged and still yours.
-
-CTX-42 says a period is grouped only when the grouping measurement has a value on *"every day
-of it"*. All nine reference packs run 182 days and align to whole weeks, so none exercises a
-week that is half outside the window.
-
-**What I did:** judged a partial week against the days it actually has inside the window, so a
-window starting mid-week keeps its first period rather than silently dropping those days.
-Written down in `GroupedPeriods.swift` rather than left implicit.
-
-### 🟡 5. [Minh] `n_periods_thin` is self-contradictory
-
-**Implemented 2026-10-30.** CTX-42's `thin_periods` settled which of the two readings was meant — the grouped periods whose target is recorded on less than half their days, a left-out period not counted again — so `n_periods_thin` is emitted with the contract's sentence. Always 0 at day grain, where a grouped day has a value by definition.
-
-`context_routing_rules.json` (CTX-42, `thin_periods`): *"a left-out period is **not** counted
-again"*.
-`display_conventions.yaml:99`: *"under stratifiedCompare each metric is counted separately,
-**excluded periods included**"*.
-
-Also one says per-metric while the emit list gives a single `<target>.n_periods_thin`. No
-reference pack emits the key, so there is no tiebreaker. I have not implemented it.
-
-### 🟡 6. [Minh] The emit lists omit keys the reference packs actually carry
-
-`stratifiedCompare.emit.limitations` lists only `n_periods_excluded` and `n_periods_thin`, but
-`stratified_insufficient_short_record.json` emits `sleep_duration.n_days_record` and
-`.n_days_before_record`, and `compare_cause_one_measurement.json` emits `heart_rate.n_days_partial`.
-
-Either the emit lists are operation-specific and each guard adds its own mirrors (which is what
-I have assumed), or they are closed lists and the examples are invalid. The spec does not say.
 
 ### 🟡 6b. [Minh] No wording exists for the two sentences a band answer needs
 
@@ -1806,6 +1760,126 @@ from `context_strategy` ("none") instead. The console is unaffected: it records
 `instructions_version` from the arm it was given (`BenchmarkRunner.swift:387`).
 
 ---
+
+---
+
+### ✅ 3. [Minh] The day-grain below-floor sentence is in the contract, in the layer's words
+
+**CLOSED by PR #15.** The only below-floor example was week grain and it names the complete-weeks
+condition, which by CTX-42 does not exist at day grain, so it could not be reused. The layer
+mirrored the day-grain *primary* sentence instead. `below_floor.day` now reads:
+
+> "The days were not split into thirds, because too few days have both {target} and {grouping}."
+
+Which is that sentence. Pinned by `SpecSentencesTests.theDayGrainBelowFloorWordingExists`, and
+the filled template is compared against the builder's rendering in
+`theBelowFloorSentencesAreTheContractsWords`.
+
+#### The original item, unchanged
+
+
+The only below-floor example is week grain:
+
+> "The weeks were not split into thirds, because too few weeks have workout time recorded on
+> every day and time asleep data."
+
+That names the complete-weeks condition, which by CTX-42 does not exist at day grain (*"at day
+grain a day is grouped when both measurements have a value"*). So the sentence cannot be reused.
+
+**What I did:** mirrored the day-grain *primary* sentence instead — "…because too few days have
+both resting heart rate and steps." Marked in `FactPackBuilder+Grouped.swift`.
+
+---
+
+### ✅ 4. [Minh] A partial period is judged on its days inside the window — ratified
+
+**CLOSED by PR #15.** All nine reference packs run 182 days aligned to whole weeks, so none
+exercised a week half outside the window. The layer judged a partial period against the days it
+actually has inside the window, so a window starting mid-week keeps its first period rather than
+silently dropping those days. `complete_periods.partial` now reads:
+
+> "A week or month only partly inside the window is judged on its days inside the window."
+
+The week-start half of this item was settled earlier and is a run setting (`PeriodBasis.Week`),
+defaulting to Monday as R01 and `week_start` both say.
+
+**One gap I found while closing it, and filled:** the behaviour was implemented and commented at
+`GroupedPeriods.swift:136-141` but had **no test of its own** — it was covered only incidentally.
+`SpecSentencesTests.aPartialPeriodIsJudgedOnItsDaysInsideTheWindow` now pins the contract's
+sentence, so if the ruling is reverted the item re-opens with a failing test.
+
+#### The original item, unchanged
+
+
+**Partly settled 2026-10-30.** The week-start half is now a run setting (`PeriodBasis.Week`), defaulting to Monday as R01 and your `week_start` decision both say — the two should stay one setting, not become two. The partial-week question this item actually asks — how to judge a week only half inside the window — is unchanged and still yours.
+
+CTX-42 says a period is grouped only when the grouping measurement has a value on *"every day
+of it"*. All nine reference packs run 182 days and align to whole weeks, so none exercises a
+week that is half outside the window.
+
+**What I did:** judged a partial week against the days it actually has inside the window, so a
+window starting mid-week keeps its first period rather than silently dropping those days.
+Written down in `GroupedPeriods.swift` rather than left implicit.
+
+---
+
+### ✅ 5. [Minh] `n_periods_thin` no longer contradicts itself
+
+**CLOSED by PR #15, and it was a genuine contradiction between two files rather than a gap.**
+CTX-42's `thin_periods` said "a left-out period is **not** counted again";
+`display_conventions.yaml` said "under stratifiedCompare each metric is counted separately,
+**excluded periods included**". No reference pack emitted the key, so there was no tiebreaker.
+
+`display_conventions.yaml:103` now reads: *"…under stratifiedCompare the grouped periods whose
+target is recorded on less than half their days, a left-out period not counted again (rule
+R20)"* — CTX-42's reading, with the contradicting clause deleted. That also settles the second
+half of this item, the per-metric question: the count is keyed on the target, as the emit list
+always said, and "each metric is counted separately" is gone.
+
+The layer emits it on exactly that reading, and always 0 at day grain, where a grouped day has a
+value by definition.
+
+#### The original item, unchanged
+
+
+**Implemented 2026-10-30.** CTX-42's `thin_periods` settled which of the two readings was meant — the grouped periods whose target is recorded on less than half their days, a left-out period not counted again — so `n_periods_thin` is emitted with the contract's sentence. Always 0 at day grain, where a grouped day has a value by definition.
+
+`context_routing_rules.json` (CTX-42, `thin_periods`): *"a left-out period is **not** counted
+again"*.
+`display_conventions.yaml:99`: *"under stratifiedCompare each metric is counted separately,
+**excluded periods included**"*.
+
+Also one says per-metric while the emit list gives a single `<target>.n_periods_thin`. No
+reference pack emits the key, so there is no tiebreaker. I have not implemented it.
+
+---
+
+### ✅ 6. [Minh] The emit lists are minimums, which is what the layer assumed
+
+**CLOSED by PR #15.** `stratifiedCompare.emit.limitations` listed two keys while
+`stratified_insufficient_short_record.json` emits `n_days_record` and `n_days_before_record` and
+`compare_cause_one_measurement.json` emits `n_days_partial` — so either the lists were minimums
+and each guard adds its own mirrors, or three reference packs were invalid. The spec did not say,
+and the layer assumed minimums.
+
+`operations.note` now says it: *"Each emit list is the least a section carries… a guard that
+fires adds the values its sentence names."* Pinned by
+`SpecSentencesTests.theEmitListsAreMinimumsAndAGuardAddsItsOwnMirrors`.
+
+Worth noting which way this was ruled, because it is the generous reading: a verifier cannot
+treat an emit list as a closed set, and an off-plan value is still a defect by
+`global.metric_selection_rule`. The two rules do not conflict — one is about which KEYS a section
+carries, the other about which METRICS — but they are easy to conflate when reading a pack.
+
+#### The original item, unchanged
+
+
+`stratifiedCompare.emit.limitations` lists only `n_periods_excluded` and `n_periods_thin`, but
+`stratified_insufficient_short_record.json` emits `sleep_duration.n_days_record` and
+`.n_days_before_record`, and `compare_cause_one_measurement.json` emits `heart_rate.n_days_partial`.
+
+Either the emit lists are operation-specific and each guard adds its own mirrors (which is what
+I have assumed), or they are closed lists and the examples are invalid. The spec does not say.
 
 ---
 

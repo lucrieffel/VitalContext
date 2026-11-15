@@ -144,6 +144,49 @@ struct SpecSentencesTests {
                 + "split into thirds, because too few {grain}s have "))
     }
 
+    // MARK: Four rulings the contract made, pinned so a revert is visible
+
+    // Items 3, 4, 5 and 6 were each a place the contract did not say what to do, where the layer
+    // had to pick a reading and write down which. PR #15 ruled on all four and ruled the way the
+    // layer had gone, so these assert the ruling is there rather than restating it — if any is
+    // reverted, the item re-opens with a failing test rather than silently.
+    @Test
+    func theDayGrainBelowFloorWordingExists() throws {
+        // Item 3. The only below-floor example was week grain, and it names the complete-weeks
+        // condition, which by CTX-42 does not exist at day grain — so it could not be reused.
+        let belowFloor = try #require(stratifiedCompare()?["below_floor"] as? [String: Any])
+        #expect(try #require(belowFloor["day"] as? String)
+                == "The days were not split into thirds, because too few days have both "
+                + "{target} and {grouping}.")
+    }
+
+    @Test
+    func aPartialPeriodIsJudgedOnItsDaysInsideTheWindow() throws {
+        // Item 4. All nine reference packs run 182 days aligned to whole weeks, so none
+        // exercised a week half outside the window. The layer judged a partial period on the
+        // days it actually has inside the window (`GroupedPeriods.swift:136-141`), and the
+        // contract now says exactly that.
+        let stratified = try #require(stratifiedCompare())
+        let complete = try #require(stratified["complete_periods"] as? [String: Any])
+        #expect(try #require(complete["partial"] as? String)
+                == "A week or month only partly inside the window is judged on its days inside "
+                + "the window.")
+    }
+
+    @Test
+    func theEmitListsAreMinimumsAndAGuardAddsItsOwnMirrors() throws {
+        // Item 6. `stratifiedCompare.emit.limitations` lists two keys, and three reference packs
+        // emit others, so either the lists are minimums or those packs are invalid. The layer
+        // assumed minimums; the contract now says so.
+        let url = repoRoot.appendingPathComponent("spec/context_routing_rules.json")
+        let data = try Data(contentsOf: url)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let operations = try #require(root["operations"] as? [String: Any])
+        let note = try #require(operations["note"] as? String)
+        #expect(note.contains("Each emit list is the least a section carries"))
+        #expect(note.contains("a guard that fires adds the values its sentence names"))
+    }
+
     // MARK: The one place the contract and the layer DISAGREE, pinned so it cannot be forgotten
 
     @Test
