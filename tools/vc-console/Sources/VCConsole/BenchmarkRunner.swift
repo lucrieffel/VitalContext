@@ -141,6 +141,13 @@ enum BenchmarkRunner {
         }
 
         print("  benchmark \(meta["id"] as? String ?? "?") v\(meta["benchmark_version"] as? String ?? "?")")
+        // Say whether the skip list applies, at the moment it would start skipping things.
+        if let applies = reply["blocked_applies"] as? Bool {
+            let scope = reply["blocked_scope"] as? String ?? "?"
+            print(applies
+                ? "  skips    blocked.yaml (\(scope))"
+                : "  skips    none — blocked.yaml judges \(scope), not this benchmark")
+        }
         print("  cases    \(cases.count)")
         // The baseline arm has no pack, so printing a strategy, a representation and a config
         // hash for it describes a configuration the run does not use.
@@ -218,6 +225,16 @@ enum BenchmarkRunner {
             "reference_date": meta["reference_date"] as? String ?? "",
             "cases_run": ran,
             "cases_skipped": skipped,
+            // Whether blocked.yaml's judgements applied to THIS benchmark, and which benchmark
+            // they are about. Recorded because a skip scores nothing and reads as a wrong
+            // answer: round 4 skipped the evaluation's "Is there anything unusual in my data
+            // lately?" for both people, because its id strips to the same SET-05-Q1 that
+            // blocked.yaml blocks for a different question in the official set, and those were
+            // C4's only two misses in the round. A file that says so cannot hide it again.
+            "blocked_list": [
+                "benchmark": reply["blocked_scope"] as? String ?? "(none declared)",
+                "applies": reply["blocked_applies"] as? Bool ?? true
+            ],
             // What "last week", "this month" and "last year" meant in this run. Recorded
             // because two runs that differ only here asked different questions, and a results
             // file that does not say which cannot be compared with another. The flag reads

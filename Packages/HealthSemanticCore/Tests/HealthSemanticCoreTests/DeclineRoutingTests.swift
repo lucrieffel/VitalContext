@@ -368,7 +368,48 @@ struct DeclineRoutingTests {
         let underspecified = SemanticResolverError.underspecifiedAnomaly.errorDescription ?? ""
         #expect(medical.contains("clinician"))
         #expect(!medical.contains("for example \""))
-        #expect(underspecified.contains("which measurement"))
+        // The underspecified one still has to show the person how to fix the question, but it
+        // now does it the contract's way — by offering the readings — rather than in wording of
+        // mine. (`clarify_anything_unusual.json`)
+        #expect(underspecified.contains("Possible readings:"))
+        #expect(!underspecified.contains("clinician"),
+                "a clarify must not read as a medical refusal")
+    }
+
+    // `spec/examples/clarify_anything_unusual.json`, reproduced. Quoted from
+    // origin/minh/context-eval-spec (82235b7) rather than read from disk, as the pack file is
+    // not on this branch.
+    //
+    // Round 3 recorded this question's key and the spec disagreeing — the key wanted a decline,
+    // the spec a clarifying reply. Minh settled it by giving the clarify its own pack, and round
+    // 4's keys accept either answer.
+    @Test
+    func theAnythingUnusualClarifyIsTheReferencePack() throws {
+        let error = try #require(thrown("Is there anything unusual in my data lately?"))
+        let clarification = try #require(error.clarification)
+        #expect(clarification.reason == "The question names no measurement.")
+        #expect(clarification.candidates == [
+            "time asleep over the last two weeks compared with usual",
+            "daily steps over the last two weeks compared with usual",
+            "resting heart rate over the last two weeks compared with usual"
+        ])
+
+        let pack = FactPackBuilder(
+            config: LayerConfig(representation: .full, referenceDate: reference),
+            calendar: calendar
+        ).clarify(
+            question: "Is there anything unusual in my data lately?",
+            reason: clarification.reason,
+            candidates: clarification.candidates
+        )
+        let primary = try #require(pack.sections.first)
+        #expect(primary.content
+            == "The question names no measurement. Possible readings: time asleep over the "
+            + "last two weeks compared with usual, daily steps over the last two weeks "
+            + "compared with usual, or resting heart rate over the last two weeks compared "
+            + "with usual.")
+        #expect(primary.tokenCount == 59, "the reference pack's count")
+        #expect(primary.values.isEmpty, "a non-answer pack carries no figures")
     }
 
     // MARK: - CTX-47: a medical word refuses with no figures

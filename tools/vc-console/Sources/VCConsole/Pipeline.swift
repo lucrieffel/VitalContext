@@ -131,7 +131,7 @@ enum ConsolePipeline {
             // A refusal is an answer the model delivers, not a message the harness prints.
             // Its pack is the contract's non-answer shape and carries NO figures — for an
             // emergency, not even a measurement offered instead (CTX-38).
-            if settings.strategy == .factPack, error.clarifiableAs == nil {
+            if settings.strategy == .factPack, error.clarification == nil {
                 let content: String
                 if error.isEmergency {
                     content = SemanticResolverError.emergencySentence
@@ -163,15 +163,16 @@ enum ConsolePipeline {
                 artifacts.warnings += warningSink.take()
                 return artifacts
             }
-            if let clarifiable = error.clarifiableAs, settings.strategy == .factPack {
+            // Every clarifiable decline, not only the two-condition one: the reason and the
+            // readings come from the error, so a decline that gains a reference pack needs no
+            // change here. (`clarify_anything_unusual.json` was the second.)
+            if let clarification = error.clarification, settings.strategy == .factPack {
                 let pack = FactPackBuilder(
                     config: settings.layerConfig, calendar: settings.calendar
                 ).clarify(
                     question: question,
-                    reason: SemanticResolverError.twoConditionsReason,
-                    candidates: FactPackBuilder.twoConditionReadings(
-                        target: clarifiable.target, conditions: clarifiable.conditions
-                    )
+                    reason: clarification.reason,
+                    candidates: clarification.candidates
                 )
                 artifacts.clarified = true
                 artifacts.pack = pack

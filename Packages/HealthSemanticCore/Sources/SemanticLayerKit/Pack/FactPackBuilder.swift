@@ -260,7 +260,7 @@ public struct FactPackBuilder: Sendable {
     /// Deliberately not `list(_:)`, which joins with "and". These are alternatives, and the
     /// comma before "or" is the contract's: "time asleep last month compared with the month
     /// before, or daily steps last month compared with the month before".
-    static func readings(_ items: [String]) -> String {
+    public static func readings(_ items: [String]) -> String {
         guard items.count > 1 else { return items.first ?? "" }
         return items.dropLast().joined(separator: ", ") + ", or " + (items.last ?? "")
     }

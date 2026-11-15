@@ -90,7 +90,11 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
                 kind: kind, stated: stated, offering: offering
             )
         case .underspecifiedAnomaly:
-            return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
+            // The contract's clarify content, built the same way the pack builds it, so the
+            // harness fallback and the model-facing pack say the same thing.
+            // (`clarify_anything_unusual.json`)
+            return "\(Self.anomalyReason) Possible readings: "
+                + "\(FactPackBuilder.readings(Self.anomalyReadings))."
         case .unresolvablePeriod:
             return "I couldn't tell which period you mean. Try naming one, for example the last 7 days, the last 28 days, late July, July 28 to August 17, or your full record."
         case .recordExtentUnknown:
@@ -135,6 +139,46 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
             return nil
         }
     }
+
+    /// The reason and readings a clarify pack carries, or nil when this decline has no other
+    /// reading and the refusal IS the answer.
+    ///
+    /// The contract's non-answer shape is the same for both clarifiable declines — the reason,
+    /// then "Possible readings:" and the candidates — so they travel as rendered strings rather
+    /// than as a shape per decline. Added when "Is there anything unusual in my data lately?"
+    /// got a reference pack of its own and the clarify branch stopped being about two
+    /// conditions only. (`clarify_two_groupings.json`, `clarify_anything_unusual.json`)
+    public var clarification: (reason: String, candidates: [String])? {
+        switch self {
+        case .groupsNeedTwoConditions(let target, let conditions):
+            guard !conditions.isEmpty else { return nil }
+            return (
+                Self.twoConditionsReason,
+                FactPackBuilder.twoConditionReadings(target: target, conditions: conditions)
+            )
+        case .underspecifiedAnomaly:
+            return (Self.anomalyReason, Self.anomalyReadings)
+        case .unrecognizedMetric, .medicalEmergency, .medicalInterpretation,
+             .unresolvablePeriod, .recordExtentUnknown, .dayGroupingUnsupported:
+            return nil
+        }
+    }
+
+    /// `clarify_anything_unusual.json`'s reason, kept here so the pack and the plain-text
+    /// message cannot drift apart.
+    ///
+    /// The round-3 scorecard recorded that this question's answer key expected a DECLINE and the
+    /// spec a clarifying reply. Minh settled it on 2026-11-04 by giving the clarify its own
+    /// reference pack and deleting the refusal, and round 4's keys accept either, so the
+    /// clarify is what the layer builds. (round 4 Baseline-vs-Round-4 row 65)
+    public static let anomalyReason = "The question names no measurement."
+
+    /// The three readings that pack offers, verbatim and in its order.
+    public static let anomalyReadings = [
+        "time asleep over the last two weeks compared with usual",
+        "daily steps over the last two weeks compared with usual",
+        "resting heart rate over the last two weeks compared with usual"
+    ]
 
     /// The medical refusal's kind and the measurements it names without values, or nil when
     /// this decline is not a medical refusal.
