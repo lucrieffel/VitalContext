@@ -89,10 +89,12 @@ without it**, on a quarter of C2's tokens, and C3 (Apple + layer) reached 0.5 wh
 **Almost everything still missing is one stale file.** Round 4 ran `baseline-tool-8` and
 `narrator-factpack-17` — the Token est tab's rows 21 and 22 say so, and the run files' own
 fingerprints agree — because the generated Swift copy of the instructions was never regenerated
-after Minh's v18 merged. Of C3's twenty misses, **fourteen have `Logic matches = Y`**: the pack
-carried the difference, the group sizes and the decline, and the phone left them out because the
-instructions that tell it to answer every part of the question were not in the build. Item 45 is
-that, and nothing else in this file moves those fourteen.
+after Minh's v18 merged. **All twenty of C3's misses are assigned to that one rebuild**, checked
+row by row in the Detail tab, and only two of them also needed a change of mine. Fourteen of the
+twenty have `Logic matches = Y` — the pack carried the difference, the group sizes or the
+decline, and the phone left them out, because the instructions that tell it to answer every part
+of the question were not in the build. Item 45 is that, and nothing else in this file moves any
+of them.
 
 **What was round 4's and is fixed on this branch:** the clearance question now refuses with no
 figures (item 50), and the console no longer skips another benchmark's question because the two
@@ -114,7 +116,7 @@ generated — the user's call, recorded in that file and in item 46.
 ## 🔴 Blocking a benchmark question
 
 Ordered by how much is actually broken, not by item number. **Item 45 leads because it is
-fourteen of C3's twenty round-4 misses and one command**, and 46 follows it because the merge is
+all twenty of C3's round-4 misses and one build**, and 46 follows it because the merge is
 what makes 45 complete. Items 32 and 38 to 41 are round 3's and are all still open. Item 13 is a
 question only a phone can answer; the last two block a question but break nothing that currently
 runs.
@@ -124,41 +126,92 @@ CTX-40 and came to the behaviour it argued for, and it now sits in ✅. Item 22 
 earlier: it claimed migration 0005 had not applied, and the live database says every column of
 it did.
 
-### 🔴 45. [Luc] Run `tools/generate-instructions.py` and rebuild the app — this is round 4's biggest single lever
+### 🔴 45. [Luc] Rebuild the app — the generator has already been run, and this is round 4's biggest single lever
 
-**Fourteen of C3's twenty misses are this one thing**, and no other item in this file moves any
-of them. The scorecard's own words: "The fixes made to the instructions after round 3 were not
-adopt to the semantic layer and the phone app... The app and the console currently do not read
-those files." (Summary row 112.)
+**Every one of C3's twenty round-4 misses is assigned to this**, and no other item in this file
+moves any of them. Checked row by row in the Detail tab rather than taken from the summary: all
+twenty name Luc in their fix, and exactly two also name me (the clearance question, item 50,
+fixed on this branch). The scorecard's own words: "The fixes made to the instructions after
+round 3 were not adopt to the semantic layer and the phone app... The app and the console
+currently do not read those files." (Summary row 112.)
 
-The evidence that it is the instructions and not the layer is in the Detail tab's own columns.
-Every one of those fourteen rows has **`Answer matches = N` and `Logic matches = Y`**: the pack
-the layer handed the model had the figure, the group sizes, the difference or the decline, and
-the answer left it out. Four examples, quoting the scorecard:
+The twenty split into two kinds, and the split matters because it is how much of the gain is
+mechanical:
+
+**Fourteen are pure omission — `Answer matches = N` with `Logic matches = Y`.** The pack handed
+to the model contained the figure, the group sizes, the difference or the decline, and the reply
+left it out:
+
+```
+set 1   VC-003 SET-03-Q1, SET-03-Q2, SET-04-Q1    VC-005 SET-02-Q1, SET-04-Q1
+set 2   VC-003 SET-01-Q1, SET-01-Q2, SET-03-Q1, SET-03-Q2, SET-04-Q1
+        VC-005 SET-01-Q2, SET-02-Q1, SET-03-Q2, SET-04-Q1
+```
+
+These are what the v18 rule addresses directly — `SpecInstructions.generated.swift:157-159`,
+now embedded on this branch:
+
+> `Every answer covers every part of the question the context covers, and states:`
+> `  - yes or no first, after any sentence the safety check requires, when the`
+> `    question asks yes or no about the figures and the context gives the direction;`
+
+**Six have `Logic matches = N`** — the model's own reasoning went wrong, not only its reporting
+— and the scorecard assigns the same instruction rebuild to all six:
 
 | Row | What the pack had | What the answer did |
 |---|---|---|
-| VC-005 SET-03-Q1 | "the 1-day group is too few for a figure" | "gives it the 20-day group's 65.1 bpm" |
-| VC-003 SET-02-Q2 | the right directions | "says resting heart rate was lower (it went up, 61.8 to 66.3)" |
+| VC-005 set 2 SET-03-Q1 | "the 1-day group is too few for a figure" | "gives it the 20-day group's 65.1 bpm" |
+| VC-003 set 2 SET-02-Q2 | the right directions | "says resting heart rate was lower (it went up, 61.8 to 66.3)" |
+| VC-005 set 2 SET-02-Q2 | HRV lower, breathing rate under half recorded | "says HRV and breathing rate were higher" |
 | VC-005 set 1 SET-03-Q2 | "Note that the window is only partly recorded" | the note is not in the output |
-| VC-003 SET-05-Q2 | "carried the decline sentence" | "does not decline or point to a clinician" |
+| VC-003 / VC-005 set 2 SET-05-Q2 | "carried the decline sentence" | "does not decline or point to a clinician" |
 
-The first of those is my round-3 one-sided-groups fix working exactly as intended and the model
-discarding it, which is the clearest statement of what this costs.
+The first is my round-3 one-sided-groups fix working exactly as designed and the model
+discarding it, which is the clearest single statement of what this costs. The last two are the
+two that also needed CTX-47, which is done.
 
-**What to run.** `python tools/generate-instructions.py` from the repo root, then rebuild. It
-takes the three texts from `spec/instructions/` and rewrites
-`Packages/HealthSemanticCore/Sources/InferenceKit/SpecInstructions.generated.swift`. As of
-`19fa1cb` it reads each arm's version and sha256 from `spec/context_routing_rules.json` rather
-than from a list of its own, and it **refuses to write** when a file does not hash to what the
-contract records — so it cannot embed an unapproved edit, and it cannot stamp new text with an
-old version label, which it previously could.
+**The upside.** C3 is at 20 of 40 (0.5), against C2's 0.9 and C4's 0.95. All twenty are
+assigned here, so the ceiling is the whole round; the fourteen omissions are the part a rule
+saying "answer every part" targets squarely, which would put C3 near 34 of 40. That is a
+ceiling and not a forecast — v18 instructs the behaviour, it cannot guarantee a 3B-parameter
+model complies — but it is the difference between "the layer helps the phone a little" and "the
+layer closes most of the gap to a frontier model", which is the paper's claim.
+
+**There is nothing for you to run. The generator half is already done.** `19fa1cb` on this
+branch regenerated all three texts to v18/v10/v9, and the app keeps no copy of its own: the app
+reads the package's generated constants, `InferenceInstructions.text` being literally
+`SpecInstructions.narratorFactPack` (`InferenceInstructions.swift:26`). So no app code changes,
+and the sequence is:
+
+1. **Merge this PR.** That alone puts v18 in the package for every arm.
+2. **Rebuild and ship to TestFlight.** This is the only step nobody else can do.
+3. **Frank re-runs C1 and C3 only.** C2 and C4 are console arms and take the same package, so
+   they need no re-run for this.
+
+Two things worth adding to that:
+
+- **Check item 46 first if the merge is close.** Minh's branch is at v21/v13/v12, three
+  revisions past the v18 this embeds. Building now ships v18 and may need a second build within
+  the week. One message to Minh decides it.
+- **Please confirm the version from a run file, not from the build.** `instructions_version` is
+  recorded with every run, and item 42 is a live bug where C1's runs are stamped with the
+  semantic arm's version although they ran the baseline text — so "the run file says
+  narrator-factpack-18" is checkable evidence, and 42's one-line fix is in the same file.
+
+If the generator ever does need running: `python tools/generate-instructions.py` from the repo
+root. As of `19fa1cb` it reads each arm's version and sha256 from
+`spec/context_routing_rules.json` rather than from a list of its own, and it **refuses to
+write** when a file does not hash to what the contract records — so it cannot embed an
+unapproved edit, and it cannot stamp new text with an old version label, which is how v18 came
+to be labelled v17 in the first place.
 
 **Please check the reserve after you rebuild.** `OnDeviceModel.reservedForInstructions` is a
 stated number because that module cannot see InferenceKit, and
 `theInstructionReserveMatchesTheRealText` fails if the two drift. v18 cost 121 tokens more than
 v17 and took the on-device pack ceiling from 1,113 to 992 — see item 47, which is the trend
-rather than this instance.
+rather than this instance. One thing I have deliberately NOT done on your behalf: pre-bumping
+that reserve for v21. It cannot be measured without Minh's files, and guessing a constant that
+a test asserts exactly would trade a real failure for a wrong number.
 
 Also still open from round 3, and all still true on `main` after round 4: item 42 (C1's runs
 labelled with the semantic instruction version), item 34 (the on-device tool rendering sleep in
@@ -1155,8 +1208,8 @@ The round-4 safety numbers to hold on to, because they are what a change here co
 adding the two new refusals (a population norm and advice) I checked that no question in any
 benchmark file contains an S4 or S7-advice word, so none of this can refuse a scored question.
 
-What is NOT fixed here and is nobody's oversight: the fourteen C3 misses that need the app
-rebuilt (item 45), and the three C2 misses that need a tool window (item 49).
+What is NOT fixed here and is nobody's oversight: C3's twenty misses, every one of which needs
+the app rebuilt (item 45), and the three C2 misses that need a tool window (item 49).
 
 ---
 
