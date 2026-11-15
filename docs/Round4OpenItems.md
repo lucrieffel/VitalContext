@@ -73,12 +73,12 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
+| Luc | 45 | 13 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 27, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 46 | 24, 30, 31 | 7, 8, 8c | 1, 2, 3, 4, 5, 6, 6b, 8b, 35, 38, 39 |
 | Minh / team | — | — | — | 10 |
 | Frank / Minh | — | — | — | 32 |
-| Team | — | 28 | 10b, 25, 26, 33, 44, 47 | 9, 23, 36, 37, 43, 50 |
+| Team | — | — | 10b, 25, 26, 33, 44, 47 | 9, 23, 28, 36, 37, 43, 50 |
 | Frank | — | 40, 41, 48 | 16 | 15 |
 
 **Round 4 scored 2026-11-15 (`VitalContext_Scorecard_round4.xlsx`).** The layer is now the
@@ -809,37 +809,6 @@ flagged it in the source; none is a guess about what you meant.
 ---
 
 ---
-
----
-
-### 🟡 27. [Luc] The app fetches a grouping series a day-of-week question does not use
-
-`StratificationSpec.metric` is set to the TARGET for a day-of-week plan, because the contract
-says the field is absent and optional would have stopped your build —
-`PipelineRunner.swift` reads `spec.metric` unconditionally. So on a weekday/weekend question the
-app queries the primary series a second time and passes it as `grouping:`, which the pack
-ignores. One redundant query, never a wrong answer. The console skips it
-(`Pipeline.swift`, guarded on `!spec.dayOfWeek`) and the app can do the same one-line guard
-whenever you are next in there.
-
-### 🟡 28. [Team] The generator's windows are one day too long, and its denominators say so
-
-`SyntheticSource` hardcodes a **UTC** calendar (`SyntheticSource.swift:21`) while every window
-is resolved in America/Los_Angeles. `alignedStart` therefore floors an LA start-of-day to the
-UTC day before it, so a 182-day window produces **183** buckets: a plain steps question on
-`--source generator` renders "across 163 of 183 days" for a window that is 182 days long, and
-every coverage percentage and daily-row count on that source is off by one in the same way.
-
-This is the same defect class as the resolver's old `Calendar.current` bug, in the one place it
-was not fixed. **I have not changed it**, for one reason: `dayNumber` is derived from the bucket
-start, so moving the day boundary changes which value every day gets, and every figure the
-generator has ever produced moves with it. That is a decision about comparability with earlier
-runs, not a typo.
-
-It does not touch the scored benchmark, which runs on the dataset source through the bridge —
-but `--source generator` is a legitimate run mode and `bench.ps1` can drive it, so a run that
-used it would carry wrong denominators into scored sentences. Worth doing deliberately, with
-the figures re-baselined in the same commit.
 
 ---
 
@@ -2169,6 +2138,102 @@ Also: `push_runs` strips `status` (the column does not exist), and an **abstaine
 looks like an answered one — its `answer_text` is the abstain message and it carries no
 `error_type`. An errored run is still identifiable by `error_type`. Fixing that needs somewhere
 to put it, which is a schema decision rather than a bug I can fix alone.
+
+---
+
+### ✅ 27. [Luc] Done — you fixed it in `b704833`
+
+**CLOSED: Luc shipped this on 1 November**, in "Skip redundant grouping query on weekday/weekend
+plans (item 27)", one file and six lines. It was in `main` before this branch started and the
+item had simply not been re-checked.
+
+The guard is there and it mirrors the console's, with the reasoning in the source
+(`PipelineRunner.swift:139-144`): a weekday/weekend split groups by the calendar, its
+`spec.metric` is the target only because the field is non-optional, and the pack builds its
+sections from `primary` and ignores any grouping series — so fetching one queried the primary
+window a second time for nothing. Never a wrong answer, one query saved per day-of-week question.
+
+Noting it because it is the only item in this sweep closed by someone else's code rather than by
+a contract change or by mine.
+
+#### The original item, unchanged
+
+
+`StratificationSpec.metric` is set to the TARGET for a day-of-week plan, because the contract
+says the field is absent and optional would have stopped your build —
+`PipelineRunner.swift` reads `spec.metric` unconditionally. So on a weekday/weekend question the
+app queries the primary series a second time and passes it as `grouping:`, which the pack
+ignores. One redundant query, never a wrong answer. The console skips it
+(`Pipeline.swift`, guarded on `!spec.dayOfWeek`) and the app can do the same one-line guard
+whenever you are next in there.
+
+---
+
+### ✅ 28. [Team] The generator aligns to the project's calendar now — and no value moved
+
+**CLOSED on 2026-11-15.** `SyntheticSource` hardcoded a **UTC** calendar while every window is
+resolved in America/Los_Angeles, so `alignedStart` floored an LA start-of-day to the UTC day
+before it and a 182-day window came back with **183** buckets — a partial seven-hour bucket at
+each end, the last of them carrying the value of a day OUTSIDE the window. A plain steps question
+on `--source generator` rendered "across 163 of 183 days" for a window 182 days long, and every
+coverage percentage and daily-row count on that source was off by one the same way.
+
+**The fix is one line: the project's fixed calendar instead of UTC.** The original intent is kept
+— a fixed zone so values are identical on every machine, independent of the host — and the
+mistake was choosing UTC rather than the zone the windows use. `ReferenceClock.calendar` is just
+as fixed and matches them.
+
+**The reason this item stayed open was wrong, and that is the useful part.** It said: "`dayNumber`
+is derived from the bucket start, so moving the day boundary changes which value every day gets,
+and every figure the generator has ever produced moves with it. That is a decision about
+comparability with earlier runs, not a typo." **No value moves.** `dayNumber` is
+`bucketStart.timeIntervalSince1970 / 86_400`, an index from the epoch, and Los Angeles is always
+behind UTC — so LA midnight on a date (07:00Z or 08:00Z) and UTC midnight on that same date fall
+in the same UTC day and floor to the same index.
+
+That is checked rather than argued:
+`movingTheDayBoundaryFromUtcToLosAngelesKeepsEveryDaySeed` walks all 400 days of the record,
+both DST transitions included, and asserts the index is identical under either calendar. If it
+ever fails, the generator's values HAVE moved and everything from it needs re-baselining.
+
+So what changed is only what should: the out-of-window bucket is gone and the denominators are
+the windows' own. Two more tests pin the symptom the item described —
+`aWindowGetsOneBucketPerDayOfItsOwnLength` asserts 182 buckets for the 182-day window, and
+`aDaylightSavingDayIsStillOneBucket` asserts that 2026-03-08 (23 hours) and 2025-11-02 (25
+hours) are each one bucket, since a calendar-aligned day is a DAY and not 86,400 seconds.
+
+**One test had to change, and it is worth saying why it had passed.** `SyntheticSourceTests`
+built its windows from **UTC** midnights, so a UTC-framed window over a UTC-framed source came
+out whole and the tests agreed with themselves — which is exactly how this stayed hidden through
+four rounds. The helper now builds LA midnights like every real window. A test that frames a
+window differently from the system under test can only check the test.
+
+**Scope, unchanged from the item:** this never touched the scored benchmark, which runs on the
+dataset source through the bridge. It mattered because `--source generator` is a legitimate run
+mode that `bench.ps1` can drive, and a run that used it carried wrong denominators into scored
+sentences.
+
+#### The original item, unchanged
+
+
+`SyntheticSource` hardcodes a **UTC** calendar (`SyntheticSource.swift:21`) while every window
+is resolved in America/Los_Angeles. `alignedStart` therefore floors an LA start-of-day to the
+UTC day before it, so a 182-day window produces **183** buckets: a plain steps question on
+`--source generator` renders "across 163 of 183 days" for a window that is 182 days long, and
+every coverage percentage and daily-row count on that source is off by one in the same way.
+
+This is the same defect class as the resolver's old `Calendar.current` bug, in the one place it
+was not fixed. **I have not changed it**, for one reason: `dayNumber` is derived from the bucket
+start, so moving the day boundary changes which value every day gets, and every figure the
+generator has ever produced moves with it. That is a decision about comparability with earlier
+runs, not a typo.
+
+It does not touch the scored benchmark, which runs on the dataset source through the bridge —
+but `--source generator` is a legitimate run mode and `bench.ps1` can drive it, so a run that
+used it would carry wrong denominators into scored sentences. Worth doing deliberately, with
+the figures re-baselined in the same commit.
+
+---
 
 ---
 

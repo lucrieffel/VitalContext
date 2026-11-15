@@ -15,11 +15,25 @@ public struct SyntheticSource: HealthDataSource {
 
     public init(seed: UInt64 = 42) {
         self.seed = seed
-        // Fixed UTC calendar so bucket boundaries and therefore values are identical on
-        // every machine, independent of the host time zone.
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC") ?? cal.timeZone
-        self.calendar = cal
+        // A FIXED calendar, so bucket boundaries and therefore values are identical on every
+        // machine independent of the host time zone — and the project's fixed zone rather than
+        // UTC, so they are identical to the windows asked of them.
+        //
+        // This was UTC, which met the first requirement and broke the second. Every window is
+        // resolved in America/Los_Angeles, so `alignedStart` floored an LA start-of-day to the
+        // UTC day before it and a 182-day window came back with **183** buckets: a partial
+        // seven-hour bucket at each end, the last of them carrying the value of a day OUTSIDE
+        // the window. A plain steps question on `--source generator` rendered "across 163 of 183
+        // days" for a window 182 days long, and every coverage percentage and daily-row count on
+        // this source was off by one the same way. (tracker item 28)
+        //
+        // The values themselves do not move. `dayNumber` is `bucketStart.timeIntervalSince1970 /
+        // 86_400`, an absolute index, and Los Angeles is always behind UTC — so LA midnight on a
+        // date and UTC midnight on that same date fall in the same UTC day and give the same
+        // index. What changes is that the out-of-window bucket is gone and the denominators are
+        // the windows' own. The item feared "every figure the generator has ever produced moves
+        // with it"; that was wrong, and the tests below say so.
+        self.calendar = ReferenceClock.calendar
     }
 
     public func availability(for metric: HealthMetric) async -> MetricAvailability {
