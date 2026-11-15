@@ -911,12 +911,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(reply)
             return
 
-        if route == "/answer_key":
-            # Deliberately a separate route from /benchmark. The process that talks to the
-            # model calls the first and never the second.
-            print("  → answer keys (scorer)", flush=True)
-            self._send(load_answer_key(request.get("path", "")))
-            return
+        # NO /answer_key ROUTE, deliberately. It existed, was a separate route from /benchmark
+        # so that "the process that talks to the model calls the first and never the second",
+        # and was called by nothing: `compare.py` reads the key YAML directly, and the only
+        # mention left in the repo is a comment in BenchmarkRunner saying nothing calls it.
+        #
+        # An unused route serving ANSWER KEYS on the same socket the answering path uses is a
+        # standing invitation to the one mistake this project most wants to make impossible. The
+        # convention was "the answering path never calls it"; removing the route makes that
+        # structural instead, the same move as dropping the engine's arm default (item 42) and
+        # the bare ids in blocked.yaml (item 48).
+        #
+        # `load_answer_key` is KEPT, because a scorer that imports this module is a reasonable
+        # thing to write and the function is the honest way to do it. What is gone is the HTTP
+        # surface. Restoring the route is the six lines above this comment, in git history at
+        # this commit's parent. (item 25)
 
         if route == "/baseline":
             print(f"  → baseline ({len(request.get('transcript') or [])} prior lines)", flush=True)

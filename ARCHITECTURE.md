@@ -282,8 +282,12 @@ SQL migrations in `backend/migrations/`:
   session→run lineage.
 - **RLS on every table:** rows are owner-only (`user_id = auth.uid()`), with a `shared` boolean
   opting a row into team-wide read; benchmark questions are readable by all authenticated users.
-- `condition_summary` view (security_invoker): accuracy, mean tokens, mean latency, refusal
-  rate, and abstain rate grouped by condition and context strategy.
+- `condition_summary` view (security_invoker): mean tokens, mean latency, refusal rate, and
+  abstain rate grouped by condition and context strategy. It also selects `accuracy`, as
+  `avg(is_correct)` — but **nothing in the repo writes `is_correct`**, so that column has been
+  null for every row ever written and the view cannot report accuracy today. Scoring happens in
+  `benchmark/compare.py` and in the scorecard, by hand, and never returns to the database;
+  whether a score belongs there at all is open (`docs/Round4OpenItems.md` item 44).
 
 Inserts are upserts keyed on the client UUID. The scoring columns (`ground_truth`,
 `is_correct`, `numeric_error`) are filled in later by the evaluation teammate.

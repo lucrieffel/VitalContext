@@ -8,8 +8,10 @@
 // That is enforced by construction rather than by discipline: this process fetches cases from
 // the bridge's `/benchmark` route, which does not read `evaluator_only` at all — not the
 // answers and not the scoring metadata either, so there is no partial exception to argue
-// about. The keys are reachable only through `/answer_key`, which nothing here calls. Scoring
-// is a separate pass over the written results, against the YAML the team fills in by hand.
+// about. The keys are **not reachable from the bridge at all** since round 4: the `/answer_key`
+// route was called by nothing and has been removed, so a key cannot arrive over the socket this
+// process talks to even by mistake. Scoring is a separate pass over the written results,
+// against the YAML the team fills in by hand. (item 25)
 //
 // Each case runs in its own chat, so no conversation anchor leaks from one case into the next
 // and a metric-less question cannot silently inherit the previous case's metric.

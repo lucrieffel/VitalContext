@@ -963,7 +963,16 @@ this dataset (400 days of record) and noted in the source.
 
 ---
 
-### ⚪️ 22. [Database] 0005 DID apply — a later `drop ... cascade` took its views afterwards
+### ⚪️ 22. [Database] 0005 DID apply — and the live database has now been checked twice
+
+**Still open and still the DB owner's, with one thing added on 2026-11-15.** Item 29's column
+check was the second live-database query this file has prompted, and it came back consistent
+with this item's finding: `information_schema` is the only reliable account of that table, and
+the two migration directories are not. So the advice in the last section below — pick one
+ordering before anyone adds a 0007 — has a second piece of evidence behind it now.
+
+Nothing else has changed. The two missing views are still missing, `benchmark_summary` should
+still be deleted rather than repaired, and `v_benchmark_cost` still re-runs verbatim.
 
 **Corrected against the live database on 2026-10-30, and downgraded from 🔴.** This item used to
 say migration 0005 could not complete and that none of its `alter table ... add column`
@@ -1021,7 +1030,17 @@ directories merge into one ordering. Not mine to pick, and worth picking before 
 
 ---
 
-### ⚪️ 47. [Team] The on-device pack ceiling is falling with every instruction revision, and the budget is already above it
+### ⚪️ 47. [Team] The pack ceiling trend — nothing to do until v21, and then it is one measurement
+
+**Left deliberately on 2026-11-15, and it is the clearest example of an item that should stay
+open.** There is no decision to guess at and no code to write: the number moves when Minh's
+instructions merge, and the only honest action is to measure it then. Pre-bumping the reserve
+for v21 would trade a real test failure for a wrong constant, which is the opposite of useful.
+
+What has changed since it was written: provenance no longer fires on any pack (item 10) and the
+tool's daily rows are truncated (item 40), so **pack sizes have come DOWN** a little while the
+instruction reserve is about to go up. The two move in opposite directions, which is worth
+knowing before anyone reads a single figure as a trend.
 
 Nothing is broken and nothing overflows. This is a number the study reports, moving for a reason
 unrelated to the layer, and it is worth watching rather than only fixing each time.
@@ -1053,7 +1072,32 @@ apart, so the number cannot go stale silently again.
 
 ---
 
-### ⚪️ 44. [Team] `condition_summary.accuracy` has been NULL for every row ever written
+### ⚪️ 44. [Team] The doc no longer claims an accuracy the view cannot report — the rest is a real decision
+
+**Half done on 2026-11-15.** This item offered three ways out: have `compare.py` write `score`
+back, drop `accuracy` from the view, or keep both and say in `ARCHITECTURE.md` that the column
+is always null. **The third is done**, because it was the only one that is unambiguously an
+improvement and it is in a file I may edit.
+
+`ARCHITECTURE.md` said the view reports *"accuracy, mean tokens, mean latency, refusal rate, and
+abstain rate"*. It now says what is true: the other four, and that it also selects `accuracy` as
+`avg(is_correct)` but **nothing in the repo writes `is_correct`**, so the column has been null
+for every row ever written and the view cannot report accuracy today. It points here for the
+rest.
+
+**The other two are left, and the first needs more than a logical guess.** Having `compare.py`
+write a score back sounds like the obvious fix and is not: `compare.py` compares an answer
+against a key, and the scoring that reaches the scorecard is **partial credit awarded by hand**
+(0, 1 or 2), which is why 0005 added `score`, `score_rationale`, `scored_by` and `scored_at` and
+why `is_correct` is a boolean the benchmark outgrew. So `compare.py` does not have the number to
+write. Making it write its own weaker verdict would put two different notions of "correct" in
+one table, which is worse than a null.
+
+Dropping `accuracy` from the view is a migration and is the DB owner's, like items 22 and 29.
+
+What a decision here actually needs: whether a hand-awarded score belongs in the database at
+all, and if so who writes it and what `scored_by` means. That is a team call about provenance,
+not a code change, and guessing it would be the kind of assumption this sweep is meant to avoid.
 
 Split out of item 22, where it was a footnote under a wrong headline. `0003_views.sql:10`
 computes `avg((is_correct)::int)::float as accuracy`, and **nothing in the repo writes
@@ -1074,40 +1118,6 @@ should make on my own.
 
 ---
 
-### ⚪️ 33. [Team] A withheld figure was being dropped instead of nulled, in the one path that said so
-
-Found while unifying the two withholding rules, and fixed here. `FactSection.values` is
-`[String: Double?]` precisely so a figure can be **present with no value** — "we compared and
-will not state a difference" is not "we never looked" — and its own doc comment warns that
-`values[key] = nil` REMOVES the key and that `updateValue(nil, forKey:)` is what stores a null.
-
-`FactPackBuilder+Grouped.dayOfWeekStratificationSection` used the first form. So a weekday/weekend
-answer whose group was recorded on less than half its days printed CTX-46's sentence — "At least
-one period has too little data to compare, so no difference or direction is given" — and then
-carried no `delta` key at all, which is the shape that means the opposite. Never wrong in prose,
-and unverifiable by exactly the check the mirror exists for.
-
-Now both paths go through `Stratification.deltaIsWithheld` and `updateValue(nil, forKey:)`, pinned
-by `aThinlyRecordedGroupWithholdsTheDifferenceAsAnExplicitNull`. Worth a grep for the same
-pattern elsewhere: it is silent, and the type cannot catch it.
-
----
-
-### ⚪️ 7. [Minh] `as_described` is missing from the closed qualifier list
-
-**Resolved 2026-10-30 — already implemented.** `as_described` was emitted all along (`FactPackBuilder+Several.swift:247`), including the 0 for "did not change at the precision shown", which is the reading CTX-40 now states. The key was simply missing from the closed list it had to be checked against. No code changed.
-
-`display_conventions.yaml:37-39` says the qualifier list is closed and that the schema carries
-the same list, and that *"the two must not drift."* They have: `as_described` is in the schema's
-`values` regex and in four example packs, but absent from both the schema's `x-qualifiers` array
-and the conventions' own list.
-
-### ⚪️ 8. [Minh] `below_threshold_behaviour` asks for a value nothing can emit
-
-`cross_metric_relation` says *"Status insufficientData with `n_periods` and the smallest bucket
-size"*, but there is no qualifier for a bucket size on an ungrouped pack, and both
-insufficient-data reference packs carry `"values": {}` in their stratification section.
-
 ### ⚪️ 16. [Frank] Figures typed as text in the key files
 
 42 of the eval-2 expected values are strings rather than numbers, including `'254.7,'` with a
@@ -1115,9 +1125,44 @@ trailing comma from a copied table cell, and 5 are still `null`. `compare.py` no
 reports these rather than raising on them, so they are visible in the output — but they are
 worth fixing at source.
 
-### ⚪️ 25. [Team] Dead code and switches that cannot be reached
+### ⚪️ 25. [Team] Dead code — one removed because it was a liability, the rest need a budget decision
 
-Not bugs, but each one is a thing a reader will assume is live:
+**Partly done on 2026-11-15.** One entry was not neutral dead code and is gone; the rest divide
+into "needs a decision I should not take" and "needs Luc".
+
+**REMOVED: the bridge's `/answer_key` route.** Called by nothing — `compare.py` reads the key
+YAML directly, and the only mention left was a comment in `BenchmarkRunner` saying nothing calls
+it. An unused route serving **answer keys** on the same socket the answering path talks to is a
+standing invitation to the one mistake this project most wants to make impossible. The
+convention was "the answering path never calls it"; removing the route makes that structural
+instead — the same move as dropping the engine's arm default (item 42) and the bare ids in
+`blocked.yaml` (item 48). `load_answer_key` is **kept**, because a scorer that imports the module
+is a reasonable thing to write; what is gone is the HTTP surface. `BenchmarkRunner`'s header now
+says the keys are not reachable from the bridge at all rather than reachable-but-uncalled.
+
+**CORRECTED: `record_days` is not dead.** This item listed it among the "plumbed and unread"
+fields. It is read — `BridgeDatasetSource` uses it for the record extent, and the bridge selects
+it for exactly that. Checked rather than carried forward.
+
+**LEFT, and these are the ones that need a decision rather than a deletion.**
+`PackIntent.forOperation` and `LayerConfig.allows(.stratification)` are genuinely uncalled, but
+`forOperation` exists to grant the wider relationship budget, and the reason it is uncalled is
+the next bullet: the console always sets `tokenBudget`, so the contract's per-intent ceilings
+never apply to a console run. **Deleting the function would remove the mechanism rather than fix
+the bypass**, and wiring it up changes the budget every grouped question runs under — a study
+parameter, not a tidy-up. Item 26's `theGroupedPackGetsTheWiderRelationshipBudget` is hollow for
+the same reason, so the three want settling together: should a console run use the contract's
+per-intent ceiling, or keep one budget for every intent?
+
+`LayerConfig.ablation` and `rendering` are never varied by a runner, which is a gap in what the
+arms can express rather than dead code. `MetricRegistry.aliases` is unread and is a public field
+of a shared type, so removing it is an API change for the app; it also contradicts the resolver
+on "workout"/"exercise", and the resolver is authoritative there (the keys score on workout
+time). The **baseline section being unreachable from every production caller** is the one with a
+real consequence — A3 and A4 differ by provenance and limitations only, not by the baseline, and
+SET-07-Q2 is blocked for it — and it needs a `ContextBuilder` parameter, so it is Luc's.
+
+The original list follows. Each entry is still a thing a reader will assume is live:
 
 - **The baseline section is unreachable from every production caller.** `FactPackBuilder.build`
   takes a `baseline:` window, and `FactPackContextBuilder` (the only path the app uses) cannot
@@ -1135,10 +1180,39 @@ Not bugs, but each one is a thing a reader will assume is live:
   `blocked_conditions`, `case_ids`, `record_days` and `BenchmarkCase.metrics` are plumbed and
   unread.
 
-### ⚪️ 26. [Team] Test gaps worth knowing about
+### ⚪️ 26. [Team] Two of the four are fixed, and fixing one found something
 
-Four tests are named for behaviour they do not check, which is worse than no test because the
-name reads as coverage:
+**Partly done on 2026-11-15.** Two of the four hollow tests are honest now, one is fixed
+already, and one is blocked on the same budget decision as item 25.
+
+**`aGroupOfFewerThanFiveDoesNotGroup` → `fifteenPeriodsIsTheTercileBoundaryAndTheBucketFloor
+CannotBiteThere`.** Working out why it could not test its own name turned up a fact worth
+knowing: **the per-bucket floor is unreachable on the tercile path.** `build` needs
+`count >= 15` and `count / 3 >= 5`, and the smallest tercile of n periods is floor(n/3), which is
+at least 5 for every n >= 15 — so the second guard can never fail when the first passes, and no
+tercile split can produce a group of four. The test now asserts the boundary it actually checks
+(15 periods is exactly 5/5/5), that 14 fails on the PERIOD floor rather than the bucket floor,
+and the arithmetic itself across every n from 15 to 40. Where the floor does bite is the band
+path, which has no 15-period floor and where a band can hold one period — VC-005 SET-03-Q1's
+single night under six hours — and that is covered by the `shortGroups` tests, which is where
+the behaviour this test used to claim actually lives.
+
+**`theNarratorInstructionsForbidArithmeticAndTheDailyOnesDoNot`** kept its subject and gained the
+test it was missing: `eachArmIsGivenItsOwnDocumentAndNotAnotherArms` asserts the arm-to-text
+MAPPING — three arms, three texts, each one the file its own contract entry names, each version
+read from the contract, and no two arms sharing a document. That became checkable only because
+item 42 removed the engine's arm default, so every caller names its arm. The old test stays as
+the cheap check that the two documents differ.
+
+**`aPlanWithNoGroupingSeriesDoesNotInventGroups`** was fixed and renamed on this branch already.
+
+**`theGroupedPackGetsTheWiderRelationshipBudget` is left**, and deliberately: it asserts the
+budget constant rather than that a grouped pack is built with it, and a grouped pack is not,
+because the console always sets `tokenBudget`. Making the test honest means either wiring
+`PackIntent.forOperation` up or deleting it — the decision in item 25, and a study parameter
+rather than a test fix.
+
+The original list follows:
 
 - `theGroupedPackGetsTheWiderRelationshipBudget` — asserts the budget constant, not that a
   grouped pack is built with it (it is not; see item 25).
@@ -2300,6 +2374,83 @@ It does not touch the scored benchmark, which runs on the dataset source through
 but `--source generator` is a legitimate run mode and `bench.ps1` can drive it, so a run that
 used it would carry wrong denominators into scored sentences. Worth doing deliberately, with
 the figures re-baselined in the same commit.
+
+---
+
+---
+
+### ✅ 7. [Minh] `as_described` is in both closed lists now
+
+**CLOSED by PR #15.** The qualifier was emitted all along; what was missing was its entry in the
+list it had to be checked against, in a file whose own words are that the schema and the
+conventions carry the same list and *"the two must not drift"*. Both now carry it —
+`fact_pack.schema.json` in the qualifier array and the `values` pattern,
+`display_conventions.yaml` in the ratio block with CTX-40's reading spelled out: *"1 when the
+measurement went the way the question describes, on the figures as shown, and 0 when it went the
+other way or did not change at the precision shown"*. No code changed, then or now.
+
+#### The original item, unchanged
+
+
+**Resolved 2026-10-30 — already implemented.** `as_described` was emitted all along (`FactPackBuilder+Several.swift:247`), including the 0 for "did not change at the precision shown", which is the reading CTX-40 now states. The key was simply missing from the closed list it had to be checked against. No code changed.
+
+`display_conventions.yaml:37-39` says the qualifier list is closed and that the schema carries
+the same list, and that *"the two must not drift."* They have: `as_described` is in the schema's
+`values` regex and in four example packs, but absent from both the schema's `x-qualifiers` array
+and the conventions' own list.
+
+---
+
+### ✅ 8. [Minh] `below_threshold_behaviour` no longer asks for a value nothing can emit
+
+**CLOSED by PR #15.** It said *"Status insufficientData with `n_periods` and the smallest bucket
+size"*, and there is no qualifier for a bucket size on an ungrouped pack — both
+insufficient-data reference packs carry `"values": {}` in their stratification section. It now
+reads **"Status insufficientData with `n_periods`."** The impossible half is simply gone, which
+is the right fix rather than inventing a qualifier for it.
+
+#### The original item, unchanged
+
+
+`cross_metric_relation` says *"Status insufficientData with `n_periods` and the smallest bucket
+size"*, but there is no qualifier for a bucket size on an ungrouped pack, and both
+insufficient-data reference packs carry `"values": {}` in their stratification section.
+
+---
+
+### ✅ 33. [Team] Fixed, and the grep it asked for came back clean
+
+**CLOSED on 2026-11-15.** The fix was on this branch already; what was left open was the last
+line of the item — *"worth a grep for the same pattern elsewhere: it is silent, and the type
+cannot catch it."* Done, and the answer is the good one.
+
+`grep -rn "values\[...\] = nil"` across `Packages/` and `tools/` finds **no production site**.
+The only matches are the doc comment on `FactSection.values` that warns about it, the comment in
+`DayOfWeekTests` recording where it bit, and `PlanVocabularyTests`, which exercises both forms
+deliberately — `values["erased"] = nil` beside `updateValue(nil, forKey:)` — so the distinction
+the type cannot enforce is pinned by a test instead.
+
+So the pattern occurred exactly once, in the one path whose own sentence promised the opposite,
+and it is gone. Recording the negative result rather than leaving the grep as an open action: a
+clean sweep is a finding too, and the next person should not have to repeat it.
+
+#### The original item, unchanged
+
+
+Found while unifying the two withholding rules, and fixed here. `FactSection.values` is
+`[String: Double?]` precisely so a figure can be **present with no value** — "we compared and
+will not state a difference" is not "we never looked" — and its own doc comment warns that
+`values[key] = nil` REMOVES the key and that `updateValue(nil, forKey:)` is what stores a null.
+
+`FactPackBuilder+Grouped.dayOfWeekStratificationSection` used the first form. So a weekday/weekend
+answer whose group was recorded on less than half its days printed CTX-46's sentence — "At least
+one period has too little data to compare, so no difference or direction is given" — and then
+carried no `delta` key at all, which is the shape that means the opposite. Never wrong in prose,
+and unverifiable by exactly the check the mirror exists for.
+
+Now both paths go through `Stratification.deltaIsWithheld` and `updateValue(nil, forKey:)`, pinned
+by `aThinlyRecordedGroupWithholdsTheDifferenceAsAnExplicitNull`. Worth a grep for the same
+pattern elsewhere: it is silent, and the type cannot catch it.
 
 ---
 
