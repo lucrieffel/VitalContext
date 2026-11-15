@@ -180,7 +180,7 @@ express. `spec/OPEN_ITEMS.md` used to track this and no longer exists. As of 202
   time asleep and bedtime" — false, every night has both — and give no figure at all. It now
   states the group that has one, says the other is empty or how few it holds, and withholds the
   difference as an explicit null. This extends `operations.compare.one_sided` from two periods to
-  two named groups and is NOT ratified: see item 30 in `docs/Round3OpenItems.md`.
+  two named groups and is NOT ratified: see item 30 in `docs/Round4OpenItems.md`.
 - A question that groups a night by the day before it says so: "Time asleep on each night is
   paired with workout time on the day before it." The pairing was always right; saying it is what
   stops the model describing it as same-day and hedging on its own figures.
