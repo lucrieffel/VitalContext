@@ -73,7 +73,7 @@ stay 11b and 6b wherever they now sit.
 
 | Owner | 🔴 | 🟡 | ⚪️ | ✅ |
 |---|---|---|---|---|
-| Luc | 45 | 13, 27, 34, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 49 |
+| Luc | 45 | 13, 27, 42 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 49 |
 | Database | — | 29 | 22 | — |
 | Minh | 46 | 3, 4, 5, 6, 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
@@ -742,40 +742,6 @@ Scorecard row 56: the phone's tool returned **92 days for a 90-day request**. Ei
 predates your fix or the fix did not cover it. Row 45 asks the same about the bedtime update.
 Neither is checkable from this side.
 
-
----
-
-### 🟡 34. [Luc] The app shares the sleep-rounding fix, but only after a package rebuild
-
-The round-3 cut-off defect was **not** two bugs in two places. `Normalization.apply` rounds every
-bucket to two decimals of the unit it is CARRIED in, and sleep is carried in hours: 0.01 h is 36
-seconds, coarser than the minute the contract reports in. VC-003's 359.9-minute night was stored
-as 6.00 hours and then correctly refused by the "less than 6 hours" band it belongs in; VC-005's
-419.7-minute night became 7.00 hours and was wrongly admitted to "at least 7 hours".
-
-`Normalization` is in the shared `HealthDataKit` package, and your two sources both call it —
-`SupabaseDatasetSource.swift:134, 203, 270` and `HealthKitService.swift:214` — so the fix is one
-file and **no app edits**: rounding now happens at two decimals of the contract's unit via
-`HealthMetric.canonicalScale`. Nothing for you to write.
-
-The one thing to do: the app picks this up only when it rebuilds against the package, so
-**please confirm the TestFlight build Frank uses was built after this merges** before round 4.
-Pinned by `aNightIsNotRoundedAcrossItsOwnCutOff` in `NormalizationTests`, which asserts both
-nights at the minute.
-
-Separately, the console's baseline tool rendering had the same problem for a different reason —
-it printed `%.2f` of hours — and now sends the model minutes with the unit labelled `min`, plus
-one line in the tool spec saying so.
-
-**The on-device tool still prints hours, and I have now checked where.**
-`HealthQueryTool.render` formats `%.2f` of the carried unit at
-`BaselineInference.swift:155-165`, so a 359.9-minute night reaches the phone's baseline model as
-`6.00` with the unit `hr`, exactly as it reached the console's before this branch. The rounding
-fix above does not help it: the stored value is now right and the *rendering* throws the minute
-away again. It did not cost C1 an answer in round 3 only because C1 grouped nothing, and it is
-the same two lines as the console's fix. That file is in the shared package rather than in
-`VitalContext/`, so there is still nothing for you to write — but it is a layer change, so it
-waits on your word. Item 40 is the same function and the same rebuild.
 
 ---
 
@@ -1732,6 +1698,77 @@ sharing one section name.
 decision that those cases stay out of scope.
 
 ---
+---
+
+### ✅ 34. [Luc] The on-device tool sends minutes now, like the console — nothing for you but the rebuild
+
+**CLOSED on 2026-11-15.** Both halves are done and neither needs anything written by you.
+
+**Half one was already done and is now item 45.** `Normalization.apply` rounds at two decimals of
+the contract's unit rather than the carried one, in the shared package, so both your sources pick
+it up on a rebuild with no app edits.
+
+**Half two is done here, and it was not an assumption — it was an outstanding request.** The
+on-device tool still printed `%.2f` of the CARRIED unit, so a 359.9-minute night reached the
+phone's baseline model as `6.00` with the unit `hr` and was not counted as under six hours. The
+console was fixed in round 3 and the device was not, so the same night reached C2 as "359.9 min"
+and C1 as "6.00 hr". Scorecard row 73 asked for minutes in **both** tools — *"Bryce and Luc: pass
+sleep in minutes, not hours, in the data tools and the semantic layer"* — so this was a request
+with Luc's name on it that had been read as applying only to the app's own code.
+
+**What changed.** `ModelFacingValue` in `HealthDataKit` holds the one implementation: the figure
+in the unit the contract reports, and the unit label that goes with it so the number and its name
+cannot disagree. The on-device tool now calls it for the summary line AND for every daily row,
+and the console's two functions became thin forwards to it rather than a second copy — the same
+reason `ToolWindowResolver` and `ToolRowBudget` live there. The tool's own metric description now
+says *"sleepDuration comes back in MINUTES, so 359.9 is five hours fifty-nine minutes and is
+under six hours"*, matching the console's tool spec, and picks up the signed `sleepOnsetTime`
+sentence the console already had.
+
+Two tests: the two nights the scorecard names, at the minute, and a check that every metric whose
+carried and reported units agree is **unchanged** — so this moves sleep and nothing else.
+
+**It cost C1 nothing in round 3 or 4** only because C1 grouped nothing in either. That is not a
+reason to leave it: v18 pushes C1 towards using the tool, and this is the arm where a figure in
+the wrong unit cannot be caught by a pack.
+
+**Your step is item 45's rebuild, and that is all.** Both halves are in the shared package.
+
+#### The original item, unchanged
+
+
+The round-3 cut-off defect was **not** two bugs in two places. `Normalization.apply` rounds every
+bucket to two decimals of the unit it is CARRIED in, and sleep is carried in hours: 0.01 h is 36
+seconds, coarser than the minute the contract reports in. VC-003's 359.9-minute night was stored
+as 6.00 hours and then correctly refused by the "less than 6 hours" band it belongs in; VC-005's
+419.7-minute night became 7.00 hours and was wrongly admitted to "at least 7 hours".
+
+`Normalization` is in the shared `HealthDataKit` package, and your two sources both call it —
+`SupabaseDatasetSource.swift:134, 203, 270` and `HealthKitService.swift:214` — so the fix is one
+file and **no app edits**: rounding now happens at two decimals of the contract's unit via
+`HealthMetric.canonicalScale`. Nothing for you to write.
+
+The one thing to do: the app picks this up only when it rebuilds against the package, so
+**please confirm the TestFlight build Frank uses was built after this merges** before round 4.
+Pinned by `aNightIsNotRoundedAcrossItsOwnCutOff` in `NormalizationTests`, which asserts both
+nights at the minute.
+
+Separately, the console's baseline tool rendering had the same problem for a different reason —
+it printed `%.2f` of hours — and now sends the model minutes with the unit labelled `min`, plus
+one line in the tool spec saying so.
+
+**The on-device tool still prints hours, and I have now checked where.**
+`HealthQueryTool.render` formats `%.2f` of the carried unit at
+`BaselineInference.swift:155-165`, so a 359.9-minute night reaches the phone's baseline model as
+`6.00` with the unit `hr`, exactly as it reached the console's before this branch. The rounding
+fix above does not help it: the stored value is now right and the *rendering* throws the minute
+away again. It did not cost C1 an answer in round 3 only because C1 grouped nothing, and it is
+the same two lines as the console's fix. That file is in the shared package rather than in
+`VitalContext/`, so there is still nothing for you to write — but it is a layer change, so it
+waits on your word. Item 40 is the same function and the same rebuild.
+
+---
+
 ---
 
 ### ✅ 50. [Team] The round-4 causes the layer and the console owned, row by row

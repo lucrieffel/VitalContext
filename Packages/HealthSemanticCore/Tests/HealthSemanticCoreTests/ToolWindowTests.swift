@@ -179,6 +179,31 @@ struct ToolWindowTests {
         #expect(Array(days.prefix(plan.omitted)).last == 340, "the dropped run ends where the kept run starts")
     }
 
+    // MARK: What a figure looks like to a model doing its own arithmetic
+
+    // The two nights the round-3 scorecard names. Carried in hours, reported in minutes: at two
+    // decimals of an HOUR these arrive as "6.00" and "7.00" and land in the wrong group, with
+    // nothing wrong in the data and nothing wrong in the model's reasoning. The console was
+    // fixed in round 3; the on-device tool was not until now. (row 73, item 34)
+    @Test
+    func sleepReachesTheModelInMinutesNotHours() {
+        #expect(ModelFacingValue.text(359.9 / 60, metric: .sleepDuration) == "359.9")
+        #expect(ModelFacingValue.text(419.7 / 60, metric: .sleepDuration) == "419.7")
+        #expect(ModelFacingValue.unit(.sleepDuration) == "min")
+        // Not "6.00", which is what both tools used to send and what one still did.
+        #expect(ModelFacingValue.text(359.9 / 60, metric: .sleepDuration) != "6.00")
+    }
+
+    @Test
+    func aMetricCarriedInItsOwnUnitIsUnchanged() {
+        // Everything whose carried and reported units agree keeps two decimals and its own
+        // unit name, so this fix moves sleep and nothing else.
+        #expect(ModelFacingValue.text(6015.4, metric: .stepCount) == "6015.40")
+        #expect(ModelFacingValue.text(61.83, metric: .restingHeartRate) == "61.83")
+        #expect(ModelFacingValue.unit(.restingHeartRate) == HealthMetric.restingHeartRate.canonicalUnit)
+        #expect(ModelFacingValue.unit(.stepCount) == HealthMetric.stepCount.canonicalUnit)
+    }
+
     // MARK: The window is stated back
 
     @Test

@@ -242,16 +242,18 @@ extension VCConsole {
     /// rendering, with nothing wrong in the data or the model.
     ///
     /// One decimal of a minute is finer than any cut-off a question states.
+    // Moved into HealthDataKit as ModelFacingValue, so the on-device tool renders a figure the
+    // same way this one does. It did not: scorecard row 73 asked for minutes in BOTH tools, the
+    // console got it in round 3 and the device did not, so the same night reached C2 as
+    // "359.9 min" and C1 as "6.00 hr". These two names stay as thin forwards, because the call
+    // sites read better with them and the tool log is compared against the device log by eye.
     static func modelFacing(_ value: Double, metric: HealthMetric) -> String {
-        let scaled = value * metric.canonicalScale
-        return metric.canonicalScale == 1
-            ? String(format: "%.2f", scaled)
-            : String(format: "%.1f", scaled)
+        ModelFacingValue.text(value, metric: metric)
     }
 
     /// The unit label that goes with `modelFacing`.
     static func modelFacingUnit(_ metric: HealthMetric) -> String {
-        metric == .sleepDuration ? "min" : metric.canonicalUnit
+        ModelFacingValue.unit(metric)
     }
 
     static func render(

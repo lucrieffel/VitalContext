@@ -84,7 +84,7 @@ final class HealthQueryTool: Tool {
 
     @Generable
     struct Arguments {
-        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, workoutDuration, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency. Use workoutDuration for workout time and exerciseTime for Apple exercise minutes — they are different measures.")
+        @Guide(description: "One of: stepCount, heartRate, restingHeartRate, heartRateVariabilitySDNN, activeEnergy, exerciseTime, workoutDuration, sleepDuration, respiratoryRate, sleepOnsetTime, sleepEfficiency. Use workoutDuration for workout time and exerciseTime for Apple exercise minutes — they are different measures. sleepDuration comes back in MINUTES, so 359.9 is five hours fifty-nine minutes and is under six hours. sleepOnsetTime is SIGNED minutes from midnight, so -48 means 11:12 p.m. and +72 means 1:12 a.m.")
         let metric: String
         @Guide(description: "How many days to include, counting back from today and including today. The record covers a little over a year, so a question about the full record or a span of several months can ask for the whole window.", .range(1...400))
         let days: Int
@@ -178,8 +178,13 @@ final class HealthQueryTool: Tool {
         if aggregation == .dailySeries {
             lines.append("daily series: see the daily values below")
         } else {
-            let summary = result.summary.map { String(format: "%.2f", $0) } ?? "no data"
-            lines.append("\(aggregation.rawValue): \(summary) \(result.unit)")
+            // In the unit the CONTRACT reports, not the one the pipeline carries. This printed
+            // two decimals of hours for sleep, so a 359.9-minute night reached the on-device
+            // model as "6.00 hr" and was not counted as under six hours — the console's round-3
+            // defect, in the arm that never got the fix. (ModelFacingValue, item 34, row 73)
+            let summary = result.summary
+                .map { ModelFacingValue.text($0, metric: metric) } ?? "no data"
+            lines.append("\(aggregation.rawValue): \(summary) \(ModelFacingValue.unit(metric))")
         }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
         let formatter = ISO8601DateFormatter()
@@ -201,7 +206,8 @@ final class HealthQueryTool: Tool {
             ))
         }
         let dailyValues = result.buckets.suffix(budget.kept).map { bucket -> String in
-            let value = bucket.value.map { String(format: "%.2f", $0) } ?? "no data"
+            let value = bucket.value
+                .map { ModelFacingValue.text($0, metric: metric) } ?? "no data"
             return "  \(formatter.string(from: bucket.start)): \(value)"
         }
         if !dailyValues.isEmpty {

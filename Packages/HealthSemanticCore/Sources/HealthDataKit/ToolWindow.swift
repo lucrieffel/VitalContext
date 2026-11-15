@@ -201,3 +201,38 @@ public enum ToolRowBudget {
             + "ask with aggregation: dailySeries for every day)"
     }
 }
+
+/// How a figure reaches a model that is doing its own arithmetic over it.
+///
+/// WHY THIS IS NOT JUST `String(format:)`. The pipeline CARRIES sleep in hours and the contract
+/// REPORTS it in minutes. Printing two decimals of the carried unit hands the model 36-second
+/// buckets: VC-003's 359.9-minute night arrives as "6.00" and the model, reading its own number
+/// correctly, does not count it as under six hours; VC-005's 419.7-minute night arrives as
+/// "7.00" and is counted as at least seven. Two of C2's round-3 misses were this rendering, with
+/// nothing wrong in the data and nothing wrong in the model's reasoning — which is the worst
+/// shape of bug, because it reads as a reasoning failure. (round-3 scorecard row 73)
+///
+/// The console was fixed in round 3 and the on-device tool was not, so until now the same night
+/// reached C2 as "359.9 min" and C1 as "6.00 hr". Scorecard row 73 asked for minutes in BOTH
+/// tools — "Bryce and Luc: pass sleep in minutes, not hours, in the data tools and the semantic
+/// layer" — so this is one implementation in the shared target rather than two that can drift,
+/// for the same reason `ToolWindowResolver` is. (tracker item 34)
+public enum ModelFacingValue {
+
+    /// The value in the unit the CONTRACT reports, not the one the pipeline carries.
+    ///
+    /// Two decimals where the carried and reported units are the same, one where they differ:
+    /// a tenth of a minute is already finer than any question asks about, and the extra digit
+    /// only invites the model to repeat spurious precision back.
+    public static func text(_ value: Double, metric: HealthMetric) -> String {
+        let scaled = value * metric.canonicalScale
+        return metric.canonicalScale == 1
+            ? String(format: "%.2f", scaled)
+            : String(format: "%.1f", scaled)
+    }
+
+    /// The unit label that goes with `text`, so the number and its name cannot disagree.
+    public static func unit(_ metric: HealthMetric) -> String {
+        metric == .sleepDuration ? "min" : metric.canonicalUnit
+    }
+}
