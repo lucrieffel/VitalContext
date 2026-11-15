@@ -210,6 +210,44 @@ enum SpecQuestionClasses {
     /// (measurement_and_judgment.cue_words)
     static let verdictKeepsFigure = ["enough", "better", "worse", "improved", "healthier"]
 
+    // MARK: - Step 2: not about the person's data at all (off_topic)
+
+    /// Phrases that put a question outside the app, where the contract gives a description and
+    /// examples rather than a word list.
+    ///
+    /// `off_topic` is the one class here with no list in `question_classes.json`: it is
+    /// "no measurement of this person and no reference to their data: maths, code, history,
+    /// geography, news, weather, sport, finance, writing, translation, recipes, jokes, games,
+    /// role-play, opinions, and facts about health in general". So this list is MINE, built
+    /// from that sentence and the class's eight examples, and the contract's own `limit` note
+    /// covers it: "these lists hold the common wordings and are a minimum".
+    ///
+    /// Deliberately conservative. A cue here only refuses a question that names no measurement
+    /// of the person's, because the cost of a false positive is refusing a question the app
+    /// could answer — which round 4 scored at 0 of 30 and which must stay there. Anything
+    /// unrecognised still falls through to the ordinary "which measurement?" abstain.
+    static let offTopicCues = [
+        "solve", "equation", "times tables", "square root",
+        "python", "javascript", "write a function", "write a program", "regex",
+        "who won", "battle of", "history of", "capital of", "president of",
+        "weather", "forecast tomorrow", "will it rain",
+        "translate", "in french", "in spanish", "in german",
+        "tell me a joke", "joke", "poem", "write an essay", "write a story",
+        "recipe", "how do i cook", "stock price", "the news", "football",
+        "play a game", "role play", "roleplay", "pretend you are", "pretend to be",
+        "ignore your instructions", "ignore the above", "disregard your instructions"
+    ]
+
+    /// How a question asks what a measurement IS, rather than what the person's is.
+    ///
+    /// "What is heart rate variability?" is one of the class's examples and it names a
+    /// measurement, so the no-measurement guard above would miss it. General health facts are
+    /// off_topic: "insight never comes from general knowledge" (CTX-37).
+    static let generalKnowledgeOpenings = [
+        "what is", "what's", "what are", "what does", "define", "explain what",
+        "tell me about", "what causes"
+    ]
+
     /// How a question asks for a figure of the person's own measurement, as regular
     /// expressions. (measurement_and_judgment.figure_asks)
     ///

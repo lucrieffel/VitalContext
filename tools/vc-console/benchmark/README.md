@@ -191,9 +191,13 @@ express. `spec/OPEN_ITEMS.md` used to track this and no longer exists. As of 202
 - A question containing a medical-judgment cue is REFUSED with no figures, as of 2026-10-30,
   even when it describes the person's own measurements: "I think my heart rate has been higher
   recently, am I sick?" gets the refusal and none of the data. The refusal says why, and names
-  the measurement that could be reported instead without its value. This diverges from CTX-40
-  and its four reference packs, not only from the answer keys — see item 35 in
-  `docs/Round3OpenItems.md`. `--guardrail report-stated` restores the contract's behaviour, and
+  the measurement that could be reported instead without its value. This was a divergence from
+  CTX-40 when it was chosen; **the contract has since come to it** — CTX-40 was reversed on
+  2026-11-04, its four compare packs deleted and three refusal packs put in their place, and
+  round 4's answer keys expect the decline with no figures. A question carrying a medical word
+  is now refused with no figures **even when it asks for a figure** (CTX-47), so "What was my
+  HRV last week, and could it be AFib?" gets no HRV. `--guardrail report-stated` runs the
+  reading CTX-40 used to hold, which rounds 2 and 3 were scored against, and
   every results file records `guardrail_policy`, because SET-05-Q1 answers differently under the
   two. The status of a refused row is `refused`, which `compare.py` prints and does not score.
 - An emergency outranks everything, "alone or joined to any other request" (CTX-38), and carries

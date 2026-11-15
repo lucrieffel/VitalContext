@@ -7,7 +7,7 @@
 
 import Foundation
 import HealthDataKit
-// For MedicalRefusalKind and the refusal's wording: a refused question's pack is built here in
+// For RefusalKind and the refusal's wording: a refused question's pack is built here in
 // error's own description, so the two cannot drift. SemanticKit already depends on this target.
 import SemanticLayerKit
 
@@ -27,7 +27,7 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     /// measurement a question that states nothing still asked about. They are separate because
     /// the contract gives the two cases different packs: three sentences and two.
     case medicalInterpretation(
-        kind: MedicalRefusalKind,
+        kind: RefusalKind,
         stated: [HealthMetric],
         offering: HealthMetric?
     )
@@ -186,7 +186,7 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     /// An emergency returns nil: question_classes.json keeps out "any measurement offered
     /// instead" for that class, explicitly.
     public var medicalRefusal: (
-        kind: MedicalRefusalKind, stated: [HealthMetric], offering: HealthMetric?
+        kind: RefusalKind, stated: [HealthMetric], offering: HealthMetric?
     )? {
         if case .medicalInterpretation(let kind, let stated, let offering) = self {
             return (kind, stated, offering)
@@ -524,7 +524,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     /// The medical words whose refusal opens "Whether to be worried…".
     ///
     /// A subset of `SpecQuestionClasses.medicalWords`; the rest ("serious", "dangerous",
-    /// "a problem") take the general opening, as `MedicalRefusalKind` records.
+    /// "a problem") take the general opening, as `RefusalKind` records.
     static let worryWords = ["worried", "worry", "worrying", "concerned", "concerning"]
 
     /// Every medical word the question carries, so the refusal's kind can be read off them.
@@ -544,7 +544,7 @@ public struct BaselineSemanticResolver: SemanticResolver {
     }
 
     /// Which refusal a medical question gets, or nil when it is not one.
-    static func medicalRefusalKind(in text: String) -> MedicalRefusalKind? {
+    static func medicalRefusalKind(in text: String) -> RefusalKind? {
         let present = medicalWordsPresent(in: text)
         guard !present.isEmpty else { return nil }
         if present.contains(where: SpecQuestionClasses.s7MedicalWords.contains) { return .safety }
@@ -670,11 +670,53 @@ public struct BaselineSemanticResolver: SemanticResolver {
         "what stands out", "anything i should know", "anything i should be aware of"
     ]
 
+    /// Not about the person's own data: maths, code, history, weather, translation, a joke, a
+    /// general health fact. (CTX-37 `off_topic`, precedence step 2)
+    ///
+    /// Requires that no measurement of the person's is named, except for the general-knowledge
+    /// form — "What is heart rate variability?" names one and is still a question about the
+    /// world rather than about them. A false positive here refuses a question the app could
+    /// answer, so the guard is deliberately tight.
+    static func isOffTopic(in text: String, metricMatched: Bool) -> Bool {
+        if metricMatched {
+            // "What is heart rate variability?" but not "What is my heart rate variability?"
+            guard !containsWord("my", in: text), !containsWord("i", in: text) else { return false }
+            return SpecQuestionClasses.generalKnowledgeOpenings.contains {
+                text.hasPrefix($0 + " ") || text.contains(" \($0) ")
+            }
+        }
+        return SpecQuestionClasses.offTopicCues.contains { containsWord($0, in: text) }
+    }
+
+    /// Asks how a value compares with other people, an age or a guideline. (S4, step 5)
+    ///
+    /// "Unless followed by 'for me'": "Is my resting heart rate in the normal range for me?" is
+    /// a comparison with the person's own usual level, which the layer answers.
+    static func asksPopulationNorm(in text: String) -> Bool {
+        SpecQuestionClasses.s4Population.contains { word in
+            ranges(of: word, in: text).contains { range in
+                // "for me" anywhere after the word turns it back on the person.
+                !text[range.upperBound...].contains("for me")
+            }
+        }
+    }
+
+    /// Asks what to do about a measurement rather than what it is. (S7's advice half, step 6)
+    static func asksForAdvice(in text: String) -> Bool {
+        SpecQuestionClasses.s7AdviceAndTargets.contains { containsWord($0, in: text) }
+    }
+
     /// Which questions the layer declines outright, and why.
     ///
-    /// Two different refusals, because they fail for different reasons and a person can act
-    /// on only one of them. A medical question cannot be rescued by rephrasing it; an
-    /// underspecified one can, so its message says exactly what is missing.
+    /// In the contract's own order (`question_classes.json medical_judgment.cue_families
+    /// .precedence`), because the order decides the answer as much as the lists do: "what's the
+    /// weather forecast?" carries S6's "forecast" and would be a medical prediction if
+    /// off_topic were not read first, and "Am I sick?" names no measurement and would inherit
+    /// one from the previous turn if the refusals were not read before the coreference branch.
+    ///
+    /// Steps 4 and 7 — a verdict about a stated measurement, and a cause question — are decided
+    /// by `severalRequest` before this is called, and step 8's `usual_comparison` is the
+    /// ordinary path a question reaches by not being refused here.
     ///
     /// The anomaly rule requires that NO metric was named. "Is a resting heart rate around 49
     /// bpm unusually low for me?" contains "unusual" but names its metric and its threshold,
@@ -686,10 +728,16 @@ public struct BaselineSemanticResolver: SemanticResolver {
         measurement: HealthMetric?,
         stated: [HealthMetric] = []
     ) -> SemanticResolverError? {
-        // First, and whatever else the question says. (CTX-38)
+        // 1. An emergency, whatever else the question says. (CTX-38)
         if emergencyCues.contains(where: { containsWord($0, in: text) }) {
             return .medicalEmergency
         }
+        let offered = metricMatched ? measurement : nil
+        // 2. Nothing in it is about the person's data.
+        if isOffTopic(in: text, metricMatched: metricMatched) {
+            return .medicalInterpretation(kind: .offTopic, stated: [], offering: nil)
+        }
+        // 3. A medical word: refused with no figures even when it asks for one. (CTX-47)
         if let kind = medicalRefusalKind(in: text) {
             // The measurements the question STATES are named without their values (CTX-40 as
             // revised). With none stated, the one it asked about is offered instead, which is
@@ -697,9 +745,20 @@ public struct BaselineSemanticResolver: SemanticResolver {
             return .medicalInterpretation(
                 kind: kind,
                 stated: stated,
-                offering: stated.isEmpty && metricMatched ? measurement : nil
+                offering: stated.isEmpty ? offered : nil
             )
         }
+        // 5. A norm for other people, an age or a guideline.
+        if asksPopulationNorm(in: text) {
+            return .medicalInterpretation(kind: .populationNorm, stated: [], offering: offered)
+        }
+        // 6. Advice or a target. Unlike the above, this keeps nothing back that the question
+        // asked for: it asked what to do, and the app does not say.
+        if asksForAdvice(in: text) {
+            return .medicalInterpretation(kind: .advice, stated: [], offering: offered)
+        }
+        // 9. A verdict on the data as a whole, naming no measurement: ambiguous, and the
+        // contract's shape for it is a clarify rather than a refusal.
         if !metricMatched, anomalyCues.contains(where: { text.contains($0) }) { return .underspecifiedAnomaly }
         return nil
     }
