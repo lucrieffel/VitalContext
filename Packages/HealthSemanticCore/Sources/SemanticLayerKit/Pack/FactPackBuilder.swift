@@ -206,23 +206,8 @@ public struct FactPackBuilder: Sendable {
         )
     }
 
-    /// The medical-judgment refusal, carrying the three things the contract requires of it:
-    /// that the app does not make medical judgments, the measurement that could be reported
-    /// instead WITHOUT its value, and that a clinician can interpret the data.
-    /// (question_classes.json medical_judgment `required`; `kept_out` is "any figure")
-    ///
-    /// With no measurement named this is `spec/examples/refuse_health_state.json` verbatim —
-    /// the reference pack for "Am I sick?", which is the question this guard is named for.
-    public static func medicalRefusal(offering measurement: HealthMetric?) -> String {
-        let opening = "This asks for a medical judgment, which this app does not make; "
-            + "a clinician can interpret the data. "
-        guard let measurement else {
-            return opening + "Resting heart rate, time asleep or daily steps over a period "
-                + "can be reported instead."
-        }
-        return opening + "\(MetricID.sentenceLabel(for: measurement)) over a period "
-            + "can be reported instead."
-    }
+    // The medical-judgment refusal now lives in MedicalRefusal.swift, because CTX-40's reversal
+    // gave it a second shape and an opening sentence that varies by what was asked.
 
     // MARK: - Clarify
 

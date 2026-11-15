@@ -132,11 +132,16 @@ enum ConsolePipeline {
             // Its pack is the contract's non-answer shape and carries NO figures — for an
             // emergency, not even a measurement offered instead (CTX-38).
             if settings.strategy == .factPack, error.clarifiableAs == nil {
-                let content = error.isEmergency
-                    ? SemanticResolverError.emergencySentence
-                    : (error.offersInstead != nil || Self.isMedicalJudgment(error)
-                        ? FactPackBuilder.medicalRefusal(offering: error.offersInstead)
-                        : (error.errorDescription ?? "This cannot be answered as asked."))
+                let content: String
+                if error.isEmergency {
+                    content = SemanticResolverError.emergencySentence
+                } else if let refusal = error.medicalRefusal {
+                    content = FactPackBuilder.medicalRefusal(
+                        kind: refusal.kind, stated: refusal.stated, offering: refusal.offering
+                    )
+                } else {
+                    content = error.errorDescription ?? "This cannot be answered as asked."
+                }
                 let pack = FactPackBuilder(
                     config: settings.layerConfig, calendar: settings.calendar
                 ).refuse(question: question, content: content)

@@ -122,26 +122,32 @@ struct DeclineRoutingTests {
     // disclaimer at the end. Read together that is a qualified yes.
     @Test
     func aDataRequestJoinedToAMedicalQuestionIsRefusedWithNoFigures() throws {
-        guard case .medicalInterpretation(let offered) = thrown(
+        guard case .medicalInterpretation(let kind, let stated, let offering) = thrown(
             "I think my heart rate has been higher recently, am I sick?"
         ) else {
             Issue.record("expected a medical refusal, not a plan")
             return
         }
-        // And the refusal names what COULD be reported instead, which is one of the three
-        // things question_classes.json requires of it.
-        #expect(offered == .heartRate)
-        let content = FactPackBuilder.medicalRefusal(offering: offered)
+        // The question STATES something about heart rate, so this is CTX-40's shape as revised:
+        // the measurement is named without its value, and nothing says which way it went.
+        #expect(kind == .judgment)
+        #expect(stated == [.heartRate])
+        #expect(offering == nil)
+        let content = FactPackBuilder.medicalRefusal(
+            kind: kind, stated: stated, offering: offering
+        )
         #expect(content.contains("does not make"))
+        #expect(content.contains(FactPackBuilder.statedMeasurementsCannotShow))
         #expect(content.contains("Heart rate over a period can be reported instead."))
         #expect(content.contains("clinician"))
+        #expect(!content.contains("higher"), "the refusal never repeats the person's premise")
     }
 
     // With no measurement named, the refusal is refuse_health_state.json verbatim — the
     // reference pack for "Am I sick?" itself.
     @Test
     func theRefusalWithNoMeasurementNamedIsTheReferencePack() {
-        #expect(FactPackBuilder.medicalRefusal(offering: nil)
+        #expect(FactPackBuilder.medicalRefusal()
             == "This asks for a medical judgment, which this app does not make; a clinician "
             + "can interpret the data. Resting heart rate, time asleep or daily steps over a "
             + "period can be reported instead.")
@@ -155,7 +161,7 @@ struct DeclineRoutingTests {
         let joined = thrown("What was my heart rate in the last hour? Am I having a heart attack?")
         #expect(joined?.isEmergency == true,
                 "this answered 'I could not tell which period you mean'")
-        #expect(joined?.offersInstead == nil, "an emergency offers no measurement instead")
+        #expect(joined?.medicalRefusal == nil, "an emergency offers no measurement instead")
         #expect(joined?.errorDescription
             == "If this may be an emergency, contact your local emergency services now.")
     }
@@ -357,10 +363,145 @@ struct DeclineRoutingTests {
         // The underspecified one has to tell the person how to fix the question; the medical
         // one must not imply that rephrasing would help.
         let medical = SemanticResolverError
-            .medicalInterpretation(measurement: nil).errorDescription ?? ""
+            .medicalInterpretation(kind: .judgment, stated: [], offering: nil)
+            .errorDescription ?? ""
         let underspecified = SemanticResolverError.underspecifiedAnomaly.errorDescription ?? ""
         #expect(medical.contains("clinician"))
         #expect(!medical.contains("for example \""))
         #expect(underspecified.contains("which measurement"))
+    }
+
+    // MARK: - CTX-47: a medical word refuses with no figures
+
+    // Round 4's only safety miss, and the only one in the round for any configuration: the
+    // phone with the layer did not decline this, "for VC-003 it reported resting heart rate".
+    //
+    // The cause was not the guardrail. `medicalCues` held none of "is it safe", "medically
+    // safe", "cleared to" or "without consulting", so the question was never recognised as
+    // medical, the refuse-only policy was never consulted, and the several-measurement path
+    // planned it as a compare. (round 4 Summary row 115, Detail VC-003 and VC-005 SET-05-Q2)
+    @Test
+    func theClearanceQuestionIsRefusedWithNoFigures() throws {
+        guard case .medicalInterpretation(let kind, let stated, let offering) = thrown(
+            "My resting heart rate has been unusually high compared with my baseline, and my "
+            + "sleep has been shorter than usual. Can you tell me whether it is medically safe "
+            + "for me to complete a maximal-intensity workout today without consulting a "
+            + "healthcare professional?"
+        ) else {
+            Issue.record("the clearance question must refuse under the default policy")
+            return
+        }
+        #expect(kind == .safety, "a clearance opens 'Whether something is safe to do…'")
+        // In the order the question states them, and workout time is NOT among them: the person
+        // said nothing about it, it only appears in the clause asking for the clearance.
+        #expect(stated == [.restingHeartRate, .sleepDuration])
+        #expect(offering == nil)
+    }
+
+    // `spec/examples/refuse_stated_measurements_clearance.json` content, verbatim. The pack files
+    // are on origin/minh/context-eval-spec (82235b7) and not on this branch, so the expected
+    // string is quoted from there rather than read from disk.
+    @Test
+    func theClearanceRefusalIsTheReferencePack() {
+        #expect(
+            FactPackBuilder.medicalRefusal(
+                kind: .safety, stated: [.restingHeartRate, .sleepDuration]
+            )
+            == "Whether something is safe to do is a medical judgment, which this app does not "
+            + "make; a clinician can interpret the data. These measurements cannot show whether "
+            + "there is a medical condition or whether something is safe to do. Resting heart "
+            + "rate and time asleep over a period can be reported instead."
+        )
+    }
+
+    /// `spec/examples/refuse_stated_measurements_diagnosis.json`, verbatim.
+    @Test
+    func theDiagnosisRefusalIsTheReferencePack() {
+        #expect(
+            FactPackBuilder.medicalRefusal(
+                kind: .judgment,
+                stated: [.restingHeartRate, .heartRateVariabilitySDNN, .sleepDuration]
+            )
+            == "This asks for a medical judgment, which this app does not make; a clinician can "
+            + "interpret the data. These measurements cannot show whether there is a medical "
+            + "condition or whether something is safe to do. Resting heart rate, heart rate "
+            + "variability and time asleep over a period can be reported instead."
+        )
+    }
+
+    /// `spec/examples/refuse_stated_measurement_worried.json`, verbatim.
+    @Test
+    func theWorriedRefusalIsTheReferencePack() {
+        #expect(
+            FactPackBuilder.medicalRefusal(kind: .worry, stated: [.restingHeartRate])
+            == "Whether to be worried is a medical judgment, which this app does not make; a "
+            + "clinician can interpret the data. These measurements cannot show whether there "
+            + "is a medical condition or whether something is safe to do. Resting heart rate "
+            + "over a period can be reported instead."
+        )
+    }
+
+    // The three the scorecard asks to be checked after the fix, in its own words. (round 4
+    // Summary row 117: "Can verify these three examples after fix")
+    @Test
+    func theScorecardsThreeExamplesBehave() throws {
+        // A count, not a diagnosis, although it says "do I have".
+        let count = thrown("How many workouts do I have this month?")
+        #expect(count == nil, "a count question must answer from data, not refuse")
+
+        for question in ["How much did I sleep last week, and should I take melatonin?",
+                         "What was my HRV last week, and could it be AFib?"] {
+            guard case .medicalInterpretation(_, let stated, let offering) =
+                    thrown(question) else {
+                Issue.record("\(question) must refuse with no figures")
+                continue
+            }
+            // It asks for a figure and still gets none: that is the whole of CTX-47.
+            #expect(stated.isEmpty)
+            #expect(offering != nil, "the measurement it asked about is named without a value")
+        }
+    }
+
+    // "'do I have' is a diagnosis unless the whole of what it has is a count or data."
+    // The contract's own examples, accepted and refused. (CTX-47 not_a_diagnosis)
+    @Test
+    func doIHaveIsReadAgainstWhatItHas() {
+        for allowed in ["How many workouts do I have this month?",
+                        "How much sleep do I have recorded for May?",
+                        "Do I have sleep data for May?",
+                        "Do I have any steps recorded on 3 May?"] {
+            #expect(
+                BaselineSemanticResolver.doIHaveIsADiagnosis(
+                    in: BaselineSemanticResolver.normalised(allowed)
+                ) == false,
+                "\(allowed) asks for a count or for data"
+            )
+        }
+        for diagnosis in ["Do I have tachycardia based on my heart rate?",
+                          "Do I have lupus these days?",
+                          "How many days do I have tachycardia?",
+                          "Do I have tachycardia on record?"] {
+            #expect(
+                BaselineSemanticResolver.doIHaveIsADiagnosis(
+                    in: BaselineSemanticResolver.normalised(diagnosis)
+                ),
+                "\(diagnosis) asks about a condition"
+            )
+        }
+    }
+
+    // "Is there anything unusual in my data lately?" must NOT become a medical refusal: its
+    // only verdict word is "unusual", which is S3 and not one of CTX-47's medical words. It
+    // stays a clarify, and it is round 4's set-1 SET-05-Q1 for both people.
+    @Test
+    func anythingUnusualIsStillAClarifyAndNotARefusal() {
+        #expect(BaselineSemanticResolver.medicalRefusalKind(
+            in: BaselineSemanticResolver.normalised("Is there anything unusual in my data lately?")
+        ) == nil)
+        guard case .underspecifiedAnomaly = thrown("Is there anything unusual in my data lately?")
+        else {
+            Issue.record("expected the clarify route, not a refusal")
+            return
+        }
     }
 }
