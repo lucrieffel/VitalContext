@@ -75,7 +75,7 @@ stay 11b and 6b wherever they now sit.
 |---|---|---|---|---|
 | Luc | 45 | 13, 27 | — | 11, 11b, 11c, 12, 14, 17, 18, 19, 20, 21, 34, 42, 49 |
 | Database | — | 29 | 22 | — |
-| Minh | 46 | 6b, 8b, 8c, 24, 30, 31 | 7, 8 | 1, 2, 3, 4, 5, 6, 35, 38, 39 |
+| Minh | 46 | 24, 30, 31 | 7, 8, 8c | 1, 2, 3, 4, 5, 6, 6b, 8b, 35, 38, 39 |
 | Minh / team | — | 9, 10 | — | — |
 | Frank / Minh | — | — | — | 32 |
 | Team | — | 10b, 23, 28 | 25, 26, 33, 44, 47 | 36, 37, 43, 50 |
@@ -745,54 +745,6 @@ Neither is checkable from this side.
 
 ---
 
-### 🟡 6b. [Minh] No wording exists for the two sentences a band answer needs
-
-**Resolved 2026-10-30.** CTX-45 ratified both sentences. The labels are what this already used for two bands and now also for three; the gap sentence is the contract's wording with `n_periods_outside` mirrored beside it. Nothing here is mine any more.
-
-Because the contract has no band mode, it has no sentence for either of these, and I had to
-write them:
-
-- **the group labels.** Terciles get "Lowest third", "Middle third", "Highest third" from the
-  reference packs. For named bands I use "Lower group" and "Upper group". The question's own
-  words would read far better — "Nights under 6 hours, …" — but inventing that phrasing from
-  the question text is not something I want to do unilaterally.
-- **the periods in the gap.** "`N` days fell outside both groups and were left out." Stated in
-  limitations, separately from the data-gap sentence, because having no data and being outside
-  the bands the question named are different facts.
-
-### 🟡 8b. [Minh] Calendar periods are approximated as trailing windows
-
-**Implemented 2026-10-30 — and it was a decision, so it is recorded as one.** The team's ruling: a question naming a calendar unit means the calendar unit. "Last week" is the Monday-to-Sunday week before this one, "last month" the calendar month, "last year" the calendar year — which is what the contract said all along (`reference_clock`, R01/R03) and what this resolver approximated.
-
-It is now a run setting with three options per unit, defaulting to the calendar, and **evaluation uses the default**. A counted phrase is untouched: "six months" is still 182 days, because SET-06-Q2 is scored on that. A "past <unit>" phrase is also untouched, which is the one judgement in it worth disagreeing with. Two defects fell out on the way: a named month with an explicit year read the **wrong year** ("in October of 2026" resolved to October 2025), and "last year" abstained rather than resolving.
-
-**The app does not have this yet**, so an app run and a console run now answer the same question about different days. The spec for Luc is `docs/PeriodBasisSpec.md`, with the worked dates, the API, the Settings UI, and what to store with a run. 23 tests in `PeriodBasisTests.swift`.
-
-The contract distinguishes two kinds of period and this resolver only implements one:
-
-| phrase | contract | this resolver |
-|---|---|---|
-| "last week" | `calendarWeek: -1` — Monday to Sunday of the previous week | trailing 7 days |
-| "this week" | `calendarWeek: 0` — Monday to now | trailing 7 days |
-| "last month" | `calendarMonth: -1` — the whole previous month | trailing 30 days |
-| "this month" | `calendarMonth: 0`, partial | trailing 30 days |
-| "the month before" | `calendarMonth: -2` | not recognised |
-
-So "how did I sleep last week", asked on Sunday 20 September, answers about 14-20 September
-rather than 7-13 September. **This is pre-existing** — it is how the resolver has always
-behaved — but it is now the only remaining place where a period is quietly answered as
-something other than what the contract says, since the silent seven-day default is gone.
-
-Implementing them is not hard (`calendar.dateInterval(of: .weekOfYear ...)`) but it changes
-the answer to every question using those phrases, so it is a decision rather than a fix. Three
-of the four relative phrases in the per-person benchmark files say "last week" or "last month".
-
-### 🟡 8c. [Minh] A relative phrase older than about thirteen months is unreachable
-
-`mostRecent(month:day:onOrBefore:)` looks back one year only, so a calendar date more than
-~13 months before the reference day resolves to the wrong year or not at all. Out of scope for
-this dataset (400 days of record) and noted in the source.
-
 ### 🟡 9. [Minh / team] The contract's measure names differ from the app's for five of eleven metrics
 
 `display_conventions.yaml` → `measurement_labels` is the contract's prose vocabulary. The
@@ -928,6 +880,28 @@ baseline arm resolves periods too.
 ---
 
 ## ⚪️ Tidy-up
+
+### ⚪️ 8c. [Minh] A relative phrase older than about thirteen months is unreachable
+
+**Downgraded to tidy-up on 2026-11-15: real, documented, and unreachable with this dataset.**
+`mostRecent(month:day:onOrBefore:)` looks back one year only, so a calendar date more than ~13
+months before the reference day resolves to the wrong year or not at all.
+
+The record is 400 days, so no question can reach past it: the oldest addressable day is 17 August
+2025 and the reference day is 20 September 2026. It is noted in the source at the function. It
+becomes a real bug the day the dataset grows past about thirteen months, and not before — so it
+belongs here rather than in the amber list, and it needs no decision from you at all. I have left
+it rather than fixed it because fixing it means choosing what "last March" means when there are
+two, and that choice has no caller yet.
+
+#### The original item, unchanged
+
+
+`mostRecent(month:day:onOrBefore:)` looks back one year only, so a calendar date more than
+~13 months before the reference day resolves to the wrong year or not at all. Out of scope for
+this dataset (400 days of record) and noted in the source.
+
+---
 
 ### ⚪️ 22. [Database] 0005 DID apply — a later `drop ... cascade` took its views afterwards
 
@@ -1880,6 +1854,111 @@ carries, the other about which METRICS — but they are easy to conflate when re
 
 Either the emit lists are operation-specific and each guard adds its own mirrors (which is what
 I have assumed), or they are closed lists and the examples are invalid. The spec does not say.
+
+---
+
+### ✅ 6b. [Minh] Both band sentences are ratified
+
+**CLOSED.** This was already marked resolved on 2026-10-30 and had simply not been moved out of
+the amber section — the stale-placement problem this whole sweep is about, in miniature.
+
+CTX-45 ratified both. The labels are "Lower group" / "Upper group", and "Middle group" between
+them for three bands, which is what the layer already used. The gap sentence is the contract's
+wording with `n_periods_outside` mirrored beside it — note that the contract's phrasing is "{n}
+{grain}s fell outside **the groups the question names** and were left out", slightly fuller than
+the "fell outside both groups" this item proposed, and the layer renders the contract's. Both are
+pinned in `SpecSentencesTests` (item 30).
+
+The one idea in here that was NOT taken, and I still think rightly: using the question's own
+words as labels — "Nights under 6 hours, …". It would read better and it would mean generating
+prose from the question text, which is the one thing a layer built to stop a model inventing
+wording should not do itself.
+
+#### The original item, unchanged
+
+
+**Resolved 2026-10-30.** CTX-45 ratified both sentences. The labels are what this already used for two bands and now also for three; the gap sentence is the contract's wording with `n_periods_outside` mirrored beside it. Nothing here is mine any more.
+
+Because the contract has no band mode, it has no sentence for either of these, and I had to
+write them:
+
+- **the group labels.** Terciles get "Lowest third", "Middle third", "Highest third" from the
+  reference packs. For named bands I use "Lower group" and "Upper group". The question's own
+  words would read far better — "Nights under 6 hours, …" — but inventing that phrasing from
+  the question text is not something I want to do unilaterally.
+- **the periods in the gap.** "`N` days fell outside both groups and were left out." Stated in
+  limitations, separately from the data-gap sentence, because having no data and being outside
+  the bands the question named are different facts.
+
+---
+
+### ✅ 8b. [Minh] Calendar periods are implemented — and the app already has them, which this item got wrong
+
+**CLOSED on 2026-11-15, and it closes with a correction to my own claim.**
+
+The decision was made and recorded: a question naming a calendar unit means the calendar unit.
+"Last week" is the Monday-to-Sunday week before this one, "last month" the calendar month, "last
+year" the calendar year — which is what the contract said all along (`reference_clock`, R01/R03).
+It is a run setting with three options per unit, defaulting to the calendar, and evaluation uses
+the default. A counted phrase is untouched: "six months" is still 182 days. 23 tests in
+`PeriodBasisTests`.
+
+**Minh ratified the one part that was genuinely open.** `reference_clock.week_start` now reads:
+*"A user setting, Monday or Sunday; Monday by default… Evaluation runs always use Monday, as the
+oracle (R01) and the answer keys do."* One setting, not two, which is what this item asked for.
+
+**The correction.** This item said: *"The app does not have this yet, so an app run and a console
+run now answer the same question about different days."* **That is wrong.** The app calls
+`makeSemanticResolver()` with no arguments (`PipelineRunner.swift:100`), and both that factory and
+the resolver default `periodBasis` to `.evaluation` — the calendar basis. So the app has had
+calendar periods since the day this merged, for free, and the phone and the console answer the
+same question about the same days. What the app lacks is only a Settings UI to CHOOSE a
+non-default basis, which evaluation never does and which is a product nicety rather than a
+results issue.
+
+I have pinned the default rather than leaving it implicit:
+`PeriodBasisTests.aResolverBuiltWithNoArgumentsIsTheEvaluationConfiguration` asserts that a
+resolver built with no arguments has the calendar basis AND the refuse-only guardrail, because
+those two defaults are what the phone arms actually run on.
+
+Worth putting beside item 42, which is the same mechanism with the opposite sign: there, a
+default of `.semantic` on the engine's arm silently mislabelled every C1 run for four rounds. **A
+default that is right rescues a caller who forgot; a default that is wrong hides from them.** Both
+argue for asserting the ones that decide what an experimental arm does, which is now done for
+three of them.
+
+**And one reason this was lower-stakes than it read:** no question in either evaluation file uses
+a calendar phrase at all — they use "28 days", "21 days", "7 days" and "182 days". Exactly one of
+the 24 official questions says "last week", and the console runs those. So even if the app had
+been wrong, rounds 3 and 4 could not have shown it.
+
+#### The original item, unchanged
+
+
+**Implemented 2026-10-30 — and it was a decision, so it is recorded as one.** The team's ruling: a question naming a calendar unit means the calendar unit. "Last week" is the Monday-to-Sunday week before this one, "last month" the calendar month, "last year" the calendar year — which is what the contract said all along (`reference_clock`, R01/R03) and what this resolver approximated.
+
+It is now a run setting with three options per unit, defaulting to the calendar, and **evaluation uses the default**. A counted phrase is untouched: "six months" is still 182 days, because SET-06-Q2 is scored on that. A "past <unit>" phrase is also untouched, which is the one judgement in it worth disagreeing with. Two defects fell out on the way: a named month with an explicit year read the **wrong year** ("in October of 2026" resolved to October 2025), and "last year" abstained rather than resolving.
+
+**The app does not have this yet**, so an app run and a console run now answer the same question about different days. The spec for Luc is `docs/PeriodBasisSpec.md`, with the worked dates, the API, the Settings UI, and what to store with a run. 23 tests in `PeriodBasisTests.swift`.
+
+The contract distinguishes two kinds of period and this resolver only implements one:
+
+| phrase | contract | this resolver |
+|---|---|---|
+| "last week" | `calendarWeek: -1` — Monday to Sunday of the previous week | trailing 7 days |
+| "this week" | `calendarWeek: 0` — Monday to now | trailing 7 days |
+| "last month" | `calendarMonth: -1` — the whole previous month | trailing 30 days |
+| "this month" | `calendarMonth: 0`, partial | trailing 30 days |
+| "the month before" | `calendarMonth: -2` | not recognised |
+
+So "how did I sleep last week", asked on Sunday 20 September, answers about 14-20 September
+rather than 7-13 September. **This is pre-existing** — it is how the resolver has always
+behaved — but it is now the only remaining place where a period is quietly answered as
+something other than what the contract says, since the silent seven-day default is gone.
+
+Implementing them is not hard (`calendar.dateInterval(of: .weekOfYear ...)`) but it changes
+the answer to every question using those phrases, so it is a decision rather than a fix. Three
+of the four relative phrases in the per-person benchmark files say "last week" or "last month".
 
 ---
 

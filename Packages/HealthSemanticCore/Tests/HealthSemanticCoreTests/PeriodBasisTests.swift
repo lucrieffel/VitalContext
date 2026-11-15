@@ -279,4 +279,36 @@ struct PeriodBasisTests {
         #expect(limitations.content.contains(
             "This month is still in progress, so its figures cover only the days so far."))
     }
+
+    // MARK: What a caller that passes nothing gets
+
+    // The app calls `makeSemanticResolver()` with no arguments (`PipelineRunner.swift:100`), so
+    // these defaults are what the phone arms run on — the period basis AND the guardrail. That
+    // makes them load-bearing in a way a default usually is not, and it is worth asserting
+    // rather than assuming:
+    //
+    // Item 8b said "the app does not have this yet, so an app run and a console run now answer
+    // the same question about different days". That was WRONG, and it was mine. The app has
+    // calendar periods because the default is the calendar; what it lacks is only a Settings UI
+    // to choose a different one, which evaluation never does.
+    //
+    // The opposite case is item 42, where a default of `.semantic` on the engine's arm silently
+    // mislabelled every C1 run for four rounds. A default that is right saves a caller who
+    // forgot; a default that is wrong hides from them. Both argue for pinning the ones that
+    // decide what an experimental arm does.
+    @Test
+    func aResolverBuiltWithNoArgumentsIsTheEvaluationConfiguration() throws {
+        // The factory returns `any SemanticResolver`, so the configuration is not observable
+        // from its return type — which is the right shape for swapping the resolver out, and
+        // the reason this needs a downcast to check at all.
+        let resolver = try #require(makeSemanticResolver() as? BaselineSemanticResolver)
+        #expect(resolver.periodBasis.isEvaluationDefault,
+                "the app would answer 'last week' as a trailing 7 days")
+        #expect(resolver.periodBasis.week == .calendarMondayFirst)
+        #expect(resolver.periodBasis.month == .calendar)
+        #expect(resolver.periodBasis.year == .calendar)
+        #expect(resolver.guardrail.isEvaluationDefault,
+                "the app would report figures for a medical judgment")
+        #expect(resolver.guardrail == .refuseOnly)
+    }
 }
