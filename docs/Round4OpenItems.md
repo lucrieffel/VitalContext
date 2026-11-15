@@ -854,20 +854,28 @@ is not the evaluation default, so a non-comparable run cannot reach the shared t
 Once the columns exist that can relax into "pushed and labelled" rather than "not pushed", which
 is the outcome this item wanted.
 
-**What I cannot answer from here, and why it is worth asking rather than assuming.** Neither
-column appears in `backend/migrations/` or `supabase/migrations/` — but **item 22 established
-that those directories do not reflect the live database**: migration 0005 had applied when this
-file said it had not, and two views were missing that no migration mentions. So "not in a
-migration" is not "not in the table". One query settles it:
+**Checked against the live database on 2026-11-15: neither column exists.** Asked rather than
+assumed, because item 22 established that the migration directories do not reflect the live
+table — 0005 had applied when this file insisted it had not, and two views were missing that no
+migration mentions. So "not in a migration" was not evidence. This was:
 
 ```sql
 select column_name from information_schema.columns
  where table_schema = 'public' and table_name = 'query_runs'
    and column_name in ('period_basis', 'guardrail_policy');
+-- no rows
 ```
 
-If either row comes back, that name comes straight out of the strip list and the console starts
-recording it with no migration at all.
+Two things follow. The strip in `push_runs` is **load-bearing**, not a precaution: without it a
+`--push` would name a column that does not exist and fail the whole batch. And the only work left
+in this item is the two `alter table` statements above, which need whoever owns the Supabase
+schema — after which two names leave the strip list and both arms start recording what they ran.
+
+**One more reason to do it before round 5 rather than after.** Round 5 will be the first round
+where `refuse-only` is the contract rather than a local choice, and the first with a
+`report-stated` run worth keeping for comparison against the rounds-2-and-3 keys. If both are
+pushed without the column, the shared table holds two sets of answers to four questions with
+nothing to tell them apart.
 
 #### The original item, unchanged
 
