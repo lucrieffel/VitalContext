@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-bands-sleep-after-steps",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "How long do I sleep on nights after days with at least 8,000 steps, compared with nights after days with fewer than 4,000?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "sleep_duration"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "steps",
+      "buckets": 2,
+      "bands": [
+        {
+          "lower": null,
+          "upper": 4000
+        },
+        {
+          "lower": 8000,
+          "upper": null
+        }
+      ],
+      "lagDays": -1
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 5,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 182 of the 182 nights have both time asleep and steps on the day before.",
+      "values": {
+        "sleep_duration.n_periods": 182,
+        "sleep_duration.n_periods_in_range": 182
+      },
+      "dates": {
+        "sleep_duration.period_from": "2026-03-23",
+        "sleep_duration.period_to": "2026-09-20"
+      },
+      "tokenCount": 31,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Nights were split into groups by steps on the day before. Lower group, 11 to 3,828, 24 nights: time asleep averaged 6h50m a night. Upper group, 8,093 to 11,948, 37 nights: time asleep averaged 7h27m a night. Highest minus lowest: +38m, higher in the highest group. Time asleep on each night is paired with steps on the day before it. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "sleep_duration.bucket1": 409.7583333333334,
+        "sleep_duration.bucket1.n": 24,
+        "steps.bucket1.min": 11.0,
+        "steps.bucket1.max": 3828.0,
+        "sleep_duration.bucket2": 447.3702702702703,
+        "sleep_duration.bucket2.n": 37,
+        "steps.bucket2.min": 8093.0,
+        "steps.bucket2.max": 11948.0,
+        "sleep_duration.delta": 37.6119369369369
+      },
+      "dates": {},
+      "tokenCount": 106,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "121 nights fell outside the groups the question names and were left out.",
+      "values": {
+        "sleep_duration.n_periods_outside": 121
+      },
+      "dates": {},
+      "tokenCount": 18,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 155,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

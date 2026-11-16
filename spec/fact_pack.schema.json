@@ -71,6 +71,10 @@
     "bucket3.n",
     "bucket1.n_in_period",
     "bucket2.n_in_period",
+    "bucket1.n_short",
+    "bucket2.n_short",
+    "bucket3.n_short",
+    "min_per_bucket",
     "src_watch.n_days",
     "src_phone.n_days",
     "src_third_party_app.n_days",
@@ -792,6 +796,14 @@
             "weekdaysWeekends"
           ],
           "description": "Groups by the calendar instead of a grouping metric (CTX-46): weekdays (Monday to Friday) as bucket1 and weekends (Saturday and Sunday) as bucket2, each value by the date it carries. With it, buckets is 2 and metric and bands are absent."
+        },
+        "lagDays": {
+          "type": "integer",
+          "enum": [
+            -1,
+            0
+          ],
+          "description": "The day the grouping metric is read from, relative to the target's day (CTX-49): -1 pairs a night of sleep with the day before it. Absent or 0 otherwise."
         }
       },
       "oneOf": [
@@ -941,7 +953,7 @@
         "values": {
           "type": "object",
           "propertyNames": {
-            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|as_described|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|recorded_zero_days|recorded_positive_days|missing_days|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_periods_outside|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|bucket1\\.n_in_period|bucket2\\.n_in_period|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
+            "pattern": "^(sleep_duration|sleep_efficiency|deep_sleep_minutes|rem_sleep_minutes|sleep_onset_time|sleep_consistency|steps|exercise_minutes|workout_duration|active_energy|walking_distance|heart_rate|resting_heart_rate|hrv_sdnn|respiratory_rate|vo2_max)\\.(current|prior|total|per_day|total_prior|baseline|first|last|min|max|median|p25|p75|threshold|bucket1|bucket2|bucket3|bucket1\\.min|bucket1\\.max|bucket2\\.min|bucket2\\.max|bucket3\\.min|bucket3\\.max|src_watch|src_phone|src_third_party_app|src_user_entered|delta|source_gap|slope|mad|delta_pct|as_described|coverage_pct|coverage_pct_prior|z|n_days|n_days_prior|n_days_in_period|n_days_in_period_prior|n_days_baseline|n_days_qualifying|n_days_empty|recorded_zero_days|recorded_positive_days|missing_days|n_days_empty_all|n_days_empty_metric_only|n_days_single_gaps|n_days_before_record|n_days_partial|n_days_record|n_periods|n_periods_in_range|n_periods_excluded|n_periods_thin|n_periods_outside|n_gap_runs|n_devices|longest_run|current_run|bucket1\\.n|bucket2\\.n|bucket3\\.n|bucket1\\.n_in_period|bucket2\\.n_in_period|bucket1\\.n_short|bucket2\\.n_short|bucket3\\.n_short|min_per_bucket|src_watch\\.n_days|src_phone\\.n_days|src_third_party_app\\.n_days|src_user_entered\\.n_days|gap([1-9]|1[0-9]|20)\\.n_days|day([1-9][0-9]{0,2}))$"
           },
           "additionalProperties": {
             "type": [

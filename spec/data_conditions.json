@@ -473,18 +473,21 @@
       "id": "sleep_night_pairing",
       "dc": [],
       "what": "Sleep belongs to the day it ends, so pairing sleep with a daytime measurement by day pairs each day with the night before it.",
-      "risk": "\"Do I sleep longer on days I exercise more?\" means the night after the active day; answered with the night before, the pattern can reverse. VC-005's time asleep by exercise minutes, by day over 182 days: 7h12m, 7h10m and 7h19m with the night before; 7h05m, 7h20m and 7h11m with the night after.",
+      "risk": "\"Do I sleep longer on days I exercise more?\" does not say which night; answered with the night before, the pattern can reverse. VC-005's time asleep by exercise minutes, by day over 182 days: 7h12m, 7h10m and 7h19m with the night before; 7h05m, 7h20m and 7h11m with the night after.",
       "context": [
-        "a sleep measurement as the result, grouped by a daytime measurement by day: a clarification offering the weekly relationship (event_conditioned)",
+        "a sleep measurement as the result, grouped by a daytime measurement by day with no night named: a clarification offering the nights after days grouped by an amount and the weekly relationship (event_conditioned)",
+        "a sleep measurement on the nights after days grouped by an amount: each night paired with the day before it, and the sleepNightAfter sentence in the stratification section",
         "a sleep measurement grouping a daytime measurement by day: the sleepNightBefore sentence in the stratification section"
       ],
       "rules": [
         "CTX-33",
-        "guards: sleepNightBefore"
+        "CTX-49",
+        "guards: sleepNightBefore, sleepNightAfter"
       ],
       "example_packs": [
         "stratified_rhr_by_sleep_days_tie",
-        "clarify_sleep_on_active_days"
+        "clarify_sleep_on_active_days",
+        "stratified_bands_sleep_after_steps"
       ],
       "evidence": "checked against the data"
     }

@@ -111,6 +111,10 @@ values_mirror_contract:
       bucket3.n:                periods in the highest tercile or a third band
       bucket1.n_in_period:      "day-of-week groups (CTX-46): weekdays (nights ending on one) in the window"
       bucket2.n_in_period:      "day-of-week groups (CTX-46): weekend days (nights ending on one) in the window"
+      bucket1.n_short:          "named bands (CTX-48): periods in the lowest band when it holds fewer than min_per_bucket; mirrored in limitations"
+      bucket2.n_short:          "named bands (CTX-48): as above, for the next band"
+      bucket3.n_short:          "named bands (CTX-48): as above, for a third band"
+      min_per_bucket:           "named bands (CTX-48): the periods a band needs for a figure (CTX-05 min_per_bucket), stated beside a band that has fewer"
       src_watch.n_days:         days the watch wrote a value
       src_phone.n_days:         days the phone wrote a value
       src_third_party_app.n_days: days a third-party app wrote a value
@@ -429,7 +433,8 @@ renderings:
   same_facts: >
     fields and json state every mirrored value and date, rendered exactly as prose renders it (same rounding,
     units and date forms), and the direction word the prose gives. They carry word for word every sentence that
-    states no mirrored figure or date, and every limitations sentence. A null value is "no data". Nothing else is
+    states no mirrored figure or date, and every limitations sentence. A null value is "no data", except a band's null
+    figure under one_sided (CTX-48), which is given in the words of its empty or short sentence. Nothing else is
     added: a label carries no numeral except a mirrored date.
   headings: {primary: Answer, comparison: Comparison, stratification: Groups, coverage: Coverage,
              baseline: Usual level, provenance: Sources, limitations: Limitations}
