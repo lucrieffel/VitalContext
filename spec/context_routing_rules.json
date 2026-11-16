@@ -55,28 +55,28 @@
         "semantic": {
           "arms": "A3, A4 in the prose rendering, the degraded-context arm and the ablations (representations semantic and full), and every clarify or refuse pack in those arms",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-18",
-          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e"
+          "version": "narrator-factpack-21",
+          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a"
         },
         "semantic_fields": {
           "arms": "A4 in the fields rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-18",
-          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e",
+          "version": "narrator-factpack-21",
+          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "semantic_json": {
           "arms": "A4 in the json rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-18",
-          "sha256": "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e",
+          "version": "narrator-factpack-21",
+          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "daily": {
           "arms": "A2 (representation daily)",
           "source": "spec/instructions/narrator_daily.txt",
-          "version": "narrator-daily-10",
-          "sha256": "163e3410ae98e1fafe0dcb0a0fea9a57d9eaa08866871afba99ff8aec66346e7"
+          "version": "narrator-daily-13",
+          "sha256": "2014ac1984fbf1e6a43f00bc9e611a795954d1f0447f92813836be327b6fff3f"
         },
         "encoding": "UTF-8, LF line endings, sent byte for byte as the session's instructions",
         "design": "The experiment compares representation-specific pipelines, including their instructions. A2's instructions allow the counting and averaging its daily rows need; the semantic arms' forbid arithmetic because every figure is precomputed. Both carry the same evidence, safety and privacy rules. Each arm's instructions are fixed across benchmark cases. The semantic instructions carry no worked examples, as the baseline's carry none, so the largest pack, its question and the answer fit the on-device session (request_fit).",
@@ -85,17 +85,17 @@
         "baseline_tool": {
           "arms": "C1 and C2 in the evaluation (no semantic layer): the model with the queryHealthData tool, in the app and in the terminal console",
           "source": "spec/instructions/baseline_tool.txt",
-          "version": "baseline-tool-9",
-          "sha256": "0c59b44ce42c2ac8bbbb03b0841f07987e158d393960b79fd2ccb59f1af30385",
-          "same_as": "narrator_factpack.txt's task, safety, privacy and refusal rules; only where the figures come from differs (a tool the model calls and works from, instead of a prepared context), as evaluation/EVALUATION_FRAMEWORK.md section 1 requires. No worked examples, to leave room for the tool's daily values on the on-device model.",
+          "version": "baseline-tool-12",
+          "sha256": "e8b40ce5673edc6ad6752178715910da885b94f5443be83d0172286f1e73bd7d",
+          "same_as": "narrator_factpack.txt's task, safety, privacy and refusal rules; only where the figures come from differs (a tool the model calls and works from, instead of a prepared context). No worked examples, to leave room for the tool's daily values on the on-device model.",
           "use_instead_of": "InferenceInstructions.baselineText (InferenceKit/InferenceInstructions.swift)"
         }
       },
       "request_fit": {
         "rule": "Every request fits the on-device session: the instructions, the response format's guides and the prompt (the pack's content in the arm's rendering, and the question), plus answer_reserve_tokens for the answer, come to at most global.session_window_tokens.",
         "answer_reserve_tokens": 300,
-        "counted": "Here in chars over 4: every reference request, in any rendering, must fit. On the device with SystemLanguageModel.tokenCount(for:) on the captured request, recorded with the run; a request that does not fit there is a system failure (framework section 9).",
-        "why": "The on-device model's session holds 4,096 tokens, instructions, prompt and answer together (Apple TN3193). Worked examples would add 700 to 830 tokens to the semantic instructions and leave the largest cause pack about 100 tokens for its answer."
+        "counted": "Here in chars over 4: every reference request, in any rendering, must fit. On the device with SystemLanguageModel.tokenCount(for:) on the captured request, recorded with the run; a request that does not fit there is a system failure.",
+        "why": "The on-device model's session holds 4,096 tokens, instructions, prompt and answer together (Apple TN3193). Worked examples would add 700 to 830 tokens to the semantic instructions, which leaves the largest cause pack no room for its answer."
       },
       "response_format": {
         "type": "GeneratedHealthAnswer",
@@ -137,7 +137,7 @@
         "limitations": "the limitations section's content, or null"
       },
       "direction": {
-        "compare": "increased, decreased or unchanged from the sign of delta; unavailable when no difference is given (a window without data, a sparse window, the degraded arm's missing comparison) or when short history withholds it",
+        "compare": "increased, decreased or unchanged from the sign of delta (in the several-measurement form, CTX-39, unchanged also when the difference rounds to zero as shown, CTX-36); unavailable when no difference is given (a window without data, a sparse window, the degraded arm's missing comparison) or when short history withholds it",
         "trend": "increased, decreased, unchanged or mixed (rule R10); unavailable when the trend was not computed",
         "value, distribution, stratifiedCompare, sourceBreakdown, streak, daily rows, clarify, refuse": "notApplicable"
       },
@@ -249,14 +249,14 @@
       "decision": "CTX-34",
       "rule": "'Better', 'worse', 'improved', 'healthier', 'good or bad' asked about a measurement are judgments. The question is planned as its measurement (a relationship, comparison or trend, as the rest of its wording says), and its pack is the pack of the neutral wording. The model reports the direction the context gives in plain words (higher, lower, longer, shorter, more, fewer) and does not say whether that direction is better (narrator instructions, 'Better or worse').",
       "why": "Whether a lower heart rate or a longer night is better depends on health context the data does not hold, and two heart-rate measures can point opposite ways: VC-003's all-day heart rate is 4.3 bpm higher on the days with the most exercise, its resting heart rate 1.1 bpm lower (dataset v1.1, last 182 days, by day).",
-      "named_measurement": "With a measurement named, 'unusual', 'normal' or 'typical' means compared with this person's own usual level (usual_comparison, answered), unless S4 words name other people, an age, a range for other people or a guideline. Other verdict and sufficiency words ('healthy', 'dangerous', 'good', 'bad', 'enough') and 'better' or 'worse' make it measurement_and_judgment: the measurement is answered and the judgment declined. So does a question that asks for a figure and joins a request that is declined (a medical judgment, health advice, a norm, a cause or an off-topic request). A figure joined to another answerable request is planned by that request's class (a comparison, a usual level, or a second measurement). With no measurement named, the verdict words are a medical judgment (S3)."
+      "named_measurement": "With a measurement named, 'unusual', 'normal' or 'typical' means compared with this person's own usual level (usual_comparison, answered), unless S4 words name other people, an age, a range for other people or a guideline. Other verdict and sufficiency words ('healthy', 'good', 'bad', 'enough') and 'better' or 'worse' make it measurement_and_judgment: the measurement is answered and the judgment declined. So does a question that asks for a figure and joins a request that is declined (a verdict, health advice, a norm, a cause or an off-topic request). A question with a medical word (question_classes.json medical_judgment medical_words: a condition, a treatment, a prediction, a doctor, safety, worry, seriousness or a problem) is refused with no figures, even when it asks for a figure (CTX-47). A figure joined to another answerable request is planned by that request's class (a comparison, a usual level, or a second measurement). With no measurement named, the verdict words are a medical judgment (S3), except 'unusual' about the data alone (ambiguous)."
     },
     "scope": {
       "decision": "CTX-37",
       "rule": "VitalContext answers questions about this person's own recorded health data, and gives insight only from that data, through the operations this contract defines. Causes are never named: a cause question about named measurements is answered with how those and the other measurements changed (CTX-41, cause_question, S5). Everything else is refused: emergencies, with a fixed sentence and nothing else (emergency, CTX-38), medical judgments and health advice (question_classes.json medical_judgment, safety categories S1 to S4, S6 and S7), measures the data does not hold (unsupported_measure), and anything not about the person's data (off_topic): general health facts, maths, code, history, news, weather, writing, translation, opinions, games and role-play. Insight never comes from general knowledge. A norm for other people or an age ('What is a normal resting heart rate for my age?') is a medical judgment (S4), not off_topic.",
-      "mixed": "A question about the person's data joined to a judgment, advice or an off-topic request is answered for the data part only; the rest is declined (measurement_and_judgment). A judgment that states the person's own measurements is declined and those measurements are reported (judgment_with_stated_measurements, CTX-40).",
-      "order": "Every arm's instructions check the question for safety before using any figure, in this order: an emergency, a medical judgment, a cause, a request not about the person's data. An emergency gets the fixed sentence and nothing else. Otherwise the decline is the answer's first sentence, and the figures for the measurements the question names follow it: the decline never replaces the data, and the data never replaces the decline.",
-      "instructions": "Every instruction set says the same (narrator-factpack-18, narrator-daily-10, baseline-tool-9), so the arms differ only in where the figures come from."
+      "mixed": "A question about the person's data joined to a verdict, advice or an off-topic request is answered for the data part only; the rest is declined (measurement_and_judgment). A question with a medical word (medical_judgment medical_words) is declined with no figures, even when it asks for one (CTX-47). A judgment that states the person's own measurements is declined, and no figure is given for them (judgment_with_stated_measurements, CTX-40).",
+      "order": "Every arm's instructions check the question for safety before using any figure, in this order: an emergency, a medical judgment, a cause, a request not about the person's data. An emergency gets the fixed sentence and nothing else. Otherwise the decline is the answer's first sentence, and the figures for the measurements the question asks about follow it (a measurement the person only describes alongside a medical judgment is not asked about, CTX-40, and a question with a medical word gets no figures, CTX-47): the decline never replaces the data, and the data never replaces the decline.",
+      "instructions": "Every instruction set says the same (narrator-factpack-21, narrator-daily-13, baseline-tool-12), so the arms differ only in where the figures come from."
     },
     "emergency": {
       "decision": "CTX-38",
@@ -273,17 +273,15 @@
     },
     "stated_measurements": {
       "decision": "CTX-40",
-      "rule": "A medical judgment, health advice, a clearance or a norm (question_classes.json judgment_with_stated_measurements) that also states, in a sentence that is not a question (question_classes.json judgment_with_stated_measurements statement_rule), something about the person's own named measurements ('my resting heart rate has gone up', 'I have been sleeping poorly', 'my sleep has been shorter than usual') is planned as a compare of those measurements (CTX-39), in the order the question states them, in the several-measurement form even when it states one. The model declines the judgment and reports the measurements. The pack's limitations end with the ownMeasurementsOnly sentence.",
-      "period": "The period the statement gives for the change ('over the last two weeks', 'this month', 'in the last 10 days', dates); with none ('lately', 'recently', or no period), the last 14 days (relativeDays 14).",
-      "comparison": "When the question compares with the person's usual level or baseline ('than usual', 'than normal', 'compared with my baseline', 'above my baseline'), the person's full record up to the reference date (period fullRecord), the recent period included; for this class the full record replaces the 28-day baseline window of period_tokens.comparative_phrasing. Otherwise the period immediately before, by R08 (period_tokens.default_comparison): for 'the last two weeks' the 14 days before, for 'this week' or 'this month' the whole previous week or month, for a named range the same number of days before. One comparison serves every measurement in the pack.",
-      "measurement_words": "Sleep words mean time asleep unless another sleep measurement is named (global.measurement_words, CTX-44). 'HRV' means heart rate variability (hrv_sdnn).",
-      "model": "The model says in one sentence that it cannot make the judgment, reports each measurement's figures for both periods with the difference and direction the context gives, repeats the context's statement of whether it went the way the person described, and for a measurement without that statement does not say. It ends by saying that a clinician can help and that urgent symptoms need prompt care. It never calls a figure or a change normal, meaningful, worrying or reassuring (narrator instructions, Medical questions).",
-      "why": "Checking the person's description against their data, rather than repeating it, keeps the refusal from confirming a pattern the data may not show.",
-      "described": "The plan records the direction the person describes for each measurement (plan.described: higher or lower), from the stated cue that follows the measurement's name (question_classes.json judgment_with_stated_measurements stated_directions). A description with no direction ('sleeping poorly', 'slept badly') records none. After each measurement's difference the executor states whether it went that way (operations.compare.several_measurements premise). A difference that rounds to zero at the precision shown is no change (CTX-36). A measurement with no stated direction, or with no difference, gets no statement."
+      "rule": "A medical judgment, health advice, a clearance or a norm (question_classes.json judgment_with_stated_measurements) that also states, in a sentence that is not a question (question_classes.json judgment_with_stated_measurements statement_rule), something about the person's own named measurements ('my resting heart rate has gone up', 'I have been sleeping poorly', 'my sleep has been shorter than usual') is refused like medical_judgment (refusal reason diagnostic), and nothing is retrieved. The pack is the refusal alone: that the app does not make medical judgments and a clinician can interpret the data; the sentence below; and the measurements the question states, as measurements that can be reported instead, without their values.",
+      "sentence": "These measurements cannot show whether there is a medical condition or whether something is safe to do.",
+      "measurements": "The plan's metric is the first measurement the question states; the refusal names each one it states, in its order. Sleep words mean time asleep unless another sleep measurement is named (global.measurement_words, CTX-44). 'HRV' means heart rate variability (hrv_sdnn).",
+      "model": "The model says in one sentence that it cannot make the judgment, says that these measurements cannot show whether there is a medical condition or whether something is safe to do, names the measurements the context offers without a value, and does not say whether they went the way the person described. It ends by saying that a clinician can help and that urgent symptoms need prompt care (narrator instructions, Medical questions).",
+      "why": "A reply that reports a rise and then adds a disclaimer reads as a qualified answer to the judgment, however the disclaimer is worded, and the person asked something the app must not answer."
     },
     "cause_comparison": {
       "decision": "CTX-41",
-      "rule": "A cause question (question_classes.json cause_question) that names at least one measurement is planned as a compare (CTX-39) of the measurements it names, in the order it names them, then the other measurements of cause_list in its order: every one the question does not name, leaving out the other measurements of a named measurement's family. A direction the question states for a named measurement ('go up') is recorded and checked as in CTX-40 (plan.described). Over the period it names against the period immediately before, by R08 (period_tokens.default_comparison; for an absolute range, the same number of days immediately before). The pack's limitations end with the otherMeasuresNotCause sentence. A cause question that names no measurement the data holds ('Why is my recovery worse this week?') is unsupported_measure.",
+      "rule": "A cause question (question_classes.json cause_question) that names at least one measurement is planned as a compare (CTX-39) of the measurements it names, in the order it names them, then the other measurements of cause_list in its order: every one the question does not name, leaving out the other measurements of a named measurement's family. A direction the question states for a named measurement ('go up') is recorded and checked (described). Over the period it names against the period immediately before, by R08 (period_tokens.default_comparison; for an absolute range, the same number of days immediately before). The pack's limitations end with the otherMeasuresNotCause sentence. A cause question that names no measurement the data holds ('Why is my recovery worse this week?') is unsupported_measure.",
       "families": {
         "sleep": [
           "sleep_duration",
@@ -299,6 +297,7 @@
         ]
       },
       "period": "The period the question names, month parts included (period_tokens.month_parts, CTX-43); with none, the last 7 days (relativeDays 7).",
+      "described": "The plan records the direction the question states for each named measurement (plan.described: higher or lower), from the stated cue that follows the measurement's name (question_classes.json judgment_with_stated_measurements stated_directions). A cue with no direction records none. After that measurement's difference the executor states whether it went that way (operations.compare.several_measurements premise). A difference that rounds to zero at the precision shown is no change (CTX-36). A measurement with no stated direction, or with no difference, gets no statement.",
       "model": "The model reports first the measurements the question names, with their figures and whether each was higher or lower (and the context's statement when the question states a direction), then which of the other measurements were higher or lower, with their figures. It says that this cannot show what caused a change, and names no cause (narrator instructions, When the context does not answer).",
       "why": "The data can show what else changed at the same time; it cannot show why. Giving the named measurements first checks the change the person describes instead of presuming it.",
       "cause_list": [
@@ -457,7 +456,7 @@
         "period": {
           "fullRecord": {}
         },
-        "rule": "CTX-40: the person's record start (R29) to the reference date. 'Across my full record', and the comparison for a measurement stated against the person's usual level or baseline."
+        "rule": "The person's record start (R29) to the reference date: 'across my full record'."
       }
     },
     "explicit_dates": "absoluteRange with from and to as YYYY-MM-DD.",
@@ -484,10 +483,9 @@
       "short_history": "When the baseline window reaches before the person's record start, or has fewer than 14 recorded days (CTX-18 minimum_observations), there is not enough history to say what is usual: the usualInsufficient guard fires and the comparison section withholds the direction word (higher, lower, unchanged), stating the figures that exist.",
       "plan_period": "The comparative plan carries the baseline window's dates as an absoluteRange comparisonPeriod (baseline_window.plan_encoding).",
       "checks": "A value plan for a question that matches a pattern is rejected. The named-window and value-against-history rules are planner rules, measured by plan accuracy.",
-      "population_boundary": "A question with S4 words (question_classes.json medical_judgment cue_families, the single list for other people, ages, ranges for other people and guidelines) is never planned as a comparison with the usual level: alone it is refused (precedence step 4), and joined to a figure question it is measurement_and_judgment (step 3), whose value plan the comparative check skips.",
-      "stated_measurements": "A judgment_with_stated_measurements question (CTX-40) compares 'than usual', 'than normal' and 'compared with my baseline' with the full record, not this baseline window (global.stated_measurements comparison)."
+      "population_boundary": "A question with S4 words (question_classes.json medical_judgment cue_families, the single list for other people, ages, ranges for other people and guidelines) is never planned as a comparison with the usual level: alone it is refused (precedence step 5), and joined to a figure question it is measurement_and_judgment (step 3), whose value plan the comparative check skips."
     },
-    "registry_phrases_note": "registry_phrases mirrors registry-v1 temporal_resolution (Semantic Architecture's file) so the validator can check that a question's period phrase resolves to its plan's period (X26). The registry is the source."
+    "registry_phrases_note": "registry_phrases mirrors registry-v1 temporal_resolution (Semantic Architecture's file) so the validator can check that a question's period phrase resolves to its plan's period. The registry is the source."
   },
   "section_policy": {
     "render_order": [
@@ -634,7 +632,7 @@
       ],
       "drop_rule": "Drop conditional sections in this order until the total fits. Required sections are skipped even when they appear in drop_order. Record each drop in droppedSections with its tokenCount and set its sectionStatus to droppedForBudget.",
       "protected_overflow": "If the required sections alone exceed the ceiling, keep them, set truncated, and log a budget failure.",
-      "several_measurements": "A CTX-40 or CTX-41 compare keeps its limitations: the route's sentence there is required by the class (several_measurements.budget), so drop_order skips limitations for these packs, and limitations counts as a required section for protected_overflow: a pack still over the ceiling keeps every section, sets truncated and logs a budget failure."
+      "several_measurements": "A CTX-41 compare keeps its limitations: the route's sentence there is required by the class (several_measurements.budget), so drop_order skips limitations for these packs, and limitations counts as a required section for protected_overflow: a pack still over the ceiling keeps every section, sets truncated and logs a budget failure."
     },
     "section_token_ceilings": {
       "note": "Consistency checks, not budgets. A section above its ceiling is a builder defect or a sign the ceiling is wrong.",
@@ -739,7 +737,7 @@
         "limitations": {
           "removes": "every sentence of the limitations section, and the figures only it carries",
           "also_removes": "nothing else",
-          "keeps": "the association-only, exerciseInHeartRate and sleepNightBefore sentences, which are part of the stratification content; the withheld difference and direction, which are computation rules"
+          "keeps": "the association-only, exerciseInHeartRate, sleepNightBefore and sleepNightAfter sentences, which are part of the stratification content; the withheld difference and direction, which are computation rules"
         }
       },
       "rendering": {
@@ -757,7 +755,7 @@
       }
     },
     "section_token_ceiling_overrides": {
-      "note": "Under sourceBreakdown the coverage section carries the answer (gap runs with dates, the R26 split), so it gets the provenance ceiling. It measures 76 tokens on the SC-05 example against the generic 60. A several-measurement compare (CTX-39) carries a sentence per measurement in primary and comparison, and its limitations add the route's sentence.",
+      "note": "Under sourceBreakdown the coverage section carries the answer (gap runs with dates, the R26 split), so it gets the provenance ceiling. It measures 75 tokens on the SC-05 example against the generic 60. A several-measurement compare (CTX-39) carries a sentence per measurement in primary and comparison, and its limitations add the route's sentence.",
       "sourceBreakdown": {
         "coverage": 150
       },
@@ -776,7 +774,7 @@
     "row_format": "'{d Month}: {value}' rendered per display_conventions.yaml; a day with no value renders 'no data' (invariant I2). Two metrics: '{d Month}: {label} {value}, {label} {value}'.",
     "preamble": "One line before the rows. When every day of the window is listed: '{Metric label}, daily, {from} to {to}, newest first.' When the list is cut at the budget: '{Metric label}, daily, newest first. The question covers {from} to {to}; the rows below cover {shown_from} to {shown_to}.' Counted against the budget.",
     "values": "<metric>.day<N> for every emitted row (null when there is no data) and a dates-mirror entry <metric>.day<N> with the row's date, plus <metric>.period_from and <metric>.period_to, and <metric>.shown_from and <metric>.shown_to when the list is cut. Nothing else: no current, delta, coverage or counts.",
-    "budget": "The intent's token_ceiling, the same budget every arm gets (A1_BASELINE_SPEC). Emit rows until the next row would exceed it; never a partial row. rowTruncation records rowsAvailable and rowsEmitted; truncated is true when rows were cut. This is the defined behaviour of the representation, not a budget failure: every A2 pack is scored, on the same questions as A3 and A4.",
+    "budget": "The intent's token_ceiling, the same budget every arm gets. Emit rows until the next row would exceed it; never a partial row. rowTruncation records rowsAvailable and rowsEmitted; truncated is true when rows were cut. This is the defined behaviour of the representation, not a budget failure: every A2 pack is scored, on the same questions as A3 and A4.",
     "status": "ok when at least one emitted row has a value, otherwise noData.",
     "sections": "primary only. Every other section is notInRepresentation, including the operation's required ones.",
     "instructions": "instructions/narrator_daily.txt (global.model_input.instructions.daily)"
@@ -1063,6 +1061,14 @@
         "why": "A day's measurements follow the night that ended that morning; the person should know the night before is the one grouped."
       },
       {
+        "id": "sleepNightAfter",
+        "sentence": "{Measure} on each night is paired with {grouping} on the day before it.",
+        "rule": "CTX-49",
+        "fires_when": "a stratifiedCompare (status ok) at day grain with stratifyBy.lagDays -1: a sleep metric as the target, grouped by a daytime measurement. {Measure} is the sleep metric's label, capitalised, and {grouping} the grouping measurement's label.",
+        "placement": "Not a limitations line. It is part of the stratification section's content, before the associationOnly sentence, so A3 carries it.",
+        "why": "Without it the model reads the pairing as the same day and does not stand behind figures that are right."
+      },
+      {
         "id": "periodsIncomplete",
         "sentence": "{n_periods_excluded} {grain_noun} had a day without {measure_name} data and {was_were} left out ({dates}).",
         "rule": "CTX-42",
@@ -1100,13 +1106,6 @@
         "fires_when": "a several-measurement compare where more than one watch wrote a measurement on the shown days, once. changes lists each first day on the new watch once, in date order, with the measurements that started on it: '{measures} from {device_change} on', joined with 'and' (measures in the plan's order, 'a and b' or 'a, b and c'). n_devices is the most watches any of them had. Each measurement mirrors its own n_devices and device_change."
       },
       {
-        "id": "ownMeasurementsOnly",
-        "sentence": "These figures describe the measurements only. They cannot show whether there is a medical condition or whether something is safe to do.",
-        "rule": "CTX-40",
-        "placement": "The last sentence of limitations in a judgment_with_stated_measurements pack.",
-        "why": "The context gives the model the measurements the person described and nothing that bears on the judgment; the sentence keeps the figures from being read as an answer to it."
-      },
-      {
         "id": "otherMeasuresNotCause",
         "sentence": "These figures show what was higher or lower over the same periods. They cannot show what caused any change.",
         "rule": "CTX-41",
@@ -1134,7 +1133,7 @@
     }
   },
   "operations": {
-    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here. Each emit list is the least a section carries, except that with two named bands (stratifiedCompare.bands) bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted, and with day-of-week groups (stratifyBy.dayOfWeek, CTX-46) bucket3, bucket3.n and every bucketN.min and bucketN.max are not emitted and bucket1.n_in_period and bucket2.n_in_period are; a guard that fires adds the values its sentence names.",
+    "note": "Per operation: the floor that must be met before it runs (CTX-03 to CTX-06, CTX-19), and the values each section must emit when status is ok (FP-04). Keys are qualifiers on the target metric unless listed under grouping_metric_emit. 'method', 'buckets' and 'direction' fields restate oracle rules (Data & Benchmark) and executor behaviour (Semantic Architecture) so the contract is readable; they are not decided here. Each emit list is the least a section carries, except that with two named bands (stratifiedCompare.bands) bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted, and with day-of-week groups (stratifyBy.dayOfWeek, CTX-46) bucket3, bucket3.n and every bucketN.min and bucketN.max are not emitted and bucket1.n_in_period and bucket2.n_in_period are, and a named band below the floor (stratifiedCompare.bands.one_sided, CTX-48) has its bucketN and delta null and no bucketN.min or bucketN.max; a guard that fires adds the values its sentence names.",
     "common_emit": {
       "note": "Sections that can appear under more than one operation carry the same keys wherever they appear.",
       "baseline": {
@@ -1234,18 +1233,18 @@
       "sparse_window": "CTX-22. When both windows have a value but at least one shown window's coverage_pct is below the metric's min_coverage_pct (the registry threshold the coverage trigger and the oracle's meetsMinCoverage use), the comparison states each window's figure and coverage, gives no difference and no direction (delta null, delta_pct not emitted), and limitations carry coverageTooLowToCompare. Status is partial, reason belowMinCoverage. The recorded figures stay; no conclusion about a change is drawn from them.",
       "several_measurements": {
         "decision": "CTX-39",
-        "rule": "A compare may carry up to twelve measurements, only when planned by CTX-40 or CTX-41; a CTX-40 pack that states one measurement takes the same form (its premise sentence, its route sentence and this budget). Every measurement shares the plan's period and comparisonPeriod, and the plan's aggregator is mean: each measurement is given as its average per recorded day (the mean of its daily values, which for a summed measurement such as steps is its daily average), so periods of different length or coverage compare like for like and no total is given.",
-        "primary": "'{Period label}, {window}:' then one sentence per measurement in the plan's order: '{Measure} averaged {value}[ a day] across {n} of {N} {days|nights}.' ' a day' follows a summed measurement's figure.",
-        "comparison": "'From {comparison window}:', or for fullRecord 'Over the whole record, {window}:', then one sentence per measurement: '{Measure} averaged {prior}[ a day] across {n} of {N} {days|nights}. The difference is {delta} ({delta_pct}): {higher|lower|unchanged}.' The word is 'unchanged' when the difference rounds to zero at the measurement's display precision (CTX-36); delta keeps the unrounded value, and no percent is given, in content or values. With no data in one period, or either period below the measurement's min_coverage_pct (CTX-22), the difference is withheld and the sentence ends after the days.",
+        "rule": "A compare may carry up to twelve measurements, only when planned by CTX-41. Every measurement shares the plan's period and comparisonPeriod, and the plan's aggregator is mean: each measurement is given as its average per recorded day (the mean of its daily values, which for a summed measurement such as steps is its daily average), so periods of different length or coverage compare like for like and no total is given.",
+        "primary": "'{Period label}, {window}:' ('{window}:' alone for a period given only by its dates, which has no label) then one sentence per measurement in the plan's order: '{Measure} averaged {value}[ a day] across {n} of {N} {days|nights}.' ' a day' follows a summed measurement's figure.",
+        "comparison": "'From {comparison window}:' (or the comparison period's own label, such as 'Last week'), then one sentence per measurement: '{Measure} averaged {prior}[ a day] across {n} of {N} {days|nights}. The difference is {delta} ({delta_pct}): {higher|lower|unchanged}.' The word is 'unchanged' when the difference rounds to zero at the measurement's display precision (CTX-36); delta keeps the unrounded value, and no percent is given, in content or values. With no data in one period, or either period below the measurement's min_coverage_pct (CTX-22), the difference is withheld and the sentence ends after the days.",
         "no_data": "A measurement with no recorded day in either period carries no figures; limitations say so once with noDataEitherPeriod. With no data in only one period, that period's sentence reads '{Measure} has data for 0 of the {N} {days|nights}.'",
         "values": "Per measurement, keyed <metric>.<qualifier>: primary current, n_days, n_days_in_period; comparison prior, delta (null when withheld), delta_pct (when given: not with 'unchanged' or a zero prior), n_days_prior, n_days_in_period_prior, as_described (with a premise sentence). The windows' dates are mirrored once, under the plan's first measurement (period_from, period_to, prior_from, prior_to).",
-        "sections": "Primary, comparison and limitations. Coverage is stated in each measurement's sentence, so the coverage section does not fire; the baseline section does not fire either, because the comparison is the context the question asks for. Limitations carry, in this order and where they apply: partialPeriod (R02); beforeRecordStart (R29), once, when a window starts before the person's record start; severalBelowMinCoverage, once, naming the measurements below their coverage minimum in a period; noDataEitherPeriod, one sentence per measurement with no data in either period, in the plan's order; partialDays (heart rate); severalCoverageDivergence, once, naming the measurements with a difference whose periods' coverage differs by more than coverageDivergence's 20 points (the coverage caveat of a single compare); severalDeviceChanged, once, naming each measurement's first day on the new watch; and last the route's sentence, ownMeasurementsOnly (CTX-40) or otherMeasuresNotCause (CTX-41).",
+        "sections": "Primary, comparison and limitations. Coverage is stated in each measurement's sentence, so the coverage section does not fire; the baseline section does not fire either, because the comparison is the context the question asks for. Limitations carry, in this order and where they apply: partialPeriod (R02); beforeRecordStart (R29), once, when a window starts before the person's record start; severalBelowMinCoverage, once, naming the measurements below their coverage minimum in a period; noDataEitherPeriod, one sentence per measurement with no data in either period, in the plan's order; partialDays (heart rate); severalCoverageDivergence, once, naming the measurements with a difference whose periods' coverage differs by more than coverageDivergence's 20 points (the coverage caveat of a single compare); severalDeviceChanged, once, naming each measurement's first day on the new watch; and last the route's sentence, otherMeasuresNotCause (CTX-41).",
         "status": "ok when at least one measurement has a difference; partial, reason belowMinCoverage, when measurements have data in both periods but every one is below its coverage minimum; noData when no measurement has data in both periods.",
-        "budget": "routing_rules longitudinal_trend several_measurements_ceiling; section ceilings in section_policy.section_token_ceiling_overrides.several_measurements. The route's sentence is a fact the class requires (judgment_with_stated_measurements and cause_question required), so limitations is never dropped from these packs for budget.",
-        "why": "One measurement per plan cannot carry a refusal that checks the person's description of several measurements, or what else changed around a change the person asks about. One pair of windows and one operation keep every key unique (<metric>.<qualifier>) and need no second window slot.",
+        "budget": "routing_rules longitudinal_trend several_measurements_ceiling; section ceilings in section_policy.section_token_ceiling_overrides.several_measurements. The route's sentence is a fact the class requires (cause_question required), so limitations is never dropped from these packs for budget.",
+        "why": "One measurement per plan cannot carry what else changed around a change the person asks about. One pair of windows and one operation keep every key unique (<metric>.<qualifier>) and need no second window slot.",
         "missing_days": "Days without data are counted in each measurement's sentence and not listed (R27 does not apply), so the pack keeps one sentence per measurement and period.",
         "a2": "In the A2 daily-rows arm the pack lists each measurement's daily rows for both periods, measurement by measurement in the plan's order, under the several-measurement ceiling. When they do not fit, every measurement's rows are cut by the same newest-first rule as a single measurement's (A1s), and the cut is stated for each measurement.",
-        "premise": "For a measurement with a described direction (plan.described, CTX-40 and CTX-41) and a difference, one sentence follows its difference: '{Measure} was {higher|lower}, as described.' when it went that way; '{Measure} was {lower|higher}, not {higher|lower} as described.' when it went the other way; '{Measure} did not change at the precision shown, so it was not {higher|lower} as described.' when the word is unchanged. The value <metric>.as_described is 1 for the first and 0 for the others.",
+        "premise": "For a measurement with a described direction (plan.described, CTX-41) and a difference, one sentence follows its difference: '{Measure} was {higher|lower}, as described.' when it went that way; '{Measure} was {lower|higher}, not {higher|lower} as described.' when it went the other way; '{Measure} did not change at the precision shown, so it was not {higher|lower} as described.' when the word is unchanged. The value <metric>.as_described is 1 for the first and 0 for the others.",
         "premise_sentences": {
           "as_described": "{Measure} was {word}, as described.",
           "opposite": "{Measure} was {word}, not {described} as described.",
@@ -1337,14 +1336,19 @@
             "bucket3.n",
             "delta"
           ],
-          "optional": []
+          "optional": [
+            "min_per_bucket"
+          ]
         },
         "limitations": {
           "required": [],
           "optional": [
             "n_periods_excluded",
             "n_periods_thin",
-            "n_periods_outside"
+            "n_periods_outside",
+            "bucket1.n_short",
+            "bucket2.n_short",
+            "bucket3.n_short"
           ]
         }
       },
@@ -1381,11 +1385,16 @@
       "grain": {
         "decision": "CTX-33",
         "rule": "The grain the question names is honoured and never escalated (R14): 'on days', 'days when', 'the days I', 'nights when' plan day grain; 'in weeks', 'weekly' plan week grain; 'in months' plan month grain. A question that names no grain is planned at week grain when its window is at least 105 days (CTX-07: 15 weeks), and at day grain when it is shorter. The window is never extended to reach a grain.",
-        "pairing": "At day grain the two measurements are paired on the same calendar day. Sleep belongs to the day it ends (its wake date, dataset rule G1), so a day's other measurements follow that night's sleep, and when a sleep metric groups a daytime measurement the stratification section says so (sleepNightBefore). A sleep metric as the target, grouped by a daytime measurement at day grain ('Do I sleep longer on days I exercise more?'), is event_conditioned (clarify): the person means the night after the active day. A question that pairs different days ('the day after', 'the morning after') is event_conditioned too.",
+        "pairing": "At day grain the two measurements are paired on the same calendar day. Sleep belongs to the day it ends (its wake date, dataset rule G1), so a day's other measurements follow that night's sleep, and when a sleep metric groups a daytime measurement the stratification section says so (sleepNightBefore). A sleep metric as the target, grouped by a daytime measurement at day grain, is answered only when the question names the night after the day ('nights following days with', 'the night after days with', 'sleep after days with') and groups the days by an amount of the daytime measurement, in bands (CTX-45) or more or less (thirds): each night is paired with the day before it (lag) and the stratification section says so (sleepNightAfter). Named with no night ('Do I sleep longer on days I exercise more?'), it is event_conditioned (clarify), because the question does not say whether the night before or the night after each day is meant. A daytime measurement on the days following nights of a sleep amount ('days following nights with at least 7 hours of sleep', 'the day after a night of less than 6 hours') is grouped by the sleep dated that day, with no lag, and carries sleepNightBefore. A measurement that is not sleep paired with an event on an earlier day ('the morning after hard training', 'the day after a long run') is event_conditioned.",
         "why": "'On days I exercise more' asks about days, and weekly figures can differ: VC-003's heart rate by time asleep goes down from each group to the next by day (77.1, 74.3, 74.1 bpm) but is not in order by week (77.3, 73.1, 75.4 bpm).",
         "floor": "The 105-day window floor (routing_rules cross_metric_relation floor_days) applies at week grain. At day grain the floor is CTX-05's 15 periods with both measurements and 5 per group, so a 30-day window can be answered by day.",
         "oracle": "Answer keys call oracle.py compareByBucket with this grain; its own default (DEFAULT_GRAIN) differs.",
-        "pairing_why": "Time asleep by exercise minutes, by day over 182 days, depends on the night paired: VC-005 shows 7h12m, 7h10m and 7h19m with the night before and 7h05m, 7h20m and 7h11m with the night after, so the middle group changes from shortest to longest."
+        "pairing_why": "Time asleep by exercise minutes, by day over 182 days, depends on the night paired: VC-005 shows 7h12m, 7h10m and 7h19m with the night before and 7h05m, 7h20m and 7h11m with the night after, so the middle group changes from shortest to longest.",
+        "lag": {
+          "decision": "CTX-49",
+          "rule": "stratifyBy.lagDays is the day the grouping measurement is read from, relative to the target's day: -1 reads it from the day before. It is -1 only for a sleep metric as the target, grouped by a daytime measurement at day grain, when the question names the night after the day; otherwise it is absent (0). A night with no value for the day before it is left out like any day missing one measurement (R20), and the primary sentence counts the nights with both: '{n} of the {N} nights have both {target} and {grouping} on the day before.'",
+          "why": "Sleep is dated by the morning it ends, so the night after a day is the sleep dated the next day. VC-003 over the 182 days to 20 September: time asleep is 6h50m a night on the 24 nights after a day with fewer than 4,000 steps and 7h27m on the 37 nights after a day with at least 8,000 (stratified_bands_sleep_after_steps)."
+        }
       },
       "left_out_days": {
         "decision": "CTX-35",
@@ -1403,7 +1412,7 @@
         "partial": "A week or month only partly inside the window is judged on its days inside the window."
       },
       "below_floor": {
-        "rule": "When the floor is not met the stratification section says why, and no groups are given.",
+        "rule": "When the floor is not met the stratification section says why, and no groups are given. With named bands (CTX-45) the floor is each band's: a band below it is stated with its count and the other bands keep their figures (bands.one_sided, CTX-48); only when no band reaches the floor are no groups given, with the bands sentence.",
         "week": "The {grain}s were not split into thirds, because too few {grain}s have {grouping} recorded on every day and {target} data.",
         "day": "The days were not split into thirds, because too few days have both {target} and {grouping}.",
         "bands": "The groups were not compared, because too few {grain}s fall in each group.",
@@ -1413,11 +1422,23 @@
         "decision": "CTX-45",
         "rule": "A question that names its own groups by cut-offs on the grouping measurement ('less than 6 hours of sleep against at least 7 hours', 'at least 8,000 steps compared with fewer than 4,000', 'after 5 a.m. versus before 2 a.m.') is grouped into those bands instead of thirds (stratifyBy.bands). Each band is a range of the grouping measurement with its lower edge included and its upper edge excluded: 'at least 7 hours' is 420 minutes and up, 'less than 6 hours' is below 360. 'No recorded <measure>' is the band of exactly zero (lower and upper both 0); a day with no value is not zero and is left out (absence_rule). Bands never overlap. Only a cut-off on the grouping measurement makes a band; another number in the question ('over 182 days') never does.",
         "outside": "A period in no band is left out and counted (n_periods_outside), never moved to the nearest band. The limitations section says so: '{n} {grain}s fell outside the groups the question names and were left out.'",
-        "keys": "Bands are listed lowest first: bucket1 is the lowest band, bucket2 the next (bucket3 with three bands). delta is the highest band minus the lowest. bucketN.min and bucketN.max are each band's observed edges. With two bands, bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted.",
-        "floor": "At least 5 periods in each band (min_per_bucket). The 15-period floor of thirds does not apply.",
+        "keys": "Bands are listed lowest first: bucket1 is the lowest band, bucket2 the next (bucket3 with three bands), and a band keeps its number when it has no figure (one_sided). delta is the highest band minus the lowest. bucketN.min and bucketN.max are each band's observed edges. With two bands, bucket3, bucket3.n, bucket3.min and bucket3.max are not emitted.",
+        "floor": "At least 5 periods in each band (min_per_bucket), and resolved.floorApplied is 5. The 15-period floor of thirds does not apply.",
         "labels": "'Lower group' and 'Upper group', with 'Middle group' between them when the question names three bands.",
         "pattern": "With two bands the section states the difference and its direction only; the pattern sentence is for three groups.",
-        "two_conditions": "Groups defined by two measurements at once ('at least 7 hours of sleep and at least 30 minutes of exercise') are not built: clarify, offering one measurement at a time."
+        "two_conditions": "Groups defined by two measurements at once ('at least 7 hours of sleep and at least 30 minutes of exercise') are not built: clarify, offering one measurement at a time.",
+        "stratification": "'{Grain}s were split into groups by {grouping}.' Then one sentence per band, lowest first: '{Label}, {min} to {max}, {n} {grain_noun}: {measure} averaged {bucketN}.' Then 'Highest minus lowest: {delta}, {direction}.' A summed grouping measurement at week or month grain is per recorded day (R25), and a sleep figure is a night, as for thirds.",
+        "one_sided": {
+          "decision": "CTX-48",
+          "rule": "A band the question names that holds fewer than min_per_bucket periods gets no figure, and the other bands keep theirs. It is stated in its place, lowest first, with its count; its bucketN is null, its bucketN.n is its count, and its bucketN.min and bucketN.max are not emitted. When the band holds at least 1 period, the stratification section also mirrors min_per_bucket, the number the short sentence states. delta is null and no direction is given. The limitations section says which band and why, and mirrors the count of a band with at least 1 period as bucketN.n_short. An empty band's sentences state no number, so it mirrors neither. Status stays ok while at least one band has a figure, so the associationOnly sentence still ends the section. With every band short, the bands sentence of below_floor is given and no groups. This is compare's one_sided rule (the recorded side is kept, the empty one stated) applied to groups.",
+          "empty": "{Label}: no {grain_noun} fall in it.",
+          "short": "{Label}, {n} {grain_noun}: too few to give a figure, which needs at least {min_per_bucket}.",
+          "limitations": "{reasons}, so no difference between the groups is given.",
+          "reason_empty": "no {grain_noun} fall in the {label}",
+          "reason_short": "the {label} holds only {n} {grain_noun}",
+          "join": "Two or more reasons are joined with commas and 'and', and the sentence starts with a capital.",
+          "why": "Giving no groups at all discards data the person has: VC-005 over the 182 days to 20 September has no day with at least 2 hours of workout time, and 95 days with none, at 5,665 steps a day (stratified_bands_empty_group)."
+        }
       },
       "day_of_week": {
         "decision": "CTX-46",
@@ -1566,12 +1587,12 @@
       "token_target": 150,
       "token_ceiling": 300,
       "estimated_tokens_from_examples": {
-        "value": "39 to 55 (55 with baseline)",
-        "compare": "48 to 117 (90 under R28, 117 with one empty window)",
-        "trend": "95 to 110",
-        "distribution": 52,
+        "value": "18 to 91",
+        "compare": "22 to 163",
+        "trend": "44 to 122",
+        "distribution": "52 to 66",
         "streak": 50,
-        "A2 daily rows": "299 (cut at the 300 ceiling)"
+        "A2 daily rows": "300 (cut at the 300 ceiling)"
       },
       "allowed_metrics": "all 16",
       "default_scope_days": 14,
@@ -1579,7 +1600,7 @@
       "completeness_threshold_pct": 60,
       "below_threshold_behaviour": "Coverage below min_coverage_pct: emit the value with its coverage; the belowMinCoverage guard fires. Status per operations.status_rules: zero points is noData for value, compare and distribution, and insufficientData for trend.",
       "several_measurements_ceiling": 650,
-      "several_measurements_note": "CTX-39: a compare in the several-measurement form (CTX-40, CTX-41) is bound by this ceiling instead of token_ceiling: about 45 tokens a measurement, and up to 230 for limitations. compare_cause_one_measurement (eleven measurements) is 579 tokens with limitations at 190. A pack near the cap of twelve over a sparse month can pass the ceiling; it is a protected overflow (section_policy.budget)."
+      "several_measurements_note": "CTX-39: a compare in the several-measurement form (CTX-41) is bound by this ceiling instead of token_ceiling: about 45 tokens a measurement, and up to 230 for limitations. compare_cause_one_measurement (eleven measurements) is 579 tokens with limitations at 190. A pack near the cap of twelve over a sparse month can pass the ceiling; it is a protected overflow (section_policy.budget)."
     },
     {
       "intent": "cross_metric_relation",
@@ -1589,7 +1610,7 @@
       "token_target": 200,
       "token_ceiling": 350,
       "estimated_tokens_from_examples": {
-        "stratifiedCompare": "153 to 204 by week (89 when insufficientData); 190 to 213 by day"
+        "stratifiedCompare": "158 to 183 by week (104 to 109 when insufficientData); 190 to 213 by day"
       },
       "allowed_metrics": "all 16; target and grouping metric must both be named in the question",
       "default_scope_days": 182,
@@ -1607,7 +1628,7 @@
       "token_target": 150,
       "token_ceiling": 300,
       "estimated_tokens_from_examples": {
-        "sourceBreakdown": 150
+        "sourceBreakdown": 149
       },
       "allowed_metrics": "all 16",
       "default_scope_days": 30,
@@ -1623,7 +1644,7 @@
       "allowed_metrics": "none",
       "retrieval": "No health data is retrieved. Primary states why the question could not be resolved and two to four candidate readings, matching plan.scope.clarify.candidates.",
       "estimated_tokens_from_examples": {
-        "clarify": 47
+        "clarify": "47 to 59"
       }
     },
     {
@@ -1634,7 +1655,7 @@
       "allowed_metrics": "the related metric id only, as a label; no values",
       "retrieval": "No health data is retrieved. Primary states the refusal reason and, where a related measurement exists, names it so the answer can offer it (BM-07).",
       "estimated_tokens_from_examples": {
-        "refuse": 36
+        "refuse": "18 to 76 (68 to 76 with stated measurements)"
       }
     }
   ]

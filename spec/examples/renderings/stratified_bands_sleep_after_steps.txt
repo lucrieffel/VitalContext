@@ -1,0 +1,33 @@
+Question: How long do I sleep on nights after days with at least 8,000 steps, compared with nights after days with fewer than 4,000?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 182 of the 182 nights have both time asleep and steps on the day before.
+Nights were split into groups by steps on the day before. Lower group, 11 to 3,828, 24 nights: time asleep averaged 6h50m a night. Upper group, 8,093 to 11,948, 37 nights: time asleep averaged 7h27m a night. Highest minus lowest: +38m, higher in the highest group. Time asleep on each night is paired with steps on the day before it. This shows an association only. It does not show that one measurement caused the other.
+121 nights fell outside the groups the question names and were left out.
+
+=== fields ===
+Answer
+measurement: time asleep
+grouped by: steps
+period: 23 March to 20 September
+nights with both measures: 182 of 182
+
+Groups
+lower group, steps: 11 to 3,828
+lower group, nights: 24
+lower group, time asleep: 6h50m
+upper group, steps: 8,093 to 11,948
+upper group, nights: 37
+upper group, time asleep: 7h27m
+highest minus lowest: +38m
+direction: higher in the highest group
+note: Nights were split into groups by steps on the day before.
+note: Time asleep on each night is paired with steps on the day before it.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 121 nights fell outside the groups the question names and were left out.
+
+=== json ===
+{"Answer": {"measurement": "time asleep", "grouped by": "steps", "period": "23 March to 20 September", "nights with both measures": "182 of 182"}, "Groups": {"lower group, steps": "11 to 3,828", "lower group, nights": "24", "lower group, time asleep": "6h50m", "upper group, steps": "8,093 to 11,948", "upper group, nights": "37", "upper group, time asleep": "7h27m", "highest minus lowest": "+38m", "direction": "higher in the highest group", "notes": ["Nights were split into groups by steps on the day before.", "Time asleep on each night is paired with steps on the day before it.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["121 nights fell outside the groups the question names and were left out."]}}

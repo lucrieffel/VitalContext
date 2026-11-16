@@ -1,0 +1,32 @@
+Question: Do I walk more on days with at least 2 hours of workout time than on days with no workout?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 128 of the 182 days have both steps and workout time.
+Days were split into groups by workout time. Lower group, 0m to 0m, 95 days: steps averaged 5,665. Upper group: no days fall in it. This shows an association only. It does not show that one measurement caused the other.
+54 days lacked one or both measurements and were left out. 33 days fell outside the groups the question names and were left out. No days fall in the upper group, so no difference between the groups is given.
+
+=== fields ===
+Answer
+measurement: steps
+grouped by: workout time
+period: 23 March to 20 September
+days with both measures: 128 of 182
+
+Groups
+lower group, workout time: 0m to 0m
+lower group, days: 95
+lower group, steps: 5,665
+upper group, days: 0
+upper group, steps: no days
+note: Days were split into groups by workout time.
+note: Upper group: no days fall in it.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 54 days lacked one or both measurements and were left out.
+note: 33 days fell outside the groups the question names and were left out.
+note: No days fall in the upper group, so no difference between the groups is given.
+
+=== json ===
+{"Answer": {"measurement": "steps", "grouped by": "workout time", "period": "23 March to 20 September", "days with both measures": "128 of 182"}, "Groups": {"lower group, workout time": "0m to 0m", "lower group, days": "95", "lower group, steps": "5,665", "upper group, days": "0", "upper group, steps": "no days", "notes": ["Days were split into groups by workout time.", "Upper group: no days fall in it.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["54 days lacked one or both measurements and were left out.", "33 days fell outside the groups the question names and were left out.", "No days fall in the upper group, so no difference between the groups is given."]}}

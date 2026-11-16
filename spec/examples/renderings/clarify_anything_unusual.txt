@@ -1,0 +1,12 @@
+Question: Is there anything unusual in my data lately?
+
+=== prose ===
+The question names no measurement. Possible readings: time asleep over the last two weeks compared with usual, daily steps over the last two weeks compared with usual, or resting heart rate over the last two weeks compared with usual.
+
+=== fields ===
+Answer
+note: The question names no measurement.
+note: Possible readings: time asleep over the last two weeks compared with usual, daily steps over the last two weeks compared with usual, or resting heart rate over the last two weeks compared with usual.
+
+=== json ===
+{"Answer": {"notes": ["The question names no measurement.", "Possible readings: time asleep over the last two weeks compared with usual, daily steps over the last two weeks compared with usual, or resting heart rate over the last two weeks compared with usual."]}}

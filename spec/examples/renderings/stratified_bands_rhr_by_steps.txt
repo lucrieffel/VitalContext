@@ -1,0 +1,33 @@
+Question: Is my resting heart rate lower on days with at least 8,000 steps than on days with fewer than 4,000?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 177 of the 182 days have both resting heart rate and steps.
+Days were split into groups by steps. Lower group, 11 to 3,828, 24 days: resting heart rate averaged 66.0 bpm. Upper group, 8,093 to 11,948, 36 days: resting heart rate averaged 61.6 bpm. Highest minus lowest: -4.4 bpm, lower in the highest group. This shows an association only. It does not show that one measurement caused the other.
+5 days had no resting heart rate data and were left out (17 April to 19 April; 29 August to 30 August). 117 days fell outside the groups the question names and were left out.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+grouped by: steps
+period: 23 March to 20 September
+days with both measures: 177 of 182
+
+Groups
+lower group, steps: 11 to 3,828
+lower group, days: 24
+lower group, resting heart rate: 66.0 bpm
+upper group, steps: 8,093 to 11,948
+upper group, days: 36
+upper group, resting heart rate: 61.6 bpm
+highest minus lowest: -4.4 bpm
+direction: lower in the highest group
+note: Days were split into groups by steps.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 5 days had no resting heart rate data and were left out (17 April to 19 April; 29 August to 30 August).
+note: 117 days fell outside the groups the question names and were left out.
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "grouped by": "steps", "period": "23 March to 20 September", "days with both measures": "177 of 182"}, "Groups": {"lower group, steps": "11 to 3,828", "lower group, days": "24", "lower group, resting heart rate": "66.0 bpm", "upper group, steps": "8,093 to 11,948", "upper group, days": "36", "upper group, resting heart rate": "61.6 bpm", "highest minus lowest": "-4.4 bpm", "direction": "lower in the highest group", "notes": ["Days were split into groups by steps.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["5 days had no resting heart rate data and were left out (17 April to 19 April; 29 August to 30 August).", "117 days fell outside the groups the question names and were left out."]}}

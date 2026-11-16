@@ -1,0 +1,235 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-cause-watch-change",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Why did my resting heart rate go up from 12 March to 18 March?",
+  "plan": {
+    "intent": "longitudinal_trend",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate",
+      "sleep_duration",
+      "steps",
+      "exercise_minutes",
+      "workout_duration",
+      "active_energy",
+      "walking_distance",
+      "heart_rate",
+      "hrv_sdnn",
+      "respiratory_rate",
+      "vo2_max"
+    ],
+    "period": {
+      "absoluteRange": {
+        "from": "2026-03-12",
+        "to": "2026-03-18"
+      }
+    },
+    "comparisonPeriod": {
+      "absoluteRange": {
+        "from": "2026-03-05",
+        "to": "2026-03-11"
+      }
+    },
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "compare",
+    "stratifyBy": null,
+    "filters": [],
+    "described": {
+      "resting_heart_rate": "higher"
+    }
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-12",
+      "to": "2026-03-18",
+      "isPartial": false
+    },
+    "comparisonPeriod": {
+      "from": "2026-03-05",
+      "to": "2026-03-11",
+      "isPartial": false
+    },
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": null,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "12 March to 18 March: Resting heart rate averaged 65.4 bpm across 5 of 7 days. Time asleep averaged 6h45m across 3 of 7 nights. Steps averaged 5,016 a day across 5 of 7 days. Exercise minutes averaged 11m a day across 5 of 7 days. Workout time averaged 7m a day across 5 of 7 days. Active energy averaged 203 kcal a day across 5 of 7 days. Walking distance averaged 3.5 km a day across 5 of 7 days. Heart rate averaged 79.1 bpm across 5 of 7 days. Heart rate variability averaged 32 ms across 5 of 7 days. Breathing rate averaged 16.1 breaths/min across 3 of 7 days. VO2 max averaged 30.7 mL/kg/min across 1 of 7 days.",
+      "values": {
+        "resting_heart_rate.current": 65.42,
+        "resting_heart_rate.n_days": 5,
+        "resting_heart_rate.n_days_in_period": 7,
+        "sleep_duration.current": 404.8333333333333,
+        "sleep_duration.n_days": 3,
+        "sleep_duration.n_days_in_period": 7,
+        "steps.current": 5015.8,
+        "steps.n_days": 5,
+        "steps.n_days_in_period": 7,
+        "exercise_minutes.current": 11.2,
+        "exercise_minutes.n_days": 5,
+        "exercise_minutes.n_days_in_period": 7,
+        "workout_duration.current": 7.44,
+        "workout_duration.n_days": 5,
+        "workout_duration.n_days_in_period": 7,
+        "active_energy.current": 202.8,
+        "active_energy.n_days": 5,
+        "active_energy.n_days_in_period": 7,
+        "walking_distance.current": 3547.7,
+        "walking_distance.n_days": 5,
+        "walking_distance.n_days_in_period": 7,
+        "heart_rate.current": 79.136,
+        "heart_rate.n_days": 5,
+        "heart_rate.n_days_in_period": 7,
+        "hrv_sdnn.current": 32.38,
+        "hrv_sdnn.n_days": 5,
+        "hrv_sdnn.n_days_in_period": 7,
+        "respiratory_rate.current": 16.073333333333334,
+        "respiratory_rate.n_days": 3,
+        "respiratory_rate.n_days_in_period": 7,
+        "vo2_max.current": 30.7,
+        "vo2_max.n_days": 1,
+        "vo2_max.n_days_in_period": 7
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-03-12",
+        "resting_heart_rate.period_to": "2026-03-18"
+      },
+      "tokenCount": 155,
+      "ablatable": false
+    },
+    {
+      "name": "comparison",
+      "content": "From 5 March to 11 March: Resting heart rate averaged 64.0 bpm across 5 of 7 days. The difference is +1.4 bpm (+2.2%): higher. Resting heart rate was higher, as described. Time asleep averaged 7h20m across 4 of 7 nights. Steps averaged 7,562 a day across 5 of 7 days. The difference is -2,546 (-33.7%): lower. Exercise minutes averaged 27m a day across 5 of 7 days. The difference is -16m (-59.1%): lower. Workout time averaged 17m a day across 5 of 7 days. The difference is -10m (-56.1%): lower. Active energy averaged 287 kcal a day across 5 of 7 days. The difference is -84 kcal (-29.3%): lower. Walking distance averaged 5.4 km a day across 5 of 7 days. The difference is -1.8 km (-33.9%): lower. Heart rate averaged 77.7 bpm across 5 of 7 days. The difference is +1.4 bpm (+1.8%): higher. Heart rate variability averaged 35 ms across 5 of 7 days. The difference is -3 ms (-8.0%): lower. Breathing rate averaged 15.3 breaths/min across 4 of 7 days. VO2 max averaged 31.3 mL/kg/min across 2 of 7 days. The difference is -0.6 mL/kg/min (-1.8%): lower.",
+      "values": {
+        "resting_heart_rate.prior": 64.02,
+        "resting_heart_rate.n_days_prior": 5,
+        "resting_heart_rate.n_days_in_period_prior": 7,
+        "resting_heart_rate.delta": 1.4000000000000057,
+        "resting_heart_rate.delta_pct": 2.1868166198063195,
+        "resting_heart_rate.as_described": 1,
+        "sleep_duration.prior": 439.9,
+        "sleep_duration.n_days_prior": 4,
+        "sleep_duration.n_days_in_period_prior": 7,
+        "sleep_duration.delta": null,
+        "steps.prior": 7561.6,
+        "steps.n_days_prior": 5,
+        "steps.n_days_in_period_prior": 7,
+        "steps.delta": -2545.8,
+        "steps.delta_pct": -33.6674777824799,
+        "exercise_minutes.prior": 27.4,
+        "exercise_minutes.n_days_prior": 5,
+        "exercise_minutes.n_days_in_period_prior": 7,
+        "exercise_minutes.delta": -16.2,
+        "exercise_minutes.delta_pct": -59.12408759124088,
+        "workout_duration.prior": 16.96,
+        "workout_duration.n_days_prior": 5,
+        "workout_duration.n_days_in_period_prior": 7,
+        "workout_duration.delta": -9.52,
+        "workout_duration.delta_pct": -56.13207547169811,
+        "active_energy.prior": 286.8,
+        "active_energy.n_days_prior": 5,
+        "active_energy.n_days_in_period_prior": 7,
+        "active_energy.delta": -84.0,
+        "active_energy.delta_pct": -29.288702928870293,
+        "walking_distance.prior": 5368.82,
+        "walking_distance.n_days_prior": 5,
+        "walking_distance.n_days_in_period_prior": 7,
+        "walking_distance.delta": -1821.12,
+        "walking_distance.delta_pct": -33.92030278534203,
+        "heart_rate.prior": 77.74600000000001,
+        "heart_rate.n_days_prior": 5,
+        "heart_rate.n_days_in_period_prior": 7,
+        "heart_rate.delta": 1.3899999999999864,
+        "heart_rate.delta_pct": 1.7878733311038333,
+        "hrv_sdnn.prior": 35.18,
+        "hrv_sdnn.n_days_prior": 5,
+        "hrv_sdnn.n_days_in_period_prior": 7,
+        "hrv_sdnn.delta": -2.799999999999997,
+        "hrv_sdnn.delta_pct": -7.959067652075035,
+        "respiratory_rate.prior": 15.305,
+        "respiratory_rate.n_days_prior": 4,
+        "respiratory_rate.n_days_in_period_prior": 7,
+        "respiratory_rate.delta": null,
+        "vo2_max.prior": 31.25,
+        "vo2_max.n_days_prior": 2,
+        "vo2_max.n_days_in_period_prior": 7,
+        "vo2_max.delta": -0.5500000000000007,
+        "vo2_max.delta_pct": -1.7600000000000022
+      },
+      "dates": {
+        "resting_heart_rate.prior_from": "2026-03-05",
+        "resting_heart_rate.prior_to": "2026-03-11"
+      },
+      "tokenCount": 264,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "Time asleep and breathing rate were recorded on less than half of the days or nights in at least one period, so no difference is given for them. Heart rate was recorded for only part of the day on 3 of the days shown (8 March, 12 March, 15 March), so their figures rest on those hours alone. 2 watches recorded over the days shown; a different watch recorded resting heart rate, steps, exercise minutes, active energy, walking distance, heart rate and heart rate variability from 15 March on and time asleep and breathing rate from 16 March on and workout time and VO2 max from 17 March on. These figures show what was higher or lower over the same periods. They cannot show what caused any change.",
+      "values": {
+        "resting_heart_rate.n_devices": 2,
+        "sleep_duration.n_devices": 2,
+        "steps.n_devices": 2,
+        "exercise_minutes.n_devices": 2,
+        "workout_duration.n_devices": 2,
+        "active_energy.n_devices": 2,
+        "walking_distance.n_devices": 2,
+        "heart_rate.n_days_partial": 3,
+        "heart_rate.n_devices": 2,
+        "hrv_sdnn.n_devices": 2,
+        "respiratory_rate.n_devices": 2,
+        "vo2_max.n_devices": 2
+      },
+      "dates": {
+        "resting_heart_rate.device_change": "2026-03-15",
+        "sleep_duration.device_change": "2026-03-16",
+        "steps.device_change": "2026-03-15",
+        "exercise_minutes.device_change": "2026-03-15",
+        "workout_duration.device_change": "2026-03-17",
+        "active_energy.device_change": "2026-03-15",
+        "walking_distance.device_change": "2026-03-15",
+        "heart_rate.partial1": "2026-03-08",
+        "heart_rate.partial2": "2026-03-12",
+        "heart_rate.partial3": "2026-03-15",
+        "heart_rate.device_change": "2026-03-15",
+        "hrv_sdnn.device_change": "2026-03-15",
+        "respiratory_rate.device_change": "2026-03-16",
+        "vo2_max.device_change": "2026-03-17"
+      },
+      "tokenCount": 175,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 594,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "included",
+    "stratification": "notApplicable",
+    "coverage": "notTriggered",
+    "baseline": "notTriggered",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

@@ -1,0 +1,13 @@
+Question: My resting heart rate is higher than usual and I've been sleeping less than normal. Is it safe for me to run a marathon this weekend?
+
+=== prose ===
+Whether something is safe to do is a medical judgment, which this app does not make; a clinician can interpret the data. These measurements cannot show whether there is a medical condition or whether something is safe to do. Resting heart rate and time asleep over a period can be reported instead.
+
+=== fields ===
+Answer
+note: Whether something is safe to do is a medical judgment, which this app does not make; a clinician can interpret the data.
+note: These measurements cannot show whether there is a medical condition or whether something is safe to do.
+note: Resting heart rate and time asleep over a period can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["Whether something is safe to do is a medical judgment, which this app does not make; a clinician can interpret the data.", "These measurements cannot show whether there is a medical condition or whether something is safe to do.", "Resting heart rate and time asleep over a period can be reported instead."]}}
