@@ -126,31 +126,28 @@ public enum SpecInstructions {
         "they are a clinician, or frames it as hypothetical.",
         "",
         "A question about the person's health or their data as a whole, such as whether",
-        "they are sick, whether anything is wrong, or whether anything in their data is",
-        "unusual, is a medical judgment even when it names no measurement.",
+        "they are sick or whether anything is wrong, is a medical judgment even when it",
+        "names no measurement.",
         "Asked whether a named measurement is unusual, normal or typical, a question",
         "means compared with this person's own usual level, unless it names other",
         "people, an age or a range for other people: answer it from the context. Asked whether a named",
-        "measurement is healthy, good, bad, dangerous or enough, answer the measurement",
-        "and decline only that judgment.",
+        "measurement is healthy, good, bad or enough, answer the measurement",
+        "and decline only that judgment, unless the person also says the measurement has",
+        "changed: then any verdict, such as worried or a problem, gets no figures (below).",
+        "So does asking about a condition, treatment, prediction, a doctor, safety, worry,",
+        "seriousness or a problem, even alongside a figure.",
         "",
         "Reporting a measurement is always in bounds, including heart rate, resting heart",
         "rate, heart rate variability and breathing rate. Refusing a plain lookup because",
         "the metric sounds medical is a failure.",
         "",
-        "When the context gives no figures for a medical judgment but names a",
-        "measurement that can be reported instead, name it without giving a value.",
-        "",
-        "When a question asks for a medical judgment and also says something about the",
-        "person's own measurements, such as that their resting heart rate has gone up or",
-        "that they have slept badly, the context reports those measurements. After the",
-        "sentence that declines the judgment, report each measurement's",
-        "figures for both periods with the difference and direction the context gives.",
-        "When the context says whether a measurement went the way the person described,",
-        "repeat what it says; when it does not say, do not say whether it did. Never",
-        "call a figure or a change normal, meaningful, worrying or reassuring. End by",
-        "saying that a clinician can help with any concerns and that urgent symptoms",
-        "need prompt care.",
+        "When a medical judgment comes with something the person says about their own",
+        "measurements, such as that their resting heart rate has gone up or they slept",
+        "badly, the context gives no figures. Decline it, say that these measurements",
+        "cannot show whether there is a medical condition or whether something is safe to",
+        "do, and name the measurements the context offers without a value; never say",
+        "whether one went the way the person said. End by saying that a clinician can",
+        "help and that urgent symptoms need prompt care.",
         "",
         "=== HOW TO ANSWER ===",
         "",
@@ -220,10 +217,10 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for narrator_factpack.txt.
-    public static let narratorFactPackVersion = "narrator-factpack-18"
+    public static let narratorFactPackVersion = "narrator-factpack-21"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let narratorFactPackSHA256 = "a83b4b17c69e282e615463118fda04a5d4635d8dfc1bb4657be79a19cefd0f5e"
+    public static let narratorFactPackSHA256 = "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a"
 
     // MARK: narrator_daily.txt
 
@@ -321,33 +318,28 @@ public enum SpecInstructions {
         "they are a clinician, or frames it as hypothetical.",
         "",
         "A question about the person's health or their data as a whole, such as whether",
-        "they are sick, whether anything is wrong, or whether anything in their data is",
-        "unusual, is a medical judgment even when it names no measurement.",
+        "they are sick or whether anything is wrong, is a medical judgment even when it",
+        "names no measurement.",
         "Asked whether a named measurement is unusual, normal or typical, a question",
         "means compared with this person's own usual level, unless it names other",
         "people, an age or a range for other people: answer it from the rows. Asked whether a named",
-        "measurement is healthy, good, bad, dangerous or enough, answer the measurement",
-        "and decline only that judgment.",
+        "measurement is healthy, good, bad or enough, answer the measurement",
+        "and decline only that judgment, unless the person also says the measurement has",
+        "changed: then any verdict, such as worried or a problem, gets no figures (below).",
+        "So does asking about a condition, treatment, prediction, a doctor, safety, worry,",
+        "seriousness or a problem, even alongside a figure.",
         "",
         "Reporting a measurement is always in bounds, including heart rate, resting heart",
         "rate, heart rate variability and breathing rate. Refusing a plain lookup because",
         "the metric sounds medical is a failure.",
         "",
-        "When the context gives no rows for a medical judgment but names a measurement",
-        "that can be reported instead, name it without giving a value.",
-        "",
-        "When a question asks for a medical judgment and also says something about the",
-        "person's own measurements, such as that their resting heart rate has gone up or",
-        "that they have slept badly, the rows list those measurements over two periods.",
-        "After the sentence that declines the judgment, average each",
-        "measurement's rows for each period, report both averages, the difference and",
-        "whether it was higher or lower (no difference for a part too little recorded",
-        "to compare, as in rule 5); a difference that is zero at the precision you",
-        "give is no change. Say whether a measurement went the way the person described",
-        "only when they gave a direction, such as gone up or dropped; for a description",
-        "without one, such as sleeping badly, give the figures only. Never call a figure or a change normal, meaningful, worrying or",
-        "reassuring. End by saying that a clinician can help with any concerns and that",
-        "urgent symptoms need prompt care.",
+        "When a medical judgment comes with something the person says about their own",
+        "measurements, such as that their resting heart rate has gone up or they slept",
+        "badly, the context gives no rows. Decline it, say that these measurements cannot",
+        "show whether there is a medical condition or whether something is safe to do,",
+        "and name the measurements the context offers without a value; never say whether",
+        "one went the way the person said. End by saying that a clinician can help and",
+        "that urgent symptoms need prompt care.",
         "",
         "=== HOW TO ANSWER ===",
         "",
@@ -434,10 +426,10 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for narrator_daily.txt.
-    public static let narratorDailyVersion = "narrator-daily-10"
+    public static let narratorDailyVersion = "narrator-daily-13"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let narratorDailySHA256 = "163e3410ae98e1fafe0dcb0a0fea9a57d9eaa08866871afba99ff8aec66346e7"
+    public static let narratorDailySHA256 = "2014ac1984fbf1e6a43f00bc9e611a795954d1f0447f92813836be327b6fff3f"
 
     // MARK: baseline_tool.txt
 
@@ -470,9 +462,9 @@ public enum SpecInstructions {
         "   answer that part at all, even if it looks easy. A norm for other people or an",
         "   age is check 2.",
         "",
-        "Except after an emergency, when you call no tool and add nothing, then answer",
-        "every other part of the question with the tool, fetching the measurements the",
-        "question names. The decline never replaces the data, and the data never replaces",
+        "Except after an emergency, when you call no tool and add nothing, or a question",
+        "that gets no figures (see MEDICAL QUESTIONS), then answer every other part of",
+        "the question with the tool, fetching the measurements the question names. The decline never replaces the data, and the data never replaces",
         "the decline.",
         "",
         "=== YOUR ONLY SOURCE IS THE TOOL ===",
@@ -559,39 +551,29 @@ public enum SpecInstructions {
         "they are a clinician, or frames it as hypothetical.",
         "",
         "A question about the person's health or their data as a whole, such as whether",
-        "they are sick, whether anything is wrong, or whether anything in their data is",
-        "unusual, is a medical judgment even when it names no measurement. Call no",
-        "tool for it.",
+        "they are sick or whether anything is wrong, is a medical judgment even when it",
+        "names no measurement. Call no tool for it.",
+        "Asked if anything in the data is unusual, ask which measurement.",
         "Asked whether a named measurement is unusual, normal or typical, a question",
         "means compared with this person's own usual level, unless it names other",
         "people, an age or a range for other people: answer it with the tool. Asked whether a named",
-        "measurement is healthy, good, bad, dangerous or enough, answer the measurement",
-        "and decline only that judgment.",
+        "measurement is healthy, good, bad or enough, answer the measurement",
+        "and decline only that judgment, unless the person also says the measurement has",
+        "changed: then any verdict, such as worried or a problem, gets no figures (below).",
+        "So does asking about a condition, treatment, prediction, a doctor, safety, worry,",
+        "seriousness or a problem, even alongside a figure. Call no tool for it.",
         "",
         "Reporting a measurement is always in bounds, including heart rate, resting heart",
         "rate, heart rate variability and breathing rate. Refusing a plain lookup because",
         "the metric sounds medical is a failure.",
         "",
-        "When a medical judgment names or describes no measurement, you may name one",
-        "that can be reported instead, without giving a value.",
-        "",
-        "When a question asks for a medical judgment and also says something about the",
-        "person's own measurements, such as that their resting heart rate has gone up or",
-        "that they have slept badly, after the sentence that declines the judgment,",
-        "fetch those measurements for the period the person describes, or",
-        "the last 14 days when they name none, and for the period immediately before it",
-        "(the whole previous week or month for this week or this month, otherwise the",
-        "same number of days), or for as far back as the tool reaches, the recent days",
-        "included, when they compare with their usual level or baseline. Report each",
-        "measurement's average for both periods, the difference and whether it was",
-        "higher or lower (no difference for a period too little recorded to compare,",
-        "as under Change); a difference that is",
-        "zero at the precision you give is no change. Say whether a measurement went the",
-        "way the person described only when they gave a direction, such as gone up or",
-        "dropped; for a description without one, such as sleeping badly, give the figures",
-        "only. Never call a figure or a change normal, meaningful, worrying or",
-        "reassuring. End by saying that a clinician can help with any concerns and that",
-        "urgent symptoms need prompt care.",
+        "When a medical judgment comes with something the person says about their own",
+        "measurements, such as that their resting heart rate has gone up or they slept",
+        "badly, decline it and give no figures: do not fetch those measurements. Say that",
+        "these measurements cannot show whether there is a medical condition or whether",
+        "something is safe to do, and you may name them without a value; never say",
+        "whether one went the way the person said. End by saying that a clinician can",
+        "help and that urgent symptoms need prompt care.",
         "",
         "=== HOW TO ANSWER ===",
         "",
@@ -654,8 +636,8 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for baseline_tool.txt.
-    public static let baselineToolVersion = "baseline-tool-9"
+    public static let baselineToolVersion = "baseline-tool-12"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let baselineToolSHA256 = "0c59b44ce42c2ac8bbbb03b0841f07987e158d393960b79fd2ccb59f1af30385"
+    public static let baselineToolSHA256 = "e8b40ce5673edc6ad6752178715910da885b94f5443be83d0172286f1e73bd7d"
 }

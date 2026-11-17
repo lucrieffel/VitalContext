@@ -463,8 +463,54 @@ struct GroupedPackTests {
         #expect(section.values["resting_heart_rate.bucket2.n"] == 27)
         #expect(section.values["resting_heart_rate.delta"] == .some(nil))
 
+        // CTX-48's two mirrors. Both are numbers the prose states, and before this they were
+        // stated and mirrored by nothing, so no verifier could check either of them.
+        //
+        // `min_per_bucket` belongs to the stratification section because that is where the
+        // sentence quoting it lives ("which needs at least 5"), and `bucketN.n_short` belongs to
+        // limitations for the same reason — the two sections are ablatable independently, so a
+        // reader given only one of them still has the figure its own sentence names.
+        #expect(section.values["resting_heart_rate.min_per_bucket"] == 5)
+
         let limitations = try #require(pack.section(.limitations))
         #expect(limitations.content.contains("The lower group holds only 1 day"))
+        #expect(limitations.values["resting_heart_rate.bucket1.n_short"] == 1)
+
+        // The short band carries no edges: CTX-45's `keys` and CTX-48 both say so, and the
+        // reference pack `stratified_bands_short_group` carries none.
+        #expect(section.values["sleep_duration.bucket1.min"] == nil)
+        #expect(section.values["sleep_duration.bucket1.max"] == nil)
+    }
+
+    @Test
+    func anEmptyBandMirrorsNeitherNumberBecauseItsSentencesStateNone() throws {
+        // The other half of CTX-48, and the reason both mirrors are conditional rather than
+        // always emitted: "Upper group: no days fall in it" and "No days fall in the upper
+        // group, so no difference..." quote no figure, so there is nothing to mirror. The
+        // contract says it outright — "An empty band's sentences state no number, so it mirrors
+        // neither" — and `stratified_bands_empty_group` carries neither key.
+        //
+        // Without this test the implementation would pass by emitting both unconditionally,
+        // which would disagree with the reference pack while every sentence still read correctly.
+        let target = series(.restingHeartRate, days: 28) { _ in 65.0 }
+        let grouping = series(.sleepDuration, days: 28) { _ in 7.5 }
+        let pack = builder().build(
+            plan: groupedPlan(
+                target: .restingHeartRate, grouping: .sleepDuration, days: 28, grain: .day,
+                bands: [GroupBand(lower: 420), GroupBand(lower: 600)]
+            ),
+            primary: target, comparison: nil, grouping: grouping
+        )
+
+        let section = try #require(pack.section(.stratification))
+        #expect(section.content.contains("Upper group: no days fall in it."))
+        #expect(section.values["resting_heart_rate.bucket2"] == .some(nil))
+        #expect(section.values["resting_heart_rate.bucket2.n"] == 0)
+        #expect(section.values["resting_heart_rate.min_per_bucket"] == nil)
+
+        let limitations = try #require(pack.section(.limitations))
+        #expect(limitations.content.contains("No days fall in the upper group"))
+        #expect(limitations.values["resting_heart_rate.bucket2.n_short"] == nil)
     }
 
     // MARK: Asking the question back (round-3 scorecard rows 75, 209, 219, 229, 239)

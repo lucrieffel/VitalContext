@@ -187,31 +187,42 @@ struct SpecSentencesTests {
         #expect(note.contains("a guard that fires adds the values its sentence names"))
     }
 
-    // MARK: The one place the contract and the layer DISAGREE, pinned so it cannot be forgotten
+    // MARK: Two disagreements the contract RESOLVED, inverted so the resolution is pinned too
 
     @Test
-    func theContractStillSaysNoGroupsBelowTheFloorAndTheLayerGivesTheRecordedOne() throws {
-        // `below_floor.rule` reads "When the floor is not met the stratification section says
-        // why, and no groups are given." The layer gives the group that DOES clear the floor,
-        // states the short one with its count, and withholds only the difference.
+    func theContractNowKeepsTheOtherBandsFiguresTheWayTheLayerAlreadyDid() throws {
+        // This test used to assert the DISAGREEMENT, and it had to be inverted rather than
+        // deleted, because it had quietly stopped testing anything.
         //
-        // That is deliberate and it is item 30. The contract's sentence was written on 26
-        // October, four days before the one-sided fix existed, so it is stale rather than a
-        // considered rejection: `operations.compare.one_sided` already rules exactly this way
-        // for two PERIODS, and Frank's answer key for VC-005 SET-03-Q1 now ACCEPTS the
-        // one-sided answer, which C4 scored 1 on in round 4.
+        // It read `below_floor.rule` for "no groups are given" and passed while that phrase
+        // survived. CTX-48 rewrote the sentence to "...and no groups are given. With named bands
+        // (CTX-45) the floor is each band's: a band below it is stated with its count and the
+        // other bands keep their figures (bands.one_sided, CTX-48); only when no band reaches
+        // the floor are no groups given" — so the phrase is still there, inside a sentence that
+        // now says the opposite for bands. The old assertion still passed. Its failure message
+        // said "if this fails, the contract has moved", and the contract moved without it
+        // failing, which is worse than no test.
         //
-        // This test exists so that the disagreement is a visible, named thing rather than a
-        // difference someone discovers while debugging a score. When Minh rules, one side
-        // changes and this test is deleted or inverted.
+        // So item 30 is CLOSED, in the layer's favour: `one_sided` is now the contract's own
+        // rule, and `reason_empty`, `reason_short`, `limitations` and `join` are the wording
+        // this repo proposed, carried over verbatim.
         let belowFloor = try #require(stratifiedCompare()?["below_floor"] as? [String: Any])
         let rule = try #require(belowFloor["rule"] as? String)
-        #expect(rule.contains("no groups are given"),
-                "if this fails, the contract has moved and item 30 may be resolved")
+        #expect(rule.contains("the other bands keep their figures"),
+                "CTX-48 should still rule that a short band does not cost the others theirs")
+        #expect(rule.contains("only when no band reaches the floor are no groups given"),
+                "the blanket no-groups rule should still be narrowed to the all-short case")
+
+        // And the rule is reachable where the layer reads it, not only in prose.
+        let bands = try #require(stratifiedCompare()?["bands"] as? [String: Any])
+        let oneSided = try #require(bands["one_sided"] as? [String: Any])
+        #expect(oneSided["decision"] as? String == "CTX-48")
+        #expect(oneSided["reason_short"] as? String == "the {label} holds only {n} {grain_noun}")
+        #expect(oneSided["reason_empty"] as? String == "no {grain_noun} fall in the {label}")
     }
 
     @Test
-    func theContractStillClarifiesAPairingTheLayerAndTheKeysBothAnswer() throws {
+    func theContractNowAnswersTheNightAfterPairingTheLayerAlreadyAnswered() throws {
         // `grain.pairing` says a sleep metric as the TARGET grouped by a daytime measurement is
         // "event_conditioned (clarify): the person means the night after the active day", and
         // that "a question that pairs different days ('the day after', 'the morning after') is
@@ -233,9 +244,25 @@ struct SpecSentencesTests {
         // `pairing` is amended, this test fails and is deleted.
         let pairing = try #require(stratifiedCompare()?["grain"] as? [String: Any])
         let text = try #require(pairing["pairing"] as? String)
+
+        // Inverted on 2026-11-17, for the same reason as the test above: both of its assertions
+        // still PASSED after CTX-49 resolved the disagreement. "event_conditioned" survives in
+        // `pairing` because the no-night case ("Do I sleep longer on days I exercise more?") is
+        // still a clarify, and "lagDays" never appeared in `pairing` itself — it lives in the
+        // new `grain.lag` block. A test whose premise dies without it failing is the thing this
+        // branch keeps finding, so it is now pinned the other way round.
+        //
+        // Item 31 is CLOSED, in the layer's favour. The night-after pairing is answered, not
+        // clarified, and `sleepNightAfter`'s sentence is the wording this repo proposed:
+        // "{Measure} on each night is paired with {grouping} on the day before it."
+        #expect(text.contains("sleepNightAfter"),
+                "CTX-49 should still answer the night-after pairing rather than clarify it")
         #expect(text.contains("event_conditioned"),
-                "if this fails, the contract has moved and item 31 may be resolved")
-        #expect(!text.contains("lagDays"),
-                "the contract still does not know the layer can line up different days")
+                "a question that names NO night should still clarify")
+
+        let lag = try #require(pairing["lag"] as? [String: Any])
+        #expect(lag["decision"] as? String == "CTX-49")
+        let lagRule = try #require(lag["rule"] as? String)
+        #expect(lagRule.contains("-1 reads it from the day before"))
     }
 }
