@@ -8,8 +8,10 @@
 // That is enforced by construction rather than by discipline: this process fetches cases from
 // the bridge's `/benchmark` route, which does not read `evaluator_only` at all — not the
 // answers and not the scoring metadata either, so there is no partial exception to argue
-// about. The keys are reachable only through `/answer_key`, which nothing here calls. Scoring
-// is a separate pass over the written results, against the YAML the team fills in by hand.
+// about. The keys are **not reachable from the bridge at all** since round 4: the `/answer_key`
+// route was called by nothing and has been removed, so a key cannot arrive over the socket this
+// process talks to even by mistake. Scoring is a separate pass over the written results,
+// against the YAML the team fills in by hand. (item 25)
 //
 // Each case runs in its own chat, so no conversation anchor leaks from one case into the next
 // and a metric-less question cannot silently inherit the previous case's metric.
@@ -141,6 +143,13 @@ enum BenchmarkRunner {
         }
 
         print("  benchmark \(meta["id"] as? String ?? "?") v\(meta["benchmark_version"] as? String ?? "?")")
+        // Say whether the skip list applies, at the moment it would start skipping things.
+        if let applies = reply["blocked_applies"] as? Bool {
+            let scope = reply["blocked_scope"] as? String ?? "?"
+            print(applies
+                ? "  skips    blocked.yaml (\(scope))"
+                : "  skips    none — blocked.yaml judges \(scope), not this benchmark")
+        }
         print("  cases    \(cases.count)")
         // The baseline arm has no pack, so printing a strategy, a representation and a config
         // hash for it describes a configuration the run does not use.
@@ -218,6 +227,16 @@ enum BenchmarkRunner {
             "reference_date": meta["reference_date"] as? String ?? "",
             "cases_run": ran,
             "cases_skipped": skipped,
+            // Whether blocked.yaml's judgements applied to THIS benchmark, and which benchmark
+            // they are about. Recorded because a skip scores nothing and reads as a wrong
+            // answer: round 4 skipped the evaluation's "Is there anything unusual in my data
+            // lately?" for both people, because its id strips to the same SET-05-Q1 that
+            // blocked.yaml blocks for a different question in the official set, and those were
+            // C4's only two misses in the round. A file that says so cannot hide it again.
+            "blocked_list": [
+                "benchmark": reply["blocked_scope"] as? String ?? "(none declared)",
+                "applies": reply["blocked_applies"] as? Bool ?? true
+            ],
             // What "last week", "this month" and "last year" meant in this run. Recorded
             // because two runs that differ only here asked different questions, and a results
             // file that does not say which cannot be compared with another. The flag reads
@@ -386,6 +405,32 @@ enum BenchmarkRunner {
             // NULL for both.
             "instructions_version": InferenceInstructions.version(for: settings.instructionsArm),
             "instructions_sha256": InferenceInstructions.sha256(for: settings.instructionsArm),
+            // THE TWO RUN SETTINGS THAT CHANGE AN ANSWER AND HAVE NO COLUMN YET.
+            //
+            // `query_runs` records instructions_version, instructions_sha256, representation,
+            // ablation, degraded and config_hash — every setting that changes an answer except
+            // these two. A row cannot say which reading of "last week" produced it, nor which
+            // guardrail policy, and both change figures: the basis moves every window a
+            // calendar phrase names, and the guardrail changes four of the twenty benchmark
+            // questions outright.
+            //
+            // The guardrail is now the more pressing of the two, which it was not when item 29
+            // was written: round 4's keys expect a decline with no figures, `report-stated`
+            // stays runnable for the earlier keys, and nothing in a pushed row says which ran.
+            //
+            // Written here so the console's row is complete. `vc_bridge.push_runs` STRIPS both
+            // today, because the columns do not exist and an insert naming an unknown column
+            // fails — so this costs nothing now and the work left is one `alter table` plus
+            // deleting two names from that strip list. (item 29)
+            "period_basis": [
+                "week": settings.periodBasis.week.rawValue,
+                "month": settings.periodBasis.month.rawValue,
+                "year": settings.periodBasis.year.rawValue,
+                // Stored rather than derived on read, so changing the default later does not
+                // silently re-label an old run.
+                "evaluation_default": settings.periodBasis.isEvaluationDefault
+            ],
+            "guardrail_policy": settings.guardrail.rawValue,
             "data_source": settings.source.rawValue,
             "resolve_ms": artifacts.resolveMs,
             "query_ms": artifacts.queryMs,
@@ -432,6 +477,33 @@ enum BenchmarkRunner {
                 "sources": result.sourceNames,
                 "rules_applied": result.appliedNormalizationRules
             ]
+            // THE FLAT COLUMNS TOO, because the app writes them and the view reads them.
+            //
+            // `v_benchmark_results` selects eleven flat columns from `query_runs`
+            // (20260929_benchmark_eval.sql:140-158) and the console wrote none of them: it wrote
+            // the same facts as nested JSON, so a pushed run appeared in the view with its
+            // answer beside its expected answer and every other field null. The data was in the
+            // row under a different shape, and a console row could not be compared with an app
+            // row in the one view built to compare them.
+            //
+            // Flattened here rather than teaching the view to read JSON, because the app's
+            // `QueryRunRecord` already writes these column names — so the view was built for
+            // this shape and the console was the odd one out — and because changing the view
+            // means another migration, which is what items 22 and 29 are about. (item 23)
+            //
+            // In the CONTRACT's unit, not the carried one: `result.summary` for sleep is hours,
+            // and a flat column read beside a pack's minutes would be the one place in the row
+            // where two figures for one measurement disagree. (item 24, the sleep unit)
+            row["metric"] = MetricID.id(for: result.metric)
+            row["result_summary"] = json(result.summary.map {
+                $0 * result.metric.canonicalScale
+            })
+            row["result_unit"] = ModelFacingValue.unit(result.metric)
+            row["coverage_observed"] = result.coverage.observedBuckets
+            row["coverage_expected"] = result.coverage.expectedBuckets
+            row["coverage_missing"] = max(
+                0, result.coverage.expectedBuckets - result.coverage.observedBuckets
+            )
         }
         if let output = artifacts.output {
             row["answer_text"] = output.prose
@@ -441,6 +513,9 @@ enum BenchmarkRunner {
                 "direction": output.structured.direction.rawValue,
                 "insufficient_data": output.structured.insufficientData
             ]
+            // The flat pair the view reads, beside the nested record. (item 23)
+            row["answer_value"] = json(output.structured.value)
+            row["answer_direction"] = output.structured.direction.rawValue
             row["insufficient_data"] = output.structured.insufficientData
             row["refused"] = output.refused
         }
@@ -461,6 +536,15 @@ enum BenchmarkRunner {
             row["reported_output_tokens"] = json(usage.outputTokens)
             row["reported_api_ms"] = json(usage.apiMs)
             row["model_calls"] = usage.calls
+            // The view's three token columns. Only written when the model REPORTED them: the
+            // on-device arms have no usage API, so a null here means "not reported" rather than
+            // zero, and `estimated_tokens` beside it is the chars-over-4 figure the scorecard
+            // uses for every arm. (item 23)
+            row["prompt_tokens"] = json(usage.inputTokens)
+            row["completion_tokens"] = json(usage.outputTokens)
+            row["total_tokens"] = json(
+                usage.inputTokens.flatMap { input in usage.outputTokens.map { input + $0 } }
+            )
         }
         if let template = artifacts.template { row["template_answer"] = template }
         if let grounding = artifacts.grounding {

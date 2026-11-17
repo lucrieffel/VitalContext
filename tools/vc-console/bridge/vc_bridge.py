@@ -377,9 +377,15 @@ def fetch_benchmark_cases(blocked_path=None):
     """
     # Read before the network call: a missing or broken blocked.yaml fails the run here rather
     # than after 24 questions have been answered against the wrong set of skips.
-    blocked, runs, blocked_error = _read_blocked(blocked_path)
+    blocked, runs, scope, blocked_error = _read_blocked(blocked_path)
     if blocked_error:
         return {"error": blocked_error}
+    # This route IS the benchmark blocked.yaml judges: benchmark_questions holds the team's 24
+    # official questions, each bound to one person. If that ever stops being true, the scope
+    # below says so rather than the judgements silently applying to something else.
+    if scope != OFFICIAL_BENCHMARK_ID:
+        return {"error": f"blocked.yaml judges `{scope}`, but this route serves "
+                         f"`{OFFICIAL_BENCHMARK_ID}`; the judgements do not apply"}
 
     rows, error = supabase_select("benchmark_questions", [
         # Note the absent column: expected_answer.
@@ -417,6 +423,11 @@ def fetch_benchmark_cases(blocked_path=None):
             "blocked_reason": marker.get("blocked_reason"),
         })
 
+    stale = unmatched_blocked_keys(blocked, runs, [c["case_id"] for c in cases])
+    if stale:
+        return {"error": "blocked.yaml judges cases benchmark_questions does not have: "
+                         + ", ".join(stale)}
+
     return {
         "benchmark": {
             "id": "benchmark_questions (supabase)",
@@ -430,6 +441,12 @@ def fetch_benchmark_cases(blocked_path=None):
 
 #: A case id with an optional person prefix: VC003-SET-01-Q1 is SET-01-Q1 asked of VC-003.
 OFFICIAL_CASE_ID = re.compile(r"^(?:VC\d{3}-)?(SET-\d{2}-Q\d+)$")
+
+# The benchmark blocked.yaml judges: the team's 24 official questions, which is what
+# benchmark_questions holds and what VitalContext_Benchmark_Terminal_v1_2.yaml carries. The
+# evaluation sets are `vitalcontext-v1.2-vc-003` and `-vc-005`; they number their cases the same
+# way and are NOT judged by that file. (round 4 Summary row 116)
+OFFICIAL_BENCHMARK_ID = "vitalcontext-v1.2"
 
 
 def _read_blocked(path=None):
@@ -445,7 +462,7 @@ def _read_blocked(path=None):
     try:
         import yaml
     except ImportError:
-        return None, None, "PyYAML is not installed, so blocked.yaml cannot be read: pip install pyyaml"
+        return None, None, None, "PyYAML is not installed, so blocked.yaml cannot be read: pip install pyyaml"
 
     resolved = path or os.path.join(WORKDIR, "benchmark", "blocked.yaml")
     if not os.path.isabs(resolved):
@@ -454,22 +471,28 @@ def _read_blocked(path=None):
         with open(resolved, "r", encoding="utf-8") as handle:
             document = yaml.safe_load(handle) or {}
     except OSError as error:
-        return None, None, f"blocked.yaml could not be read ({resolved}): {error}"
+        return None, None, None, f"blocked.yaml could not be read ({resolved}): {error}"
     except Exception as error:  # yaml.YAMLError and friends
-        return None, None, f"blocked.yaml could not be parsed ({resolved}): {error}"
+        return None, None, None, f"blocked.yaml could not be parsed ({resolved}): {error}"
 
     if not isinstance(document, dict) or "cases" not in document:
-        return None, None, f"blocked.yaml has no top-level `cases` ({resolved})"
+        return None, None, None, f"blocked.yaml has no top-level `cases` ({resolved})"
     cases = document.get("cases") or {}
     runs = document.get("runs") or []
     if not isinstance(cases, dict) or not isinstance(runs, list):
-        return None, None, f"blocked.yaml: `cases` must be a map and `runs` a list ({resolved})"
+        return None, None, None, f"blocked.yaml: `cases` must be a map and `runs` a list ({resolved})"
 
     runs = set(runs)
     both = sorted(runs & set(cases))
     if both:
-        return None, None, f"blocked.yaml contradicts itself: {', '.join(both)} is in cases AND runs"
-    return cases, runs, None
+        return None, None, None, f"blocked.yaml contradicts itself: {', '.join(both)} is in cases AND runs"
+    scope = document.get("benchmark")
+    if not scope:
+        return None, None, None, (
+            f"blocked.yaml has no top-level `benchmark` naming the benchmark its judgements are "
+            f"about ({resolved}); add `benchmark: vitalcontext-v1.2`"
+        )
+    return cases, runs, scope, None
 
 
 def blocking_marker(case_id, blocked, runs, fallback=None):
@@ -477,6 +500,13 @@ def blocking_marker(case_id, blocked, runs, fallback=None):
 
     A case blocked.yaml has never heard of falls back to whatever the caller has — which is
     nothing for the Supabase route, where an unjudged case is refused outright.
+
+    THE CALLER MUST HAVE CHECKED THE SCOPE. The person prefix is stripped, so a bare key here
+    matches the same question number in ANY benchmark: the evaluation's `VC003-SET-05-Q1`
+    ("Is there anything unusual in my data lately?") strips to `SET-05-Q1`, which blocked.yaml
+    holds for VC-005's August-gaps question and blocks for the semantic arm. Round 4 skipped
+    the evaluation's question for both people on the strength of that, and the skip scored 0
+    and read as a wrong answer. (Summary row 116)
     """
     match = OFFICIAL_CASE_ID.match(case_id or "")
     key = match.group(1) if match else case_id
@@ -485,6 +515,20 @@ def blocking_marker(case_id, blocked, runs, fallback=None):
     if key in runs:
         return {}
     return fallback
+
+
+def unmatched_blocked_keys(blocked, runs, case_ids):
+    """Keys judged in blocked.yaml that no case in this benchmark has.
+
+    A stale key is how a judgement outlives the question it was written about. Silence is what
+    made row 116 cost two answers, so these are named.
+    """
+    present = set()
+    for case_id in case_ids:
+        match = OFFICIAL_CASE_ID.match(case_id or "")
+        present.add(match.group(1) if match else case_id)
+    judged = set(blocked) | set(runs or [])
+    return sorted(judged - present)
 
 
 def push_runs(records, case_ids=None):
@@ -516,8 +560,19 @@ def push_runs(records, case_ids=None):
         # is for the team by definition.
         row["shared"] = True
         # Columns that exist only in the result file, not in the table.
+        #
+        # period_basis and guardrail_policy are the two run settings that change an ANSWER and
+        # have no column yet: the basis moves every window a calendar phrase names, and the
+        # guardrail changes four of the twenty benchmark questions outright. The console writes
+        # both into the row so it is complete; they are stripped here because an insert naming a
+        # column that does not exist fails outright. **When the columns land, delete those two
+        # names from this tuple and nothing else changes.** (tracker item 29)
+        #
+        #   alter table public.query_runs add column if not exists period_basis     jsonb;
+        #   alter table public.query_runs add column if not exists guardrail_policy  text;
         for key in ("case_id", "set_id", "split",
-                    "blocked", "blocked_reason", "status", "tool_calls", "warnings"):
+                    "blocked", "blocked_reason", "status", "tool_calls", "warnings",
+                    "period_basis", "guardrail_policy"):
             row.pop(key, None)
         rows.append(row)
 
@@ -669,17 +724,27 @@ def load_benchmark(path):
     if not isinstance(document, dict) or "cases" not in document:
         return {"error": "not a benchmark file: no top-level 'cases'"}
 
-    # Blocking comes from blocked.yaml here too, so a file run and a Supabase run skip the same
-    # cases. These files carried their own `blocked:` markers, written in October and never
-    # revised — still claiming sleep_efficiency has no HealthMetric case and that the tool caps
-    # at 90 days — so the default bench.ps1 run skipped six cases that work while `-Cases db`
-    # ran them. The markers are gone from the files; a case blocked.yaml has not judged (the
-    # per-person refusal questions) keeps whatever the file says, which is now nothing.
-    blocked, runs, blocked_error = _read_blocked()
+    # Blocking comes from blocked.yaml for the benchmark that file judges, so a file run and a
+    # Supabase run skip the same cases. These files carried their own `blocked:` markers,
+    # written in October and never revised — still claiming sleep_efficiency has no HealthMetric
+    # case and that the tool caps at 90 days — so the default bench.ps1 run skipped six cases
+    # that work while `-Cases db` ran them. The markers are gone from the files; a case
+    # blocked.yaml has not judged keeps whatever the file says, which is now nothing.
+    #
+    # ONLY for that benchmark. A file numbered the same way but holding different questions —
+    # the evaluation sets are — is not judged here: `VC003-SET-05-Q1` is "Is there anything
+    # unusual in my data lately?" and it strips to `SET-05-Q1`, which blocked.yaml blocks for
+    # the semantic arm because that is VC-005's August-gaps question in the OFFICIAL set. Round
+    # 4 skipped it for both people on that basis, and both were C4's only misses in the round.
+    # (Summary row 116)
+    blocked, runs, scope, blocked_error = _read_blocked()
     if blocked_error:
         return {"error": blocked_error}
 
     meta = document.get("benchmark", {}) or {}
+    judged_here = scope == meta.get("id")
+    if not judged_here:
+        blocked, runs = {}, set()
     cases = []
     for raw in document.get("cases") or []:
         # evaluator_only is NOT read here, not even for metadata. It is filled in by hand so
@@ -714,6 +779,11 @@ def load_benchmark(path):
             "blocked_conditions": raw.get("blocked_conditions"),
         })
 
+    # No stale-key check here, deliberately: a YAML file may hold a SUBSET of the benchmark it
+    # belongs to — VitalContext_Benchmark_Terminal_v1_2.yaml carries 12 of the 24, and the other
+    # 12 live only in benchmark_questions — so a judged key with no case in this file is normal.
+    # The check belongs on the Supabase route, which serves the whole set.
+
     return {
         "benchmark": {
             "id": meta.get("id"),
@@ -722,6 +792,10 @@ def load_benchmark(path):
             "reference_date": str(meta.get("reference_date") or ""),
             "case_count": len(cases),
         },
+        # So a run states whether blocked.yaml applied to it rather than leaving it to be
+        # inferred from which cases were skipped.
+        "blocked_scope": scope,
+        "blocked_applies": judged_here,
         "cases": cases,
     }
 
@@ -837,12 +911,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(reply)
             return
 
-        if route == "/answer_key":
-            # Deliberately a separate route from /benchmark. The process that talks to the
-            # model calls the first and never the second.
-            print("  → answer keys (scorer)", flush=True)
-            self._send(load_answer_key(request.get("path", "")))
-            return
+        # NO /answer_key ROUTE, deliberately. It existed, was a separate route from /benchmark
+        # so that "the process that talks to the model calls the first and never the second",
+        # and was called by nothing: `compare.py` reads the key YAML directly, and the only
+        # mention left in the repo is a comment in BenchmarkRunner saying nothing calls it.
+        #
+        # An unused route serving ANSWER KEYS on the same socket the answering path uses is a
+        # standing invitation to the one mistake this project most wants to make impossible. The
+        # convention was "the answering path never calls it"; removing the route makes that
+        # structural instead, the same move as dropping the engine's arm default (item 42) and
+        # the bare ids in blocked.yaml (item 48).
+        #
+        # `load_answer_key` is KEPT, because a scorer that imports this module is a reasonable
+        # thing to write and the function is the honest way to do it. What is gone is the HTTP
+        # surface. Restoring the route is the six lines above this comment, in git history at
+        # this commit's parent. (item 25)
 
         if route == "/baseline":
             print(f"  → baseline ({len(request.get('transcript') or [])} prior lines)", flush=True)

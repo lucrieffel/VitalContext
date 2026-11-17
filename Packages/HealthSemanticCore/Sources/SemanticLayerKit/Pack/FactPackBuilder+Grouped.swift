@@ -409,6 +409,18 @@ extension FactPackBuilder {
             }
         }
 
+        // The floor the short sentence quotes, mirrored so a verifier can check the number in
+        // the prose rather than trust it. (CTX-48)
+        //
+        // Only when a short band actually holds periods. An empty band's sentence states no
+        // number at all — "Upper group: no days fall in it" — so it mirrors none, and
+        // `stratified_bands_empty_group` carries no `min_per_bucket` where
+        // `stratified_bands_short_group` does. `shortGroups` is empty on the tercile path by
+        // construction, so this is a bands-only key without needing to ask whether it is.
+        if groups.shortGroups.contains(where: { $0.count > 0 }) {
+            values["\(targetID).min_per_bucket"] = Double(Stratification.minimumPerBucket)
+        }
+
         // A difference needs two groups with figures. When one of the question's groups has
         // none, the figure that does exist stands and the difference is withheld — mirrored as
         // an explicit null, with the limitations section saying which group and why. This is the
@@ -565,6 +577,14 @@ extension FactPackBuilder {
             let labels = Self.groupLabels(
                 count: stratification.namedGroupCount, bandBased: stratification.isBandBased
             )
+            // The count THIS section states, mirrored on the band it belongs to. Separate from
+            // the stratification section's `bucketN.n` because the two sections are ablatable
+            // independently: a reader given only limitations still has the number its sentence
+            // quotes. An empty band's reason states no number — "no days fall in the upper
+            // group" — so it mirrors nothing. (CTX-48 `limitations`)
+            for short in stratification.shortGroups where short.count > 0 {
+                values["\(id).bucket\(short.bandIndex + 1).n_short"] = Double(short.count)
+            }
             let phrases = stratification.shortGroups.map { short -> String in
                 let noun = Self.grainNoun(grain, plural: short.count != 1)
                 let name = labels[short.bandIndex].lowercased()

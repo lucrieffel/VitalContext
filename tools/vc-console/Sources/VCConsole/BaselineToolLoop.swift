@@ -153,14 +153,26 @@ extension VCConsole {
       days:        how many days to include, counting back from today and INCLUDING today, \
     1-400. The record covers a little over a year, so a question about the full record or a \
     span of several months can ask for the whole window.
-      aggregation: one of sum, mean, min, max, latest, dailySeries
+      start, end:  OPTIONAL, yyyy-mm-dd. A period that does not end today: give both for an \
+    exact span ("start": "2026-07-16", "end": "2026-08-14"), or `end` with `days` for a length \
+    ending on a day. Omit both for the last `days` days ending today. Every result states the \
+    window it covered, so a period can be checked before it is used.
+      aggregation: one of sum, mean, min, max, latest, dailySeries. Every aggregation returns \
+    the per-day values as well as the summary, but only dailySeries returns ALL of them: the \
+    others return the most recent 60 and say how many earlier days they left out. Use \
+    dailySeries when you need every day, for example to group days yourself.
     """
 
     static func describe(_ call: [String: Any]) -> String {
         let metric = call["metric"] as? String ?? "?"
         let days = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 0)
         let aggregation = call["aggregation"] as? String ?? "?"
-        return "queryHealthData(metric: \(metric), days: \(days), aggregation: \(aggregation))"
+        // The dates only when the model sent them, so an ordinary call logs as it always did.
+        let dates = [("start", call["start"] as? String), ("end", call["end"] as? String)]
+            .compactMap { name, value in value.map { date in ", \(name): \(date)" } }
+            .joined()
+        return "queryHealthData(metric: \(metric), days: \(days)\(dates), "
+            + "aggregation: \(aggregation))"
     }
 
     /// Executes one model-requested query against the live source and renders it the way
@@ -180,26 +192,41 @@ extension VCConsole {
         let aggregation = Aggregation(rawValue: call["aggregation"] as? String ?? "")
             ?? (metric.kind == .cumulative ? .sum : .mean)
         let requested = (call["days"] as? Int) ?? Int(call["days"] as? Double ?? 7)
-        // The dataset holds 400 days, and HealthQueryTool's own range is 1...400. The old
-        // 90-day cap silently truncated anything longer: asked about the full record or 182
-        // days, the model either answered over a window it had not asked for or declined for
-        // a limit of the tool rather than of the data. Six round-2 cases failed this way.
-        let days = max(1, min(400, requested))
 
-        // `days` is INCLUSIVE of the reference day, matching the resolver's windows (team
-        // decision, 2026-09-29). This used to be [today - days, now), which both excluded the
-        // reference day and left `now` mid-day, so a 7-day request returned 8 days of rows —
-        // the tool reported "coverage: 6/8 days observed" for days: 7, and the model's
-        // arithmetic was then correct over the wrong window.
+        // The window, including one that ends before today. `start` and `end` are optional and
+        // absent means exactly what `days` alone used to mean, so a call written against the
+        // old argument list behaves identically. The arithmetic, the 400-day ceiling and the
+        // inclusive reference day all live in ToolWindowResolver, which the app's tool calls
+        // too — it is in HealthDataKit precisely so the behaviour both arms see is the same
+        // code and is covered by tests on Linux, where the app's tool cannot be compiled.
         let calendar = ReferenceClock.calendar
-        let today = calendar.startOfDay(for: now)
-        let start = calendar.date(byAdding: .day, value: -(days - 1), to: today) ?? today
-        let end = calendar.date(byAdding: .day, value: 1, to: today) ?? today
-        let query = HealthQuery(metric: metric, start: start, end: end, aggregation: aggregation)
+        let window: ToolWindow
+        do {
+            window = try ToolWindowResolver.resolve(
+                days: requested,
+                start: call["start"] as? String,
+                end: call["end"] as? String,
+                now: now,
+                calendar: calendar
+            )
+        } catch let failure as ToolWindowResolver.Failure {
+            // Returned to the model rather than thrown, so it can correct the call instead of
+            // losing the turn.
+            return "queryHealthData: \(failure.description)"
+        } catch {
+            return "queryHealthData: \(error.localizedDescription)"
+        }
+        let days = window.days
+        let query = HealthQuery(
+            metric: metric, start: window.start, end: window.end, aggregation: aggregation
+        )
 
         do {
             let result = try await source.query(query, flags: flags)
-            return render(metric: metric, days: days, aggregation: aggregation, result: result)
+            return render(
+                metric: metric, days: days, aggregation: aggregation,
+                result: result, window: window
+            )
         } catch {
             return "queryHealthData failed: \(error.localizedDescription)"
         }
@@ -215,20 +242,35 @@ extension VCConsole {
     /// rendering, with nothing wrong in the data or the model.
     ///
     /// One decimal of a minute is finer than any cut-off a question states.
+    // Moved into HealthDataKit as ModelFacingValue, so the on-device tool renders a figure the
+    // same way this one does. It did not: scorecard row 73 asked for minutes in BOTH tools, the
+    // console got it in round 3 and the device did not, so the same night reached C2 as
+    // "359.9 min" and C1 as "6.00 hr". These two names stay as thin forwards, because the call
+    // sites read better with them and the tool log is compared against the device log by eye.
     static func modelFacing(_ value: Double, metric: HealthMetric) -> String {
-        let scaled = value * metric.canonicalScale
-        return metric.canonicalScale == 1
-            ? String(format: "%.2f", scaled)
-            : String(format: "%.1f", scaled)
+        ModelFacingValue.text(value, metric: metric)
     }
 
     /// The unit label that goes with `modelFacing`.
     static func modelFacingUnit(_ metric: HealthMetric) -> String {
-        metric == .sleepDuration ? "min" : metric.canonicalUnit
+        ModelFacingValue.unit(metric)
     }
 
-    static func render(metric: HealthMetric, days: Int, aggregation: Aggregation, result: HealthResult) -> String {
+    static func render(
+        metric: HealthMetric,
+        days: Int,
+        aggregation: Aggregation,
+        result: HealthResult,
+        window: ToolWindow? = nil
+    ) -> String {
         var lines = ["queryHealthData(metric: \(metric.rawValue), days: \(days), aggregation: \(aggregation.rawValue))"]
+        // Which days it actually got. The model used to infer the window from the rows, and
+        // when it inferred wrongly — 28 July to 17 August where the key uses 16 July to 14
+        // August — every figure after that was faithful to the wrong window and read as a
+        // reasoning failure. (round-3 row 82, round-4 row 113)
+        if let window {
+            lines.append("window: \(window.label(calendar: ReferenceClock.calendar))")
+        }
         // A dailySeries has no single summary value (result.summary is nil by design), so the
         // old line read "dailySeries: no data" and the model reported gaps that were not
         // there. Point at the per-day values instead; coverage below states the real gaps.
@@ -239,9 +281,28 @@ extension VCConsole {
             lines.append("\(aggregation.rawValue): \(summary) \(Self.modelFacingUnit(metric))")
         }
         lines.append("coverage: \(result.coverage.observedBuckets)/\(result.coverage.expectedBuckets) days observed")
-        let daily = result.buckets.map { bucket -> String in
+        // Truncated for every aggregation but dailySeries, and the omission is stated. A
+        // 400-day mean call used to return 400 dated rows the model had not asked for, which is
+        // most of an 8,192-token window before it writes a word. (ToolRowBudget, item 40)
+        let calendarForDates = ReferenceClock.calendar
+        let budget = ToolRowBudget.plan(
+            rows: result.buckets.count, fullSeries: aggregation == .dailySeries
+        )
+        if budget.omitted > 0 {
+            let dropped = result.buckets.prefix(budget.omitted)
+            lines.append(ToolRowBudget.omissionNote(
+                omitted: budget.omitted,
+                from: BridgeDatasetSource.dateString(
+                    dropped.first?.start ?? result.interval.start, calendar: calendarForDates
+                ),
+                to: BridgeDatasetSource.dateString(
+                    dropped.last?.start ?? result.interval.start, calendar: calendarForDates
+                )
+            ))
+        }
+        let daily = result.buckets.suffix(budget.kept).map { bucket -> String in
             let value = bucket.value.map { Self.modelFacing($0, metric: metric) } ?? "no data"
-            return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: ReferenceClock.calendar)): \(value)"
+            return "  \(BridgeDatasetSource.dateString(bucket.start, calendar: calendarForDates)): \(value)"
         }
         if !daily.isEmpty {
             lines.append("daily values:")

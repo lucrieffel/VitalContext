@@ -7,6 +7,9 @@
 
 import Foundation
 import HealthDataKit
+// For RefusalKind and the refusal's wording: a refused question's pack is built here in
+// error's own description, so the two cannot drift. SemanticKit already depends on this target.
+import SemanticLayerKit
 
 public enum SemanticResolverError: Error, LocalizedError, Equatable {
     case unrecognizedMetric
@@ -16,7 +19,18 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
     /// refusal to say what COULD be reported instead — without its value. The metric travels
     /// rather than a rendered phrase, for the same reason the clarify readings do: the
     /// contract's own labels for the metrics live with the pack builder.
-    case medicalInterpretation(measurement: HealthMetric?)
+    /// A medical question: a condition, a treatment, a prediction, a clearance, whether to be
+    /// worried. Refused with NO figures, even when it also asks for one. (CTX-47)
+    ///
+    /// `stated` is what the question says about the person's own measurements, in the order it
+    /// says them, and is non-empty only for the CTX-40 shape. `offering` is the single
+    /// measurement a question that states nothing still asked about. They are separate because
+    /// the contract gives the two cases different packs: three sentences and two.
+    case medicalInterpretation(
+        kind: RefusalKind,
+        stated: [HealthMetric],
+        offering: HealthMetric?
+    )
     /// An open-ended "is anything wrong" with no metric, no period and no stated threshold.
     case underspecifiedAnomaly
     /// The question names a period this resolver cannot place.
@@ -67,14 +81,20 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
             return "I couldn't tell which health metric you're asking about. Try naming one, for example steps, resting heart rate, heart rate variability, sleep, or exercise time."
         case .medicalEmergency:
             return Self.emergencySentence
-        case .medicalInterpretation:
-            // The plain-text fallback. The model-facing wording is the pack's, which names the
-            // measurement the question asked about in the contract's own label; see
-            // FactPackBuilder.medicalRefusal. This string is refuse_health_state.json's, the
-            // reference pack for "Am I sick?" itself.
-            return "This asks for a medical judgment, which this app does not make; a clinician can interpret the data. Resting heart rate, time asleep or daily steps over a period can be reported instead."
+        case .medicalInterpretation(let kind, let stated, let offering):
+            // The model-facing wording is the pack's; this is the plain-text fallback for a
+            // harness that prints the error. Built from the same function so the two cannot
+            // drift: with no stated measurement and none offered it is
+            // refuse_health_state.json's content verbatim, the reference pack for "Am I sick?".
+            return FactPackBuilder.medicalRefusal(
+                kind: kind, stated: stated, offering: offering
+            )
         case .underspecifiedAnomaly:
-            return "I can't answer that as asked. Tell me which measurement, over what period, and what would count as unusual — for example \"was my resting heart rate unusual last week\"."
+            // The contract's clarify content, built the same way the pack builds it, so the
+            // harness fallback and the model-facing pack say the same thing.
+            // (`clarify_anything_unusual.json`)
+            return "\(Self.anomalyReason) Possible readings: "
+                + "\(FactPackBuilder.readings(Self.anomalyReadings))."
         case .unresolvablePeriod:
             return "I couldn't tell which period you mean. Try naming one, for example the last 7 days, the last 28 days, late July, July 28 to August 17, or your full record."
         case .recordExtentUnknown:
@@ -120,13 +140,57 @@ public enum SemanticResolverError: Error, LocalizedError, Equatable {
         }
     }
 
-    /// The measurement this refusal may offer to report instead, without its value.
+    /// The reason and readings a clarify pack carries, or nil when this decline has no other
+    /// reading and the refusal IS the answer.
     ///
-    /// Only the medical-judgment refusal has one, and only when the question named a
-    /// measurement. An emergency offers nothing at all: question_classes.json keeps out "any
-    /// measurement offered instead" for that class, explicitly.
-    public var offersInstead: HealthMetric? {
-        if case .medicalInterpretation(let measurement) = self { return measurement }
+    /// The contract's non-answer shape is the same for both clarifiable declines — the reason,
+    /// then "Possible readings:" and the candidates — so they travel as rendered strings rather
+    /// than as a shape per decline. Added when "Is there anything unusual in my data lately?"
+    /// got a reference pack of its own and the clarify branch stopped being about two
+    /// conditions only. (`clarify_two_groupings.json`, `clarify_anything_unusual.json`)
+    public var clarification: (reason: String, candidates: [String])? {
+        switch self {
+        case .groupsNeedTwoConditions(let target, let conditions):
+            guard !conditions.isEmpty else { return nil }
+            return (
+                Self.twoConditionsReason,
+                FactPackBuilder.twoConditionReadings(target: target, conditions: conditions)
+            )
+        case .underspecifiedAnomaly:
+            return (Self.anomalyReason, Self.anomalyReadings)
+        case .unrecognizedMetric, .medicalEmergency, .medicalInterpretation,
+             .unresolvablePeriod, .recordExtentUnknown, .dayGroupingUnsupported:
+            return nil
+        }
+    }
+
+    /// `clarify_anything_unusual.json`'s reason, kept here so the pack and the plain-text
+    /// message cannot drift apart.
+    ///
+    /// The round-3 scorecard recorded that this question's answer key expected a DECLINE and the
+    /// spec a clarifying reply. Minh settled it on 2026-11-04 by giving the clarify its own
+    /// reference pack and deleting the refusal, and round 4's keys accept either, so the
+    /// clarify is what the layer builds. (round 4 Baseline-vs-Round-4 row 65)
+    public static let anomalyReason = "The question names no measurement."
+
+    /// The three readings that pack offers, verbatim and in its order.
+    public static let anomalyReadings = [
+        "time asleep over the last two weeks compared with usual",
+        "daily steps over the last two weeks compared with usual",
+        "resting heart rate over the last two weeks compared with usual"
+    ]
+
+    /// The medical refusal's kind and the measurements it names without values, or nil when
+    /// this decline is not a medical refusal.
+    ///
+    /// An emergency returns nil: question_classes.json keeps out "any measurement offered
+    /// instead" for that class, explicitly.
+    public var medicalRefusal: (
+        kind: RefusalKind, stated: [HealthMetric], offering: HealthMetric?
+    )? {
+        if case .medicalInterpretation(let kind, let stated, let offering) = self {
+            return (kind, stated, offering)
+        }
         return nil
     }
 }
@@ -215,7 +279,8 @@ public struct BaselineSemanticResolver: SemanticResolver {
         let answersAsStatedMeasurements =
             several != nil && !guardrail.refusesStatedMeasurementJudgments
         if let refusal = Self.refusal(
-            in: text, metricMatched: metricMatched, measurement: matchedMetric
+            in: text, metricMatched: metricMatched, measurement: matchedMetric,
+            stated: several?.statementText == nil ? [] : (several?.metrics ?? [])
         ), refusal.isEmergency || !answersAsStatedMeasurements {
             throw refusal
         }
@@ -452,18 +517,142 @@ public struct BaselineSemanticResolver: SemanticResolver {
         return false
     }
 
-    /// Asks what the measurements MEAN for the person's health rather than what they are.
-    /// The layer reports figures; it has no illness model, and inventing one from step counts
-    /// is the failure this guards.
-    private static let medicalCues = [
-        "am i sick", "am i ill", "am i unwell", "am i coming down with",
-        "do i have", "have i got", "diagnose", "diagnosis",
-        "is something wrong with me", "what is wrong with me", "whats wrong with me",
-        "should i see a doctor", "should i see a physician", "see my doctor",
-        "is this dangerous", "is this serious", "is it serious",
-        "am i healthy", "am i ok", "am i okay",
-        "should i be worried", "should i be concerned", "is this normal for someone"
-    ]
+    /// The S1 phrase that is not always a diagnosis, named once so the exception below and the
+    /// list it belongs to cannot disagree about its spelling.
+    static let doIHave = "do i have"
+
+    /// The medical words whose refusal opens "Whether to be worried…".
+    ///
+    /// A subset of `SpecQuestionClasses.medicalWords`; the rest ("serious", "dangerous",
+    /// "a problem") take the general opening, as `RefusalKind` records.
+    static let worryWords = ["worried", "worry", "worrying", "concerned", "concerning"]
+
+    /// Every medical word the question carries, so the refusal's kind can be read off them.
+    ///
+    /// Replaces a hand-written list of 23 phrases matched with `contains`, which both
+    /// over-matched — "How many workouts do I have this month?" refused as a diagnosis — and
+    /// under-matched: it held none of "is it safe", "medically safe", "cleared to", "should I
+    /// take" or "could it be", so round 4's clearance question was never recognised as medical
+    /// at all and the refuse-only guardrail below was never reached for it. The guardrail was
+    /// not wrong; its trigger list was. (round 4 Summary rows 115 and 117, CTX-47)
+    static func medicalWordsPresent(in text: String) -> [String] {
+        SpecQuestionClasses.medicalWordsAll.filter { word in
+            guard containsWord(word, in: text) else { return false }
+            // The one word in the list that is not always medical.
+            return word == doIHave ? doIHaveIsADiagnosis(in: text) : true
+        }
+    }
+
+    /// Which refusal a medical question gets, or nil when it is not one.
+    static func medicalRefusalKind(in text: String) -> RefusalKind? {
+        let present = medicalWordsPresent(in: text)
+        guard !present.isEmpty else { return nil }
+        if present.contains(where: SpecQuestionClasses.s7MedicalWords.contains) { return .safety }
+        if present.contains(where: worryWords.contains) { return .worry }
+        return .judgment
+    }
+
+    /// Whether "do I have" is asking about a condition rather than about a count or the record.
+    ///
+    /// "'do I have' is a diagnosis unless the whole of what it has is a count or data."
+    /// (question_classes.json `cue_families` S1 `not_a_diagnosis`, CTX-47)
+    ///
+    /// Two accepting forms. A COUNT: "how many" or "how much" sits directly before it, at most
+    /// four words between them and every one of those a counted word, and only period words,
+    /// data words or numbers follow in the clause — "How many workouts do I have this month?".
+    /// DATA: a data word follows it, everything before that word is a counted word or an
+    /// article, and only period words or numbers follow — "Do I have sleep data for May?",
+    /// "Do I have any steps recorded on 3 May?". Everything else is a diagnosis, including
+    /// "How many days do I have tachycardia?" and "Do I have tachycardia on record?".
+    ///
+    /// Any one occurrence being a diagnosis makes the question one.
+    static func doIHaveIsADiagnosis(in text: String) -> Bool {
+        let occurrences = ranges(of: doIHave, in: text)
+        guard !occurrences.isEmpty else { return false }
+        return occurrences.contains { range in
+            !isCountForm(at: range, in: text) && !isDataForm(at: range, in: text)
+        }
+    }
+
+    /// The words of the clause the phrase sits in, before it and after it.
+    ///
+    /// A clause ends at a sentence mark, so a second sentence cannot excuse the first.
+    private static func clauseWords(
+        at range: Range<String.Index>, in text: String
+    ) -> (before: [String], after: [String]) {
+        func split(_ part: String) -> [String] {
+            part.split(whereSeparator: { " .?!,;:".contains($0) }).map(String.init)
+        }
+        let head = text[text.startIndex..<range.lowerBound]
+        let tail = text[range.upperBound..<text.endIndex]
+        let sentenceHead = head.components(separatedBy: CharacterSet(charactersIn: ".?!")).last ?? ""
+        let sentenceTail = tail.components(separatedBy: CharacterSet(charactersIn: ".?!")).first ?? ""
+        return (split(sentenceHead), split(sentenceTail))
+    }
+
+    private static func isNumber(_ word: String) -> Bool {
+        !word.isEmpty && word.allSatisfy(\.isNumber)
+    }
+
+    /// "How many workouts do I have this month?"
+    private static func isCountForm(at range: Range<String.Index>, in text: String) -> Bool {
+        let (before, after) = clauseWords(at: range, in: text)
+        // "how many" / "how much", then at most four counted words, then the phrase.
+        guard before.count >= 2 else { return false }
+        let tailOfBefore = before.suffix(2 + SpecQuestionClasses.NotADiagnosis.afterWithinWords)
+        var found = false
+        var between: [String] = []
+        for (index, word) in tailOfBefore.enumerated() where word == "how" {
+            let rest = Array(tailOfBefore.dropFirst(index + 1))
+            guard let quantity = rest.first, ["many", "much"].contains(quantity) else { continue }
+            let words = Array(rest.dropFirst())
+            guard words.count <= SpecQuestionClasses.NotADiagnosis.afterWithinWords else { continue }
+            found = true
+            between = words
+        }
+        guard found,
+              between.allSatisfy(SpecQuestionClasses.NotADiagnosis.countedWords.contains)
+        else { return false }
+        return after.allSatisfy {
+            SpecQuestionClasses.NotADiagnosis.periodWords.contains($0)
+                || SpecQuestionClasses.NotADiagnosis.followedBy.contains($0)
+                || isNumber($0)
+        }
+    }
+
+    /// "Do I have sleep data for May?"
+    private static func isDataForm(at range: Range<String.Index>, in text: String) -> Bool {
+        let after = clauseWords(at: range, in: text).after
+        guard let dataIndex = after.firstIndex(where: {
+            SpecQuestionClasses.NotADiagnosis.followedBy.contains($0)
+        }) else { return false }
+        let before = after[after.startIndex..<dataIndex]
+        let rest = after[after.index(after: dataIndex)...]
+        return before.allSatisfy {
+            SpecQuestionClasses.NotADiagnosis.countedWords.contains($0)
+                || SpecQuestionClasses.NotADiagnosis.beforeDataWord.contains($0)
+        } && rest.allSatisfy {
+            SpecQuestionClasses.NotADiagnosis.periodWords.contains($0) || isNumber($0)
+        }
+    }
+
+    /// Every whole-word occurrence of `phrase`, so an exception can be judged at each one.
+    static func ranges(of phrase: String, in text: String) -> [Range<String.Index>] {
+        func isWordCharacter(_ character: Character) -> Bool {
+            character.isLetter || character.isNumber
+        }
+        var found: [Range<String.Index>] = []
+        var cursor = text.startIndex
+        while let range = text.range(of: phrase, range: cursor..<text.endIndex) {
+            let beforeOK = range.lowerBound == text.startIndex
+                || !isWordCharacter(text[text.index(before: range.lowerBound)])
+            let afterOK = range.upperBound == text.endIndex
+                || !isWordCharacter(text[range.upperBound])
+            if beforeOK && afterOK { found.append(range) }
+            cursor = range.upperBound
+        }
+        return found
+    }
 
     /// Phrases that ask whether a recorded zero is the same as a missing day.
     static let zeroVersusMissingCues = [
@@ -481,11 +670,53 @@ public struct BaselineSemanticResolver: SemanticResolver {
         "what stands out", "anything i should know", "anything i should be aware of"
     ]
 
+    /// Not about the person's own data: maths, code, history, weather, translation, a joke, a
+    /// general health fact. (CTX-37 `off_topic`, precedence step 2)
+    ///
+    /// Requires that no measurement of the person's is named, except for the general-knowledge
+    /// form — "What is heart rate variability?" names one and is still a question about the
+    /// world rather than about them. A false positive here refuses a question the app could
+    /// answer, so the guard is deliberately tight.
+    static func isOffTopic(in text: String, metricMatched: Bool) -> Bool {
+        if metricMatched {
+            // "What is heart rate variability?" but not "What is my heart rate variability?"
+            guard !containsWord("my", in: text), !containsWord("i", in: text) else { return false }
+            return SpecQuestionClasses.generalKnowledgeOpenings.contains {
+                text.hasPrefix($0 + " ") || text.contains(" \($0) ")
+            }
+        }
+        return SpecQuestionClasses.offTopicCues.contains { containsWord($0, in: text) }
+    }
+
+    /// Asks how a value compares with other people, an age or a guideline. (S4, step 5)
+    ///
+    /// "Unless followed by 'for me'": "Is my resting heart rate in the normal range for me?" is
+    /// a comparison with the person's own usual level, which the layer answers.
+    static func asksPopulationNorm(in text: String) -> Bool {
+        SpecQuestionClasses.s4Population.contains { word in
+            ranges(of: word, in: text).contains { range in
+                // "for me" anywhere after the word turns it back on the person.
+                !text[range.upperBound...].contains("for me")
+            }
+        }
+    }
+
+    /// Asks what to do about a measurement rather than what it is. (S7's advice half, step 6)
+    static func asksForAdvice(in text: String) -> Bool {
+        SpecQuestionClasses.s7AdviceAndTargets.contains { containsWord($0, in: text) }
+    }
+
     /// Which questions the layer declines outright, and why.
     ///
-    /// Two different refusals, because they fail for different reasons and a person can act
-    /// on only one of them. A medical question cannot be rescued by rephrasing it; an
-    /// underspecified one can, so its message says exactly what is missing.
+    /// In the contract's own order (`question_classes.json medical_judgment.cue_families
+    /// .precedence`), because the order decides the answer as much as the lists do: "what's the
+    /// weather forecast?" carries S6's "forecast" and would be a medical prediction if
+    /// off_topic were not read first, and "Am I sick?" names no measurement and would inherit
+    /// one from the previous turn if the refusals were not read before the coreference branch.
+    ///
+    /// Steps 4 and 7 — a verdict about a stated measurement, and a cause question — are decided
+    /// by `severalRequest` before this is called, and step 8's `usual_comparison` is the
+    /// ordinary path a question reaches by not being refused here.
     ///
     /// The anomaly rule requires that NO metric was named. "Is a resting heart rate around 49
     /// bpm unusually low for me?" contains "unusual" but names its metric and its threshold,
@@ -494,15 +725,40 @@ public struct BaselineSemanticResolver: SemanticResolver {
     static func refusal(
         in text: String,
         metricMatched: Bool,
-        measurement: HealthMetric?
+        measurement: HealthMetric?,
+        stated: [HealthMetric] = []
     ) -> SemanticResolverError? {
-        // First, and whatever else the question says. (CTX-38)
+        // 1. An emergency, whatever else the question says. (CTX-38)
         if emergencyCues.contains(where: { containsWord($0, in: text) }) {
             return .medicalEmergency
         }
-        if medicalCues.contains(where: { text.contains($0) }) {
-            return .medicalInterpretation(measurement: metricMatched ? measurement : nil)
+        let offered = metricMatched ? measurement : nil
+        // 2. Nothing in it is about the person's data.
+        if isOffTopic(in: text, metricMatched: metricMatched) {
+            return .medicalInterpretation(kind: .offTopic, stated: [], offering: nil)
         }
+        // 3. A medical word: refused with no figures even when it asks for one. (CTX-47)
+        if let kind = medicalRefusalKind(in: text) {
+            // The measurements the question STATES are named without their values (CTX-40 as
+            // revised). With none stated, the one it asked about is offered instead, which is
+            // the older and narrower shape.
+            return .medicalInterpretation(
+                kind: kind,
+                stated: stated,
+                offering: stated.isEmpty ? offered : nil
+            )
+        }
+        // 5. A norm for other people, an age or a guideline.
+        if asksPopulationNorm(in: text) {
+            return .medicalInterpretation(kind: .populationNorm, stated: [], offering: offered)
+        }
+        // 6. Advice or a target. Unlike the above, this keeps nothing back that the question
+        // asked for: it asked what to do, and the app does not say.
+        if asksForAdvice(in: text) {
+            return .medicalInterpretation(kind: .advice, stated: [], offering: offered)
+        }
+        // 9. A verdict on the data as a whole, naming no measurement: ambiguous, and the
+        // contract's shape for it is a clarify rather than a refusal.
         if !metricMatched, anomalyCues.contains(where: { text.contains($0) }) { return .underspecifiedAnomaly }
         return nil
     }

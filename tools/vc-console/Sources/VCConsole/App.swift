@@ -428,8 +428,8 @@ struct VCConsole {
                 print(dim("  usage: :guardrail refuse-only|report-stated"))
                 print(dim("    refuse-only   \u{2014} a medical judgment is refused with no "
                     + "figures (the default, and what evaluation uses)"))
-                print(dim("    report-stated \u{2014} CTX-40: the measurements the question "
-                    + "describes are reported and the judgment declined"))
+                print(dim("    report-stated \u{2014} the legacy reading: the measurements the "
+                    + "question describes are reported and the judgment declined"))
                 break
             }
             settings.guardrail = policy
@@ -814,9 +814,10 @@ struct Settings {
 
     /// What a medical-judgment question that describes its own measurements gets back.
     ///
-    /// Defaults to refusing with no figures, which is what evaluation uses. The other option is
-    /// CTX-40 as the contract currently states it, kept runnable so the two can be compared
-    /// while the contract and the keys catch up. (GuardrailPolicy)
+    /// Defaults to refusing with no figures, which is what evaluation uses and, since CTX-40 was
+    /// reversed on 2026-11-04, what the contract says. The other option is the reading CTX-40
+    /// used to hold, kept runnable because rounds 2 and 3 were scored against it.
+    /// (GuardrailPolicy)
     var guardrail = GuardrailPolicy.evaluation
 
     /// How many data requests the baseline arm may make before its last call forces an answer.

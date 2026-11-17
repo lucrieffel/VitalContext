@@ -18,14 +18,28 @@ public enum OnDeviceModel {
     /// The instruction text, measured with the same chars-over-4 heuristic.
     ///
     /// Was 120, which measured the short string the repo used to send. The contract's narrator
-    /// instructions are about 2,653 tokens, so this rose twentyfold and the pack ceiling below
-    /// fell from roughly 3,646 to 1,113. The contract's own largest pack ceiling is 650, so
+    /// instructions are about 2,742 tokens, so this rose twentyfold and the pack ceiling below
+    /// fell from roughly 3,646 to 1,024. The contract's own largest pack ceiling is 650, so
     /// nothing overflows -- but this ceiling is a figure the study reports, and the on-device
     /// arms have far less headroom than they appear to.
     ///
+    /// 2,653 at narrator-factpack-17, 2,774 at v18, 2,742 at v21.
+    ///
+    /// The trend this comment used to predict did NOT continue, and that is worth recording
+    /// rather than quietly deleting. v18 moved the safety checks to the top of the document and
+    /// added the ordering rule, costing 121 tokens, and the note here said "rising with every
+    /// instruction revision is the shape of this number". Three revisions later it has fallen
+    /// 32 tokens: v19 to v21 tightened wording as well as adding rules, so the pack ceiling
+    /// went back UP from 992 to 1,024. One jump was not a trend, and the honest reading is that
+    /// this number moves in both directions and has to be measured, not extrapolated.
+    ///
+    /// Measured against the NARRATOR text, which is the document the on-device arms send with a
+    /// pack. `baseline-tool-12` is larger at about 2,772 tokens, but the arm that sends it sends
+    /// no pack, so it never competes with this ceiling.
+    ///
     /// Stated rather than computed because this module does not depend on InferenceKit.
     /// `theInstructionReserveMatchesTheRealText` fails if the two drift apart.
-    public static let reservedForInstructions = 2_653
+    public static let reservedForInstructions = 2_742
     /// A long natural-language question.
     public static let reservedForQuestion = 80
     /// Guided generation still spends the window on what it emits.

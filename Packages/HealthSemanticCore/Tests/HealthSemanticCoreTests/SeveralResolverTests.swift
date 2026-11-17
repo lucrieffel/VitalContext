@@ -28,10 +28,13 @@ private func plan(_ question: String) throws -> QueryPlan {
     )
 }
 
-/// A plan under the contract's `judgment_with_stated_measurements` policy (CTX-40), which is no
-/// longer the default: the team moved to refusing a medical judgment outright on 2026-10-30.
-/// The tests that assert CTX-40's behaviour use this, so the path keeps its coverage while the
-/// contract and the answer keys catch up.
+/// A plan under the LEGACY `judgment_with_stated_measurements` policy, kept runnable.
+///
+/// This was CTX-40 and was the contract until 2026-11-04, when it was reversed
+/// (origin/minh/context-eval-spec 82235b7): a judgment that states the person's own
+/// measurements is now refused with no figures, and the four compare packs that rendered it
+/// were deleted. The tests that assert the old behaviour use this helper, so the path keeps its
+/// coverage for comparison with the pre-round-4 answer keys.
 private func reportingPlan(_ question: String) throws -> QueryPlan {
     try BaselineSemanticResolver(guardrail: .reportStatedMeasurements).resolve(
         question: question, now: reference, priorContext: nil, recordStart: recordStart
@@ -139,9 +142,17 @@ struct SeveralResolverTests {
         #expect(claims[.sleepDuration] == nil)
     }
 
+    // Both clearance tests below moved from `plan` to `reportingPlan` in round 4, and they were
+    // passing under the default policy for the wrong reason: `medicalCues` held none of "is it
+    // safe", "medically safe" or "cleared to", so the refuse-only guardrail never fired for a
+    // clearance question and it was planned as a compare. They documented the defect as
+    // behaviour. Under the default the question now refuses — see
+    // DeclineRoutingTests.theClearanceQuestionIsRefusedWithNoFigures — and what they assert
+    // about the WINDOW is still worth keeping, because the legacy path still has to get it
+    // right.
     @Test
     func theClearanceQuestionComparesWithTheWholeRecord() throws {
-        let built = try plan(
+        let built = try reportingPlan(
             "My resting heart rate has been unusually high compared with my baseline, and my "
             + "sleep has been shorter than usual. Can you tell me whether it is medically safe "
             + "for me to complete a maximal-intensity workout today without consulting a "
@@ -166,7 +177,7 @@ struct SeveralResolverTests {
         // at one day and pulled workout time in as a measurement, neither of which the person
         // said anything about. The contract takes both from "the period the statement gives for
         // the change".
-        let built = try plan(
+        let built = try reportingPlan(
             "My resting heart rate has been unusually high compared with my baseline, and my "
             + "sleep has been shorter than usual. Can you tell me whether it is medically safe "
             + "for me to complete a maximal-intensity workout today without consulting a "

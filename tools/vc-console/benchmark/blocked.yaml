@@ -79,6 +79,21 @@
 # `runs` is the other half of the judgement and is not decoration: a case in neither map is a
 # case nobody has judged, and the bridge refuses the run rather than letting it default to
 # unblocked. `cases` and `runs` together are the 24 official questions, 9 + 15.
+#
+# WHICH BENCHMARK THESE JUDGEMENTS ARE ABOUT, AND WHY THAT HAD TO BE WRITTEN DOWN
+#
+# Every key below is a bare SET-nn-Qm, and the bridge used to strip the person prefix off any
+# case id of that shape before looking it up — so these judgements were applied to ANY
+# benchmark whose cases are numbered the same way. The evaluation sets are numbered the same
+# way. `VC003-SET-05-Q1` is "Is there anything unusual in my data lately?" and it was stripped
+# to `SET-05-Q1`, which below is VC-005's "on how many days in August did the watch record no
+# steps, heart rate, or sleep duration?" — blocked for the semantic arm. So the evaluation's
+# question was skipped for both people, scored 0, and looked like a wrong answer. Those were
+# both of C4's misses in round 4 (Summary row 116).
+#
+# So this file now says what it is about. A benchmark whose id is not this one keeps its own
+# markers and is not judged here.
+benchmark: vitalcontext-v1.2
 
 # Judged to run in both arms. The comments against each one in `cases` below say what was
 # checked; these are the ids, so the check is machine-readable rather than prose.

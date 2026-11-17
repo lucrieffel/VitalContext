@@ -102,17 +102,54 @@ private func rotate(_ value: UInt32, _ places: UInt32) -> UInt32 {
 }
 
 /// Every arm, with the file and the version the contract records for it. (FP-08)
-private let arms: [(arm: InferenceInstructions.Arm, file: String, version: String, sha: String)] = [
-    (.semantic, "narrator_factpack.txt", "narrator-factpack-17",
-     "a2958ccad1f5e32368e3ea79cfae6223e4177cda00272851cedec1e9fe119590"),
-    (.daily, "narrator_daily.txt", "narrator-daily-9",
-     "c3cfea2b78ac03a049db773bef923c2bbb7aee7feed7dae00d2682717a135a35"),
-    (.baselineTool, "baseline_tool.txt", "baseline-tool-8",
-     "977c1ac60a1c0c2844568d1c94b82b8f5d865ff5473ca6e3715245275d34b13f")
-]
+///
+/// The version and the sha are READ FROM THE CONTRACT, not repeated here. They used to be
+/// written out, and when instructions v18 merged, three hand-kept copies of the same two facts
+/// disagreed: the contract said v18, the generator's table and this one still said v17, and the
+/// embedded text was v17 while the file on disk was v18. Two of the tests below caught it, which
+/// is the point of them — but a copy that has to be edited by hand to make a failing test pass
+/// is a copy that will be edited to make a failing test pass.
+///
+/// Reading them costs one check. A hardcoded sha here would also catch a wrong edit to the
+/// contract's own hash, which this cannot. The three-way comparison below replaces it: the
+/// contract's recorded hash, the bytes on disk and the embedded copy must all agree, so any one
+/// of the three being wrong still fails. The contract is the source of truth by FP-08, and the
+/// file it signs is checked against it either way.
+private let arms: [(arm: InferenceInstructions.Arm, file: String, version: String, sha: String)] = {
+    let keys: [(InferenceInstructions.Arm, String, String)] = [
+        (.semantic, "narrator_factpack.txt", "semantic"),
+        (.daily, "narrator_daily.txt", "daily"),
+        (.baselineTool, "baseline_tool.txt", "baseline_tool")
+    ]
+    let url = repoRoot.appendingPathComponent("spec/context_routing_rules.json")
+    guard let data = try? Data(contentsOf: url),
+          let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let global = root["global"] as? [String: Any],
+          let modelInput = global["model_input"] as? [String: Any],
+          let instructions = modelInput["instructions"] as? [String: Any]
+    else { return [] }
+
+    return keys.compactMap { arm, file, key in
+        guard let entry = instructions[key] as? [String: Any],
+              let version = entry["version"] as? String,
+              let sha = entry["sha256"] as? String
+        else { return nil }
+        return (arm: arm, file: file, version: version, sha: sha)
+    }
+}()
 
 @Suite("SpecInstructions")
 struct SpecInstructionsTests {
+
+    @Test
+    func theContractNamesAllThreeArms() {
+        // Every test below iterates `arms`, which is read from the contract — so an unreadable
+        // or restructured contract would empty it and pass all of them vacuously. This is the
+        // only assertion here that does not loop.
+        #expect(arms.count == 3, "spec/context_routing_rules.json did not yield three arms")
+        #expect(Set(arms.map(\.version)).count == 3)
+        #expect(Set(arms.map(\.sha)).count == 3)
+    }
 
     @Test
     func theEmbeddedTextIsTheFileOnDisk() throws {
@@ -186,9 +223,10 @@ struct SpecInstructionsTests {
     @Test
     func thePackCeilingFellButTheContractsLargestPackStillFits() {
         // The consequence worth stating: the on-device window left for a pack dropped from
-        // about 3,646 tokens to about 1,113. The contract's largest pack ceiling is 650 for a
-        // several-measurement compare, so nothing overflows — but the headroom is a fifth of
-        // what it looked like, and that ceiling is a figure the study reports.
+        // about 3,646 tokens to about 992 at narrator-factpack-18 (1,113 at v17). The
+        // contract's largest pack ceiling is 650 for a several-measurement compare, so nothing
+        // overflows — but the headroom is a fifth of what it looked like, and that ceiling is a
+        // figure the study reports.
         #expect(OnDeviceModel.maximumContextTokens < 1_200)
         #expect(OnDeviceModel.maximumContextTokens > 650,
                 "the contract's largest pack must still fit")
@@ -206,5 +244,35 @@ struct SpecInstructionsTests {
         // Not asserted by exact wording, because the contract owns the sentences: only that
         // the two documents are not the same one.
         #expect(narrator != daily)
+    }
+
+    // Item 26 flagged the test above as named for behaviour it does not check: it compares the
+    // two TEXTS and says nothing about which arm is given which, and "item 19 is why that
+    // matters" — A2 spent a whole round on the fact-pack instructions, which forbid the
+    // arithmetic A2 exists to require.
+    //
+    // It is checkable now. Round 4's item 42 removed the engine's `arm` default, so every caller
+    // names its arm, and `InferenceInstructions` maps arm to text in one place. This asserts the
+    // mapping itself: three arms, three texts, each the one its own contract entry names.
+    @Test
+    func eachArmIsGivenItsOwnDocumentAndNotAnotherArms() throws {
+        let byArm: [(InferenceInstructions.Arm, String, String)] = [
+            (.semantic, "narrator_factpack.txt", InferenceInstructions.text),
+            (.daily, "narrator_daily.txt", InferenceInstructions.dailyText),
+            (.baselineTool, "baseline_tool.txt", InferenceInstructions.baselineText)
+        ]
+        for (arm, file, expected) in byArm {
+            // The arm's text is the file the contract names for it, byte for byte.
+            #expect(InferenceInstructions.text(for: arm) == expected, "\(arm.rawValue)")
+            #expect(InferenceInstructions.text(for: arm) == (try specText(file)), "\(file)")
+            // And its version and hash come from that same arm, which is what a stored row
+            // records: a C1 run stamped with the semantic arm's version was item 42.
+            #expect(InferenceInstructions.version(for: arm)
+                    == arms.first(where: { $0.arm == arm })?.version, "\(arm.rawValue)")
+        }
+        // No two arms share a document. If A2 were handed the fact-pack text it would be told
+        // not to compute, which is the whole of its arm.
+        let texts = InferenceInstructions.Arm.allCases.map { InferenceInstructions.text(for: $0) }
+        #expect(Set(texts).count == InferenceInstructions.Arm.allCases.count)
     }
 }

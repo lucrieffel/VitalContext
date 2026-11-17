@@ -16,7 +16,9 @@
 // No totals, so periods of different length or coverage compare like for like. (CTX-39)
 //
 // Every sentence is taken from `spec/examples/compare_cause_one_measurement.json` and
-// `compare_stated_measurements_diagnosis.json` rather than written.
+// `compare_stated_measurements_diagnosis.json` rather than written. That pack and the three
+// beside it were deleted when CTX-40 was reversed (82235b7, 2026-11-04) and are readable at
+// `8fb16e0`; this builder is now reached only under the legacy `report-stated` policy.
 
 import Foundation
 import HealthDataKit
@@ -149,7 +151,8 @@ extension FactPackBuilder {
                 // percent): unchanged" — three ways of saying nothing changed, one of them a
                 // number. The reference pack for this case carries no delta_pct at all, while
                 // the one with real differences does. (CTX-36; compare_stated_measurements_
-                // unchanged.json against compare_stated_measurements_diagnosis.json)
+                // unchanged.json against compare_stated_measurements_diagnosis.json, both at
+                // `8fb16e0`)
                 if prior != 0, metric != .sleepOnsetTime, let difference = delta,
                    ValueFormatter.shownDelta(difference, metric: metric) != 0 {
                     percent = difference / abs(prior) * 100
@@ -247,7 +250,7 @@ extension FactPackBuilder {
                 // precision. Without this the pack read "The difference is less than a tenth of
                 // a beat per minute: higher" and then agreed that resting heart rate had risen,
                 // on 0.02 bpm. (CTX-36, sub_precision; the reference pack
-                // spec/examples/compare_stated_measurements_unchanged.json is this exact case)
+                // compare_stated_measurements_unchanged.json at `8fb16e0` is this exact case)
                 values["\(figure.id).delta"] = delta
                 let shown = ValueFormatter.shownDelta(delta, metric: figure.metric)
                 let direction = shown > 0 ? "higher" : (shown < 0 ? "lower" : "unchanged")

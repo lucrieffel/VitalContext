@@ -122,10 +122,25 @@ public struct FactPackBuilder: Sendable {
 
         if several != nil {
             note(.provenance, .notApplicable)
-        } else if config.allows(.provenance, operation: operation), let section = provenanceSection(result: primary) {
-            sections.append(section)
-            note(.provenance, .included)
         } else {
+            // NEVER TRIGGERED in this build, and that is the contract rather than an omission.
+            // CTX-12 (section_policy.conditional_triggers.provenance) fires provenance on two
+            // things only: operationIsSourceBreakdown, and reconciliationChangedValue --
+            // "reconciliation changed the reported value by more than 5 percent against the
+            // naive sum or pool". The layer has no sourceBreakdown operation (PlanOperation has
+            // no such case), and the contract itself notes "Dataset v1.1 is watch-only, so
+            // reconciliationChangedValue never fires on it. It fires on the --sources all
+            // build." So neither can fire, which is why all nine reference packs record
+            // provenance: notTriggered.
+            //
+            // This used to emit "Recorded by Watch." whenever the result carried any source
+            // name -- on a watch-only dataset, every result -- so every pack carried a sentence
+            // no reference pack contains, costing tokens to tell the model something it cannot
+            // use. Filed as a decision needed from Minh (item 10); the decision already existed
+            // and had a number.
+            //
+            // When sourceBreakdown or --sources all arrives, the section goes back here: one
+            // sentence, "Recorded by <sources>.", with <metric>.n_devices mirrored.
             note(.provenance, config.ablation.contains(.provenance) ? .configOff : .notTriggered)
         }
 
@@ -206,23 +221,8 @@ public struct FactPackBuilder: Sendable {
         )
     }
 
-    /// The medical-judgment refusal, carrying the three things the contract requires of it:
-    /// that the app does not make medical judgments, the measurement that could be reported
-    /// instead WITHOUT its value, and that a clinician can interpret the data.
-    /// (question_classes.json medical_judgment `required`; `kept_out` is "any figure")
-    ///
-    /// With no measurement named this is `spec/examples/refuse_health_state.json` verbatim —
-    /// the reference pack for "Am I sick?", which is the question this guard is named for.
-    public static func medicalRefusal(offering measurement: HealthMetric?) -> String {
-        let opening = "This asks for a medical judgment, which this app does not make; "
-            + "a clinician can interpret the data. "
-        guard let measurement else {
-            return opening + "Resting heart rate, time asleep or daily steps over a period "
-                + "can be reported instead."
-        }
-        return opening + "\(MetricID.sentenceLabel(for: measurement)) over a period "
-            + "can be reported instead."
-    }
+    // The medical-judgment refusal now lives in MedicalRefusal.swift, because CTX-40's reversal
+    // gave it a second shape and an opening sentence that varies by what was asked.
 
     // MARK: - Clarify
 
@@ -275,7 +275,7 @@ public struct FactPackBuilder: Sendable {
     /// Deliberately not `list(_:)`, which joins with "and". These are alternatives, and the
     /// comma before "or" is the contract's: "time asleep last month compared with the month
     /// before, or daily steps last month compared with the month before".
-    static func readings(_ items: [String]) -> String {
+    public static func readings(_ items: [String]) -> String {
         guard items.count > 1 else { return items.first ?? "" }
         return items.dropLast().joined(separator: ", ") + ", or " + (items.last ?? "")
     }
@@ -298,7 +298,15 @@ public struct FactPackBuilder: Sendable {
         let metric = result.metric
         let id = MetricID.id(for: metric)
         let noun = MetricID.countNoun(for: metric)
-        let name = MetricRegistry.definition(for: metric).displayName
+        // The CONTRACT's prose vocabulary, not the app's UI name. `display_conventions.yaml`
+        // measurement_labels is what a pack's prose uses, and every reference pack follows it:
+        // "Time asleep" appears 21 times across spec/examples and "Sleep duration" not once,
+        // including in a PRIMARY section (`distribution_bedtime_30_days.json` opens "Bedtime
+        // over the last 30 nights"). This section used `MetricRegistry.displayName`, so it said
+        // "Sleep duration" where the pack it is scored against says "Time asleep", and
+        // "Respiratory rate" for "Breathing rate". The grouped sections already used the
+        // contract's labels because they had packs to match; this is the rest of it. (item 9)
+        let name = MetricID.sentenceLabel(for: metric)
         let window = windowPhrase(plan.primaryLabel, from: plan.primary.start, to: plan.primary.end)
 
         var lines: [String] = []
@@ -556,18 +564,6 @@ public struct FactPackBuilder: Sendable {
 
         let content = lines.joined(separator: "\n")
         return FactSection(name: .baseline, content: content, values: values, dates: [:], tokenCount: counter.count(content))
-    }
-
-    private func provenanceSection(result: HealthResult) -> FactSection? {
-        guard !result.sourceNames.isEmpty else { return nil }
-        let id = MetricID.id(for: result.metric)
-        let content = "Recorded by \(Self.list(result.sourceNames))."
-        return FactSection(
-            name: .provenance,
-            content: content,
-            values: ["\(id).n_devices": Double(result.sourceNames.count)],
-            tokenCount: counter.count(content)
-        )
     }
 
     private func limitationsSection(plan: QueryPlan, result: HealthResult, comparison: HealthResult?) -> FactSection? {

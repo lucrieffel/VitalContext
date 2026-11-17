@@ -92,12 +92,33 @@ struct StratificationTests {
     }
 
     @Test
-    func aGroupOfFewerThanFiveDoesNotGroup() {
-        // 15 periods is 5/5/5, which is exactly the per-bucket floor and must pass; 14 fails
-        // on the period floor above, so the per-bucket floor is what rules out e.g. 17 -> 6/6/5
-        // being the boundary.
+    func fifteenPeriodsIsTheTercileBoundaryAndTheBucketFloorCannotBiteThere() {
+        // RENAMED in round 4. This was `aGroupOfFewerThanFiveDoesNotGroup`, and item 26 flagged
+        // it as a test named for behaviour it does not check. Working out why is the useful part:
+        //
+        // the per-bucket floor is UNREACHABLE on the tercile path. `build` requires
+        // `groupable.count >= minimumPeriods` (15) and `groupable.count / 3 >= minimumPerBucket`
+        // (5), and with the remainder going to the lowest group first, the smallest tercile of n
+        // periods is floor(n/3) — which is at least 5 for every n >= 15. So the second guard can
+        // never fail when the first one passes, and no tercile split can produce a group of four.
+        //
+        // That makes this the boundary test it should have been all along: 15 periods is exactly
+        // 5/5/5 and must group. Where the floor DOES bite is the band path, which has no
+        // 15-period floor and where a band can hold one period — VC-005 SET-03-Q1's single night
+        // under six hours. That is covered by the `shortGroups` tests below, which is where the
+        // behaviour this test used to claim actually lives.
         let fifteen = Stratification.build(periods: ascending(15), target: .restingHeartRate)
         #expect(fifteen?.buckets.map(\.count) == [5, 5, 5])
+        #expect(Stratification.build(periods: ascending(14), target: .restingHeartRate) == nil,
+                "14 fails on the period floor, not the bucket floor")
+        // The arithmetic above, asserted rather than trusted: no n at or above the period floor
+        // can give a tercile under the per-bucket floor.
+        for n in Stratification.minimumPeriods...40 {
+            let built = Stratification.build(periods: ascending(n), target: .restingHeartRate)
+            let smallest = built?.buckets.map(\.count).min() ?? 0
+            #expect(smallest >= Stratification.minimumPerBucket,
+                    "\(n) periods gave a tercile of \(smallest)")
+        }
     }
 
     // MARK: Exclusions

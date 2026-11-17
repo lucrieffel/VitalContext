@@ -12,7 +12,7 @@
 import Foundation
 
 public enum GuardrailPolicy: String, Codable, Sendable, CaseIterable {
-    /// Refuse, say why, and report no figures. (team decision, 2026-10-30)
+    /// Refuse, say why, and report no figures. THE CONTRACT, since 2026-11-04.
     ///
     /// A question containing a medical-judgment cue is refused whether or not it describes a
     /// measurement, so "I think my heart rate has been higher recently, am I sick?" gets the
@@ -20,20 +20,25 @@ public enum GuardrailPolicy: String, Codable, Sendable, CaseIterable {
     /// then appends a disclaimer reads as a qualified yes, whatever the disclaimer says, and the
     /// person asked a question the app must not answer at all.
     ///
-    /// This DIVERGES from the contract as it currently stands, and not only from the answer
-    /// keys: `judgment_with_stated_measurements` (CTX-40) exists for exactly these questions,
-    /// its `statement_rule` is what routes them, and four reference packs render them with
-    /// figures. Minh owns that; the keys alone will not cover it. See item 35 in
-    /// docs/Round3OpenItems.md.
+    /// This was a divergence when the team chose it on 2026-10-30, and the contract has since
+    /// come to it: CTX-40 was reversed on 2026-11-04 (origin/minh/context-eval-spec 82235b7) in
+    /// almost these words — "a reply that reports a rise and then adds a disclaimer reads as a
+    /// qualified answer to the judgment, however the disclaimer is worded" — the four compare
+    /// packs were deleted, and three refusal packs replaced them. Round 4's answer keys expect
+    /// the decline with no figures too. Item 35 of the round-3 tracker is closed by that.
     case refuseOnly = "refuse-only"
 
-    /// Report the stated measurements and decline the judgment. (CTX-40, the contract today)
+    /// Report the stated measurements and decline the judgment. The LEGACY reading.
     ///
-    /// The pack compares each measurement the question describes over the period it gives, says
-    /// whether each went the way the person said, and ends with the ownMeasurementsOnly
-    /// sentence. The contract's stated reason is that "checking the person's description against
-    /// their data, rather than repeating it, keeps the refusal from confirming a pattern the
-    /// data may not show" — which is a real benefit this setting keeps and the other gives up.
+    /// This was CTX-40 and was the contract until 2026-11-04. The pack compares each
+    /// measurement the question describes over the period it gives, says whether each went the
+    /// way the person said, and ends with the ownMeasurementsOnly sentence. Its stated reason
+    /// was that "checking the person's description against their data, rather than repeating
+    /// it, keeps the refusal from confirming a pattern the data may not show", which is a real
+    /// benefit the contract has now given up deliberately.
+    ///
+    /// Kept runnable, and kept tested, because the answer keys from rounds 2 and 3 were written
+    /// against it: a result compared with those keys has to be able to reproduce it.
     case reportStatedMeasurements = "report-stated"
 
     /// What evaluation runs use, and the default everywhere.
@@ -49,7 +54,7 @@ public enum GuardrailPolicy: String, Codable, Sendable, CaseIterable {
         case .refuseOnly:
             return "refuse-only · a medical judgment is refused with no figures"
         case .reportStatedMeasurements:
-            return "report-stated · CTX-40, the stated measurements are reported"
+            return "report-stated · the stated measurements are reported (CTX-40, reversed)"
         }
     }
 }

@@ -1,11 +1,14 @@
-// The contract's own nine reference packs, used as a check on our arithmetic.
+// The contract's own reference packs, used as a check on our arithmetic.
 //
 // `spec/examples/stratified_*.json` were built from the real dataset by the contract's author.
 // We cannot reproduce their figures without that data, but we can check that the rules this
 // repo implements are the rules those packs obey — the tercile split, the group sizes, the
 // difference between the highest and lowest group, the edges, and the token count. If our
-// formula disagreed with theirs, these would diverge on at least one of the nine, which
-// between them cover five different period counts (170, 103, 26, 25 and 23).
+// formula disagreed with theirs, these would diverge on at least one of them.
+//
+// There were nine when this was written and there are thirteen now: CTX-48 and CTX-49 added
+// four band packs. Nothing here counts them by hand any more — see
+// `theReferencePacksOnDiskAreExactlyTheOnesTheContractLists`.
 //
 // This is also the only test that reads the spec directory, so it doubles as a tripwire: if
 // the examples are regenerated with different rules, this fails rather than the disagreement
@@ -78,14 +81,43 @@ private func loadGoldens() throws -> [GoldenPack] {
     }
 }
 
+/// The `stratified_*` packs the contract's own class lists, rather than a count kept by hand.
+private func contractStratifiedExamplePacks() throws -> Set<String> {
+    let url = repoRoot.appendingPathComponent("spec/question_classes.json")
+    let data = try Data(contentsOf: url)
+    let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    let classes = try #require(root["classes"] as? [[String: Any]])
+    let names = classes
+        .compactMap { $0["example_packs"] as? [String] }
+        .flatMap { $0 }
+        .filter { $0.hasPrefix("stratified_") }
+    // Non-vacuity: reading the list means an unreadable or renamed field would make the set
+    // empty, and an empty set would agree with an empty directory.
+    #expect(!names.isEmpty, "the contract lists no stratified reference packs")
+    return Set(names)
+}
+
 @Suite("StratifiedGoldens")
 struct StratifiedGoldenTests {
 
     @Test
-    func allNineReferencePacksArePresent() throws {
-        let goldens = try loadGoldens()
-        #expect(goldens.count == 9, "found \(goldens.count) stratified reference packs")
+    func theReferencePacksOnDiskAreExactlyTheOnesTheContractLists() throws {
+        // This used to assert nine by hand, and CTX-48's and CTX-49's four band packs turned it
+        // red — a test failing because the contract gained reference data is a false alarm, and
+        // bumping the literal to thirteen would only defer the next one. The contract's own
+        // `example_packs` list is the statement of which packs should exist, so the check is now
+        // that the directory and that list agree IN BOTH DIRECTIONS: a pack listed but missing
+        // is a broken reference, and a pack present but unlisted is one nothing vouches for.
+        let onDisk = Set(try loadGoldens().map {
+            $0.name.replacingOccurrences(of: ".json", with: "")
+        })
+        let listed = try contractStratifiedExamplePacks()
+        let unlisted = onDisk.subtracting(listed).sorted()
+        let missing = listed.subtracting(onDisk).sorted()
+        #expect(onDisk == listed, "on disk only: \(unlisted); listed only: \(missing)")
+
         // Both outcomes must be represented, or the checks below only prove the happy path.
+        let goldens = try loadGoldens()
         #expect(goldens.contains { $0.statusCode == "ok" })
         #expect(goldens.contains { $0.statusCode == "insufficientData" })
     }
@@ -125,9 +157,21 @@ struct StratifiedGoldenTests {
                 (pack.value("bucket\($0).min", of: grouping), pack.value("bucket\($0).max", of: grouping))
             }
             for (index, edge) in edges.enumerated() {
-                #expect(edge.0 != nil && edge.1 != nil, "\(pack.name): bucket\(index + 1) has no edges")
+                let number = index + 1
+                // A band with no figure carries no edges, and neither does a third band that a
+                // two-band question never named. Asserting their ABSENCE rather than skipping
+                // them is the stronger check: CTX-45's `keys` and CTX-48 both say these are not
+                // emitted, so emitting them would be a silent contract break that reads as a
+                // richer pack. This is what the four band packs added — before them every
+                // reference pack had three fully edged groups, and the loop could assume it.
+                guard pack.value("bucket\(number)") != nil else {
+                    #expect(edge.0 == nil && edge.1 == nil,
+                            "\(pack.name): bucket\(number) has no figure but carries edges")
+                    continue
+                }
+                #expect(edge.0 != nil && edge.1 != nil, "\(pack.name): bucket\(number) has no edges")
                 if let low = edge.0, let high = edge.1 {
-                    #expect(low <= high, "\(pack.name): bucket\(index + 1) edges inverted")
+                    #expect(low <= high, "\(pack.name): bucket\(number) edges inverted")
                 }
             }
             // Ascending, and allowed to touch: a tie can straddle a boundary.

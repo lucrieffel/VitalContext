@@ -487,16 +487,51 @@ struct FactPackTests {
         #expect(positions == positions.sorted(), "sections out of contract order: \(pack.sections.map(\.name))")
     }
 
-    @Test("disabling provenance reduces the total by exactly its token count")
+    // Retargeted from provenance to comparison in round 4. Provenance can no longer be the
+    // subject of an ablation test, because CTX-12 means it never fires in this build: its only
+    // triggers are `operationIsSourceBreakdown`, an operation the layer does not have, and
+    // `reconciliationChangedValue`, which the contract itself says "never fires" on a watch-only
+    // dataset. It used to fire on every pack, which is what made it a convenient subject.
+    // (item 10)
+    //
+    // The property under test is unchanged and is the one worth keeping: switching a section off
+    // removes exactly its tokens from the total, so an ablation arm measures the missing
+    // evidence rather than an accounting error.
+    @Test("disabling a section reduces the total by exactly its token count")
     func ablationIsExact() throws {
-        let data = twentyGoodNights()
-        let withIt = makeBuilder(defaultConfig()).build(plan: plan(), primary: data, comparison: nil)
-        let provenance = try #require(withIt.section(.provenance))
-        let without = makeBuilder(defaultConfig(ablation: [.provenance])).build(plan: plan(), primary: data, comparison: nil)
+        // Coverage, which fires on this fixture because a sixth of its days have no value, and
+        // which is conditional and ablatable. Not comparison: that is REQUIRED for a compare
+        // (`required_by_operation`), so ablation correctly cannot remove it.
+        func pack(ablating: [SectionName] = []) -> FactPack {
+            makeBuilder(defaultConfig(ablation: ablating)).build(
+                plan: plan(),
+                primary: result(buckets: buckets(days: 20) { $0 % 6 == 0 ? nil : 7.2 }),
+                comparison: nil
+            )
+        }
+        let withIt = pack()
+        let section = try #require(withIt.section(.coverage))
+        let without = pack(ablating: [.coverage])
 
-        #expect(without.section(.provenance) == nil)
-        #expect(without.totalTokens == withIt.totalTokens - provenance.tokenCount)
-        #expect(without.sectionStatus["provenance"] == .configOff)
+        #expect(without.section(.coverage) == nil)
+        #expect(without.totalTokens == withIt.totalTokens - section.tokenCount)
+        #expect(without.sectionStatus["coverage"] == .configOff)
+    }
+
+    // And provenance's own behaviour, stated rather than left as the absence of a test: it is
+    // notTriggered on every pack this build produces, which is what all nine reference packs
+    // record. (CTX-12, item 10)
+    @Test("provenance never fires in this build")
+    func provenanceIsNeverTriggered() {
+        for operation in [PlanOperation.value, .comparison, .trend, .stratifiedCompare] {
+            let pack = makeBuilder(defaultConfig()).build(
+                plan: plan(operation: operation, comparison: operation == .comparison),
+                primary: twentyGoodNights(),
+                comparison: operation == .comparison ? twentyGoodNights() : nil
+            )
+            #expect(pack.section(.provenance) == nil, "\(operation)")
+            #expect(pack.sectionStatus["provenance"] == .notTriggered, "\(operation)")
+        }
     }
 
     @Test("a required section is never dropped for budget")
@@ -570,7 +605,13 @@ struct ContractProhibitionTests {
     @Test("missing data is stated without a reason")
     func missingDataHasNoReason() {
         let text = fullPack().rendered.lowercased()
-        #expect(text.contains("no sleep duration data") || text.contains("no data"))
+        // "time asleep", not "sleep duration": a pack's prose uses the CONTRACT's
+        // measurement_labels, which every reference pack follows and which the primary section
+        // did not until item 9 was swept. The point of this test is the absence of a REASON for
+        // the missing data, so the label is named from `MetricID` rather than written out, and
+        // it cannot go stale again.
+        let label = MetricID.label(for: .sleepDuration)
+        #expect(text.contains("no \(label) data") || text.contains("no data"))
         for reason in ["not worn", "the watch recorded", "charging", "permission", "not recorded"] {
             #expect(!text.contains(reason), "pack text explains missing data: '\(reason)'")
         }

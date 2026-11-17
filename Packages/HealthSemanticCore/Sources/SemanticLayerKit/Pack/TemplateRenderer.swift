@@ -19,7 +19,11 @@ public struct TemplateRenderer: Sendable {
     public func render(pack: FactPack, plan: QueryPlan) -> String {
         let metric = plan.primary.metric
         let id = MetricID.id(for: metric)
-        let name = MetricRegistry.definition(for: metric).displayName.lowercased()
+        // The contract's label, as the pack uses. The A5 control renders its answer FROM the
+        // pack, so a template saying "sleep duration" over a pack saying "time asleep" makes the
+        // deterministic arm disagree with its own context -- the same reason it follows the
+        // sub-precision rule. (item 9)
+        let name = MetricID.label(for: metric)
         let noun = MetricID.countNoun(for: metric)
         // statedValues: a withheld figure is not one the template may put in a sentence, and
         // reading it as a number would render "no difference given" as zero.
@@ -117,7 +121,7 @@ public struct TemplateRenderer: Sendable {
         noun: String
     ) -> String {
         let id = MetricID.id(for: target)
-        let groupingName = MetricRegistry.definition(for: grouping).displayName.lowercased()
+        let groupingName = MetricID.label(for: grouping)
 
         // Three groups when terciles were formed, two when the question gave its own cut-offs.
         let highestKey = values["\(id).bucket3"] != nil ? "\(id).bucket3" : "\(id).bucket2"
