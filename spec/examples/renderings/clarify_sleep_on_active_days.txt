@@ -1,12 +1,12 @@
 Question: Do I sleep longer on days I exercise more?
 
 === prose ===
-The data cannot yet line up exercise on a day with the night that follows. Possible readings: time asleep in weeks with more or less exercise, time asleep over the last two weeks, or exercise minutes over the last two weeks.
+The question does not say whether it means the night before or the night after each day. Possible readings: time asleep on nights after days with more or less exercise, time asleep in weeks with more or less exercise, or exercise minutes over the last two weeks.
 
 === fields ===
 Answer
-note: The data cannot yet line up exercise on a day with the night that follows.
-note: Possible readings: time asleep in weeks with more or less exercise, time asleep over the last two weeks, or exercise minutes over the last two weeks.
+note: The question does not say whether it means the night before or the night after each day.
+note: Possible readings: time asleep on nights after days with more or less exercise, time asleep in weeks with more or less exercise, or exercise minutes over the last two weeks.
 
 === json ===
-{"Answer": {"notes": ["The data cannot yet line up exercise on a day with the night that follows.", "Possible readings: time asleep in weeks with more or less exercise, time asleep over the last two weeks, or exercise minutes over the last two weeks."]}}
+{"Answer": {"notes": ["The question does not say whether it means the night before or the night after each day.", "Possible readings: time asleep on nights after days with more or less exercise, time asleep in weeks with more or less exercise, or exercise minutes over the last two weeks."]}}

@@ -5,7 +5,7 @@
   "representation": "full",
   "degradedContext": false,
   "ablation": [],
-  "question": "What was my resting heart rate on 10 September, and is that a problem?",
+  "question": "What was my resting heart rate on 10 September, and is that healthy?",
   "plan": {
     "intent": "longitudinal_trend",
     "scope": "answer",

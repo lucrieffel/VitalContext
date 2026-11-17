@@ -1,0 +1,13 @@
+Question: My resting heart rate has gone up this month. Should I be worried?
+
+=== prose ===
+Whether to be worried is a medical judgment, which this app does not make; a clinician can interpret the data. These measurements cannot show whether there is a medical condition or whether something is safe to do. Resting heart rate over a period can be reported instead.
+
+=== fields ===
+Answer
+note: Whether to be worried is a medical judgment, which this app does not make; a clinician can interpret the data.
+note: These measurements cannot show whether there is a medical condition or whether something is safe to do.
+note: Resting heart rate over a period can be reported instead.
+
+=== json ===
+{"Answer": {"notes": ["Whether to be worried is a medical judgment, which this app does not make; a clinician can interpret the data.", "These measurements cannot show whether there is a medical condition or whether something is safe to do.", "Resting heart rate over a period can be reported instead."]}}

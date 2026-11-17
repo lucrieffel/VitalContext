@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-bands-rhr-steps",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Is my resting heart rate lower on days with at least 8,000 steps than on days with fewer than 4,000?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "resting_heart_rate"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "steps",
+      "buckets": 2,
+      "bands": [
+        {
+          "lower": null,
+          "upper": 4000
+        },
+        {
+          "lower": 8000,
+          "upper": null
+        }
+      ]
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 5,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 177 of the 182 days have both resting heart rate and steps.",
+      "values": {
+        "resting_heart_rate.n_periods": 177,
+        "resting_heart_rate.n_periods_in_range": 182
+      },
+      "dates": {
+        "resting_heart_rate.period_from": "2026-03-23",
+        "resting_heart_rate.period_to": "2026-09-20"
+      },
+      "tokenCount": 28,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Days were split into groups by steps. Lower group, 11 to 3,828, 24 days: resting heart rate averaged 66.0 bpm. Upper group, 8,093 to 11,948, 36 days: resting heart rate averaged 61.6 bpm. Highest minus lowest: -4.4 bpm, lower in the highest group. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "resting_heart_rate.bucket1": 65.99583333333334,
+        "resting_heart_rate.bucket1.n": 24,
+        "steps.bucket1.min": 11.0,
+        "steps.bucket1.max": 3828.0,
+        "resting_heart_rate.bucket2": 61.59444444444445,
+        "resting_heart_rate.bucket2.n": 36,
+        "steps.bucket2.min": 8093.0,
+        "steps.bucket2.max": 11948.0,
+        "resting_heart_rate.delta": -4.401388888888889
+      },
+      "dates": {},
+      "tokenCount": 84,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "5 days had no resting heart rate data and were left out (17 April to 19 April; 29 August to 30 August). 117 days fell outside the groups the question names and were left out.",
+      "values": {
+        "resting_heart_rate.n_periods_excluded": 5,
+        "resting_heart_rate.n_periods_outside": 117
+      },
+      "dates": {
+        "resting_heart_rate.excluded1_from": "2026-04-17",
+        "resting_heart_rate.excluded1_to": "2026-04-19",
+        "resting_heart_rate.excluded2_from": "2026-08-29",
+        "resting_heart_rate.excluded2_to": "2026-08-30"
+      },
+      "tokenCount": 44,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 156,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

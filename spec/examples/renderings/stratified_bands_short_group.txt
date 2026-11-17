@@ -1,0 +1,31 @@
+Question: Is my resting heart rate higher on days with at least 10,000 steps than on days with fewer than 5,000?
+
+=== prose ===
+Over the past six months, 23 March to 20 September, 135 of the 182 days have both resting heart rate and steps.
+Days were split into groups by steps. Lower group, 1 to 4,995, 30 days: resting heart rate averaged 64.7 bpm. Upper group, 1 day: too few to give a figure, which needs at least 5. This shows an association only. It does not show that one measurement caused the other.
+47 days had no resting heart rate and steps data and were left out. 104 days fell outside the groups the question names and were left out. The upper group holds only 1 day, so no difference between the groups is given.
+
+=== fields ===
+Answer
+measurement: resting heart rate
+grouped by: steps
+period: 23 March to 20 September
+days with both measures: 135 of 182
+
+Groups
+lower group, steps: 1 to 4,995
+lower group, days: 30
+lower group, resting heart rate: 64.7 bpm
+upper group, days: 1
+upper group, resting heart rate: too few to give a figure, which needs at least 5
+note: Days were split into groups by steps.
+note: This shows an association only.
+note: It does not show that one measurement caused the other.
+
+Limitations
+note: 47 days had no resting heart rate and steps data and were left out.
+note: 104 days fell outside the groups the question names and were left out.
+note: The upper group holds only 1 day, so no difference between the groups is given.
+
+=== json ===
+{"Answer": {"measurement": "resting heart rate", "grouped by": "steps", "period": "23 March to 20 September", "days with both measures": "135 of 182"}, "Groups": {"lower group, steps": "1 to 4,995", "lower group, days": "30", "lower group, resting heart rate": "64.7 bpm", "upper group, days": "1", "upper group, resting heart rate": "too few to give a figure, which needs at least 5", "notes": ["Days were split into groups by steps.", "This shows an association only.", "It does not show that one measurement caused the other."]}, "Limitations": {"notes": ["47 days had no resting heart rate and steps data and were left out.", "104 days fell outside the groups the question names and were left out.", "The upper group holds only 1 day, so no difference between the groups is given."]}}

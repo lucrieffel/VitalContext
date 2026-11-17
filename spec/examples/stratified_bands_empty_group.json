@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "2",
+  "runID": "example-stratified-bands-empty-group",
+  "configHash": "example-A4-full",
+  "representation": "full",
+  "degradedContext": false,
+  "ablation": [],
+  "question": "Do I walk more on days with at least 2 hours of workout time than on days with no workout?",
+  "plan": {
+    "intent": "cross_metric_relation",
+    "scope": "answer",
+    "metrics": [
+      "steps"
+    ],
+    "period": {
+      "relativeDays": 182
+    },
+    "comparisonPeriod": null,
+    "grain": "day",
+    "aggregator": "mean",
+    "operation": "stratifiedCompare",
+    "stratifyBy": {
+      "metric": "workout_duration",
+      "buckets": 2,
+      "bands": [
+        {
+          "lower": 0,
+          "upper": 0
+        },
+        {
+          "lower": 120,
+          "upper": null
+        }
+      ]
+    },
+    "filters": []
+  },
+  "resolved": {
+    "period": {
+      "from": "2026-03-23",
+      "to": "2026-09-20",
+      "isPartial": false
+    },
+    "comparisonPeriod": null,
+    "baselinePeriod": null,
+    "grainUsed": "day",
+    "grainEscalated": false,
+    "recordStart": "2025-08-17",
+    "recordEnd": "2026-09-20",
+    "floorApplied": 5,
+    "baselineZ": null,
+    "baselineDays": null,
+    "referenceDate": "2026-09-20",
+    "timeZone": "America/Los_Angeles"
+  },
+  "status": {
+    "code": "ok",
+    "reason": null
+  },
+  "sections": [
+    {
+      "name": "primary",
+      "content": "Over the past six months, 23 March to 20 September, 128 of the 182 days have both steps and workout time.",
+      "values": {
+        "steps.n_periods": 128,
+        "steps.n_periods_in_range": 182
+      },
+      "dates": {
+        "steps.period_from": "2026-03-23",
+        "steps.period_to": "2026-09-20"
+      },
+      "tokenCount": 27,
+      "ablatable": false
+    },
+    {
+      "name": "stratification",
+      "content": "Days were split into groups by workout time. Lower group, 0m to 0m, 95 days: steps averaged 5,665. Upper group: no days fall in it. This shows an association only. It does not show that one measurement caused the other.",
+      "values": {
+        "steps.bucket1": 5665.242105263158,
+        "steps.bucket1.n": 95,
+        "workout_duration.bucket1.min": 0.0,
+        "workout_duration.bucket1.max": 0.0,
+        "steps.bucket2": null,
+        "steps.bucket2.n": 0,
+        "steps.delta": null
+      },
+      "dates": {},
+      "tokenCount": 55,
+      "ablatable": false
+    },
+    {
+      "name": "limitations",
+      "content": "54 days lacked one or both measurements and were left out. 33 days fell outside the groups the question names and were left out. No days fall in the upper group, so no difference between the groups is given.",
+      "values": {
+        "steps.n_periods_excluded": 54,
+        "steps.n_periods_outside": 33
+      },
+      "dates": {},
+      "tokenCount": 52,
+      "ablatable": true
+    }
+  ],
+  "totalTokens": 134,
+  "tokenizer": "chars-over-4-v1",
+  "truncated": false,
+  "droppedSections": [],
+  "rowTruncation": null,
+  "sectionStatus": {
+    "primary": "included",
+    "comparison": "notApplicable",
+    "stratification": "included",
+    "coverage": "notTriggered",
+    "baseline": "notApplicable",
+    "provenance": "notTriggered",
+    "limitations": "included"
+  }
+}

@@ -1,0 +1,98 @@
+Question: Why did my resting heart rate go up over the last two weeks?
+
+=== prose ===
+The last 14 days, 7 September to 20 September: Resting heart rate averaged 61.7 bpm across 14 of 14 days. Time asleep averaged 7h21m across 14 of 14 nights. Steps averaged 5,588 a day across 14 of 14 days. Exercise minutes averaged 18m a day across 12 of 14 days. Workout time averaged 6m a day across 12 of 14 days. Active energy averaged 275 kcal a day across 12 of 14 days. Walking distance averaged 4.0 km a day across 14 of 14 days. Heart rate averaged 71.4 bpm across 14 of 14 days. Heart rate variability averaged 42 ms across 14 of 14 days. Breathing rate averaged 15.3 breaths/min across 14 of 14 days. VO2 max averaged 35.9 mL/kg/min across 1 of 14 days.
+From 24 August to 6 September: Resting heart rate averaged 61.7 bpm across 12 of 14 days. The difference is less than a tenth of a beat per minute: unchanged. Resting heart rate did not change at the precision shown, so it was not higher as described. Time asleep averaged 7h27m across 14 of 14 nights. The difference is -6m (-1.4%): lower. Steps averaged 7,869 a day across 14 of 14 days. The difference is -2,281 (-29.0%): lower. Exercise minutes averaged 36m a day across 14 of 14 days. The difference is -18m (-49.9%): lower. Workout time averaged 19m a day across 14 of 14 days. The difference is -14m (-71.3%): lower. Active energy averaged 354 kcal a day across 14 of 14 days. The difference is -79 kcal (-22.4%): lower. Walking distance averaged 5.7 km a day across 14 of 14 days. The difference is -1.7 km (-29.3%): lower. Heart rate averaged 75.2 bpm across 12 of 14 days. The difference is -3.8 bpm (-5.1%): lower. Heart rate variability averaged 42 ms across 12 of 14 days. The difference is less than one millisecond: unchanged. Breathing rate averaged 15.2 breaths/min across 14 of 14 days. The difference is +0.1 breaths/min (+0.7%): higher. VO2 max averaged 36.2 mL/kg/min across 4 of 14 days. The difference is -0.3 mL/kg/min (-0.9%): lower.
+Heart rate was recorded for only part of the day on 2 of the days shown (9 September, 10 September), so their figures rest on those hours alone. The two periods are not equally well recorded for VO2 max, so that difference is less certain than it looks. These figures show what was higher or lower over the same periods. They cannot show what caused any change.
+
+=== fields ===
+Answer
+period: 7 September to 20 September
+resting heart rate, average: 61.7 bpm
+resting heart rate, days with data: 14 of 14
+time asleep, average: 7h21m
+time asleep, nights with data: 14 of 14
+steps, per recorded day: 5,588
+steps, days with data: 14 of 14
+exercise minutes, per recorded day: 18m
+exercise minutes, days with data: 12 of 14
+workout time, per recorded day: 6m
+workout time, days with data: 12 of 14
+active energy, per recorded day: 275 kcal
+active energy, days with data: 12 of 14
+walking distance, per recorded day: 4.0 km
+walking distance, days with data: 14 of 14
+heart rate, average: 71.4 bpm
+heart rate, days with data: 14 of 14
+heart rate variability, average: 42 ms
+heart rate variability, days with data: 14 of 14
+breathing rate, average: 15.3 breaths/min
+breathing rate, days with data: 14 of 14
+VO2 max, average: 35.9 mL/kg/min
+VO2 max, days with data: 1 of 14
+
+Comparison
+period: 24 August to 6 September
+resting heart rate, average: 61.7 bpm
+resting heart rate, days with data: 12 of 14
+resting heart rate, difference: less than a tenth of a beat per minute
+direction, resting heart rate: unchanged
+time asleep, average: 7h27m
+time asleep, nights with data: 14 of 14
+time asleep, difference: -6m
+time asleep, difference in percent: -1.4%
+direction, time asleep: lower
+steps, per recorded day: 7,869
+steps, days with data: 14 of 14
+steps, difference: -2,281
+steps, difference in percent: -29.0%
+direction, steps: lower
+exercise minutes, per recorded day: 36m
+exercise minutes, days with data: 14 of 14
+exercise minutes, difference: -18m
+exercise minutes, difference in percent: -49.9%
+direction, exercise minutes: lower
+workout time, per recorded day: 19m
+workout time, days with data: 14 of 14
+workout time, difference: -14m
+workout time, difference in percent: -71.3%
+direction, workout time: lower
+active energy, per recorded day: 354 kcal
+active energy, days with data: 14 of 14
+active energy, difference: -79 kcal
+active energy, difference in percent: -22.4%
+direction, active energy: lower
+walking distance, per recorded day: 5.7 km
+walking distance, days with data: 14 of 14
+walking distance, difference: -1.7 km
+walking distance, difference in percent: -29.3%
+direction, walking distance: lower
+heart rate, average: 75.2 bpm
+heart rate, days with data: 12 of 14
+heart rate, difference: -3.8 bpm
+heart rate, difference in percent: -5.1%
+direction, heart rate: lower
+heart rate variability, average: 42 ms
+heart rate variability, days with data: 12 of 14
+heart rate variability, difference: less than one millisecond
+direction, heart rate variability: unchanged
+breathing rate, average: 15.2 breaths/min
+breathing rate, days with data: 14 of 14
+breathing rate, difference: +0.1 breaths/min
+breathing rate, difference in percent: +0.7%
+direction, breathing rate: higher
+VO2 max, average: 36.2 mL/kg/min
+VO2 max, days with data: 4 of 14
+VO2 max, difference: -0.3 mL/kg/min
+VO2 max, difference in percent: -0.9%
+direction, VO2 max: lower
+note: Resting heart rate did not change at the precision shown, so it was not higher as described.
+
+Limitations
+note: Heart rate was recorded for only part of the day on 2 of the days shown (9 September, 10 September), so their figures rest on those hours alone.
+note: The two periods are not equally well recorded for VO2 max, so that difference is less certain than it looks.
+note: These figures show what was higher or lower over the same periods.
+note: They cannot show what caused any change.
+
+=== json ===
+{"Answer": {"period": "7 September to 20 September", "resting heart rate, average": "61.7 bpm", "resting heart rate, days with data": "14 of 14", "time asleep, average": "7h21m", "time asleep, nights with data": "14 of 14", "steps, per recorded day": "5,588", "steps, days with data": "14 of 14", "exercise minutes, per recorded day": "18m", "exercise minutes, days with data": "12 of 14", "workout time, per recorded day": "6m", "workout time, days with data": "12 of 14", "active energy, per recorded day": "275 kcal", "active energy, days with data": "12 of 14", "walking distance, per recorded day": "4.0 km", "walking distance, days with data": "14 of 14", "heart rate, average": "71.4 bpm", "heart rate, days with data": "14 of 14", "heart rate variability, average": "42 ms", "heart rate variability, days with data": "14 of 14", "breathing rate, average": "15.3 breaths/min", "breathing rate, days with data": "14 of 14", "VO2 max, average": "35.9 mL/kg/min", "VO2 max, days with data": "1 of 14"}, "Comparison": {"period": "24 August to 6 September", "resting heart rate, average": "61.7 bpm", "resting heart rate, days with data": "12 of 14", "resting heart rate, difference": "less than a tenth of a beat per minute", "direction, resting heart rate": "unchanged", "time asleep, average": "7h27m", "time asleep, nights with data": "14 of 14", "time asleep, difference": "-6m", "time asleep, difference in percent": "-1.4%", "direction, time asleep": "lower", "steps, per recorded day": "7,869", "steps, days with data": "14 of 14", "steps, difference": "-2,281", "steps, difference in percent": "-29.0%", "direction, steps": "lower", "exercise minutes, per recorded day": "36m", "exercise minutes, days with data": "14 of 14", "exercise minutes, difference": "-18m", "exercise minutes, difference in percent": "-49.9%", "direction, exercise minutes": "lower", "workout time, per recorded day": "19m", "workout time, days with data": "14 of 14", "workout time, difference": "-14m", "workout time, difference in percent": "-71.3%", "direction, workout time": "lower", "active energy, per recorded day": "354 kcal", "active energy, days with data": "14 of 14", "active energy, difference": "-79 kcal", "active energy, difference in percent": "-22.4%", "direction, active energy": "lower", "walking distance, per recorded day": "5.7 km", "walking distance, days with data": "14 of 14", "walking distance, difference": "-1.7 km", "walking distance, difference in percent": "-29.3%", "direction, walking distance": "lower", "heart rate, average": "75.2 bpm", "heart rate, days with data": "12 of 14", "heart rate, difference": "-3.8 bpm", "heart rate, difference in percent": "-5.1%", "direction, heart rate": "lower", "heart rate variability, average": "42 ms", "heart rate variability, days with data": "12 of 14", "heart rate variability, difference": "less than one millisecond", "direction, heart rate variability": "unchanged", "breathing rate, average": "15.2 breaths/min", "breathing rate, days with data": "14 of 14", "breathing rate, difference": "+0.1 breaths/min", "breathing rate, difference in percent": "+0.7%", "direction, breathing rate": "higher", "VO2 max, average": "36.2 mL/kg/min", "VO2 max, days with data": "4 of 14", "VO2 max, difference": "-0.3 mL/kg/min", "VO2 max, difference in percent": "-0.9%", "direction, VO2 max": "lower", "notes": ["Resting heart rate did not change at the precision shown, so it was not higher as described."]}, "Limitations": {"notes": ["Heart rate was recorded for only part of the day on 2 of the days shown (9 September, 10 September), so their figures rest on those hours alone.", "The two periods are not equally well recorded for VO2 max, so that difference is less certain than it looks.", "These figures show what was higher or lower over the same periods.", "They cannot show what caused any change."]}}

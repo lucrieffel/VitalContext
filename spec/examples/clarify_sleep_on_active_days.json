@@ -10,10 +10,10 @@
     "intent": "clarify",
     "scope": {
       "clarify": {
-        "reason": "The data cannot yet line up exercise on a day with the night that follows.",
+        "reason": "The question does not say whether it means the night before or the night after each day.",
         "candidates": [
+          "time asleep on nights after days with more or less exercise",
           "time asleep in weeks with more or less exercise",
-          "time asleep over the last two weeks",
           "exercise minutes over the last two weeks"
         ]
       }
@@ -37,14 +37,14 @@
   "sections": [
     {
       "name": "primary",
-      "content": "The data cannot yet line up exercise on a day with the night that follows. Possible readings: time asleep in weeks with more or less exercise, time asleep over the last two weeks, or exercise minutes over the last two weeks.",
+      "content": "The question does not say whether it means the night before or the night after each day. Possible readings: time asleep on nights after days with more or less exercise, time asleep in weeks with more or less exercise, or exercise minutes over the last two weeks.",
       "values": {},
       "dates": {},
-      "tokenCount": 56,
+      "tokenCount": 66,
       "ablatable": false
     }
   ],
-  "totalTokens": 56,
+  "totalTokens": 66,
   "tokenizer": "chars-over-4-v1",
   "truncated": false,
   "droppedSections": [],
