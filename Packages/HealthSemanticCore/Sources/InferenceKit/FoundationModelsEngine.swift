@@ -86,34 +86,19 @@ public final class FoundationModelsEngine: InferenceEngine {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            let response = try await session.respond(to: prompt, generating: GeneratedHealthAnswer.self)
-            let latency = start.duration(to: clock.now)
-            let generated = response.content
-            let structured = StructuredAnswer(
-                value: generated.value,
-                unit: generated.unit,
-                direction: Self.direction(from: generated.direction),
-                insufficientData: generated.insufficientData
-            )
+            let (prose, structured) = try await Self.generate(prompt: prompt, in: session) {
+                LanguageModelSession(model: model) { InferenceInstructions.text(for: arm) }
+            }
             return InferenceOutput(
-                prose: generated.prose,
+                prose: prose,
                 structured: structured,
-                estimatedPromptTokens: estimatedTokens,
-                latency: latency,
-                refused: false,
-                errorType: nil
-            )
-        } catch let error as LanguageModelSession.GenerationError {
-            return Self.output(for: error, estimatedTokens: estimatedTokens, latency: start.duration(to: clock.now))
-        } catch {
-            return InferenceOutput(
-                prose: "The model couldn't complete this request. (\(error.localizedDescription))",
-                structured: Self.emptyStructured,
                 estimatedPromptTokens: estimatedTokens,
                 latency: start.duration(to: clock.now),
                 refused: false,
-                errorType: .generationFailed
+                errorType: nil
             )
+        } catch {
+            return Self.output(for: error, estimatedTokens: estimatedTokens, latency: start.duration(to: clock.now))
         }
     }
 
@@ -141,20 +126,15 @@ public final class FoundationModelsEngine: InferenceEngine {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            let response = try await session.respond(to: prompt, generating: GeneratedHealthAnswer.self)
+            let (prose, structured) = try await Self.generate(prompt: prompt, in: session) {
+                LanguageModelSession(model: model, tools: [tool]) { InferenceInstructions.baselineText }
+            }
             let latency = start.duration(to: clock.now)
-            let generated = response.content
-            let structured = StructuredAnswer(
-                value: generated.value,
-                unit: generated.unit,
-                direction: Self.direction(from: generated.direction),
-                insufficientData: generated.insufficientData
-            )
             let rendering = Self.annotate(await recorder.rendered(), priorContext: priorContext)
             let tokens = TokenEstimator.estimate(InferenceInstructions.baselineText + "\n" + prompt + "\n" + rendering)
             return BaselineInferenceResult(
                 output: InferenceOutput(
-                    prose: generated.prose,
+                    prose: prose,
                     structured: structured,
                     estimatedPromptTokens: tokens,
                     latency: latency,
@@ -165,20 +145,9 @@ public final class FoundationModelsEngine: InferenceEngine {
                 estimatedTokens: tokens,
                 modelIdentifier: "\(modelIdentifier)+tool"
             )
-        } catch let error as LanguageModelSession.GenerationError {
-            let rendering = await recorder.rendered()
-            let output = Self.output(for: error, estimatedTokens: TokenEstimator.estimate(rendering), latency: start.duration(to: clock.now))
-            return BaselineInferenceResult(output: output, contextRendering: rendering, estimatedTokens: TokenEstimator.estimate(rendering), modelIdentifier: "\(modelIdentifier)+tool")
         } catch {
             let rendering = await recorder.rendered()
-            let output = InferenceOutput(
-                prose: "The model couldn't complete this request. (\(error.localizedDescription))",
-                structured: Self.emptyStructured,
-                estimatedPromptTokens: TokenEstimator.estimate(rendering),
-                latency: start.duration(to: clock.now),
-                refused: false,
-                errorType: .generationFailed
-            )
+            let output = Self.output(for: error, estimatedTokens: TokenEstimator.estimate(rendering), latency: start.duration(to: clock.now))
             return BaselineInferenceResult(output: output, contextRendering: rendering, estimatedTokens: TokenEstimator.estimate(rendering), modelIdentifier: "\(modelIdentifier)+tool")
         }
     }
@@ -203,6 +172,90 @@ public final class FoundationModelsEngine: InferenceEngine {
         return "(prior-turn context available: \(anchor.metric.rawValue))\n\n" + rendering
     }
 
+    // Asks for the structured answer, then recovers from the failures the on-device model
+    // throws on ordinary questions instead of showing them as errors:
+    //   1. a refusal or an unrecognised error (the phone has thrown an unnamed
+    //      `GenerationError` code -1 on a resting heart rate comparison the same prompt answers
+    //      fine on a Mac) gets the structured request again, in a fresh session;
+    //   2. if that fails the same way, plain prose in a fresh session. The prose carries an
+    //      empty structured answer, so scoring sees no value rather than an invented one.
+    // Failures that a retry cannot fix (a guardrail violation, an overflowing context, a missing
+    // model, rate limiting, a request already running) are rethrown at once, as is whatever the
+    // last attempt throws, for `output(for:)` to classify.
+    private static func generate(
+        prompt: String,
+        in session: LanguageModelSession,
+        retrySession: () -> LanguageModelSession
+    ) async throws -> (prose: String, structured: StructuredAnswer) {
+        func guided(_ session: LanguageModelSession) async throws -> (prose: String, structured: StructuredAnswer) {
+            let generated = try await session.respond(to: prompt, generating: GeneratedHealthAnswer.self).content
+            let structured = StructuredAnswer(
+                value: generated.value,
+                unit: generated.unit,
+                direction: direction(from: generated.direction),
+                insufficientData: generated.insufficientData
+            )
+            return (generated.prose, structured)
+        }
+
+        do {
+            return try await guided(session)
+        } catch where isRetryable(error) {
+            log(error, attempt: "guided")
+        }
+        do {
+            return try await guided(retrySession())
+        } catch where isRetryable(error) {
+            log(error, attempt: "guided retry")
+        }
+        let prose = try await retrySession().respond(to: prompt).content
+        let structured = StructuredAnswer(value: nil, unit: nil, direction: .notApplicable, insufficientData: false)
+        return (prose, structured)
+    }
+
+    // False only for the failures a fresh attempt cannot change. Everything else, including a
+    // refusal and any case this SDK does not name, is worth one more try.
+    private static func isRetryable(_ error: any Error) -> Bool {
+        if safetyModelFailed(error) { return false }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .guardrailViolation, .exceededContextWindowSize, .assetsUnavailable, .rateLimited, .concurrentRequests:
+                return false
+            default:
+                return true
+            }
+        }
+        if #available(iOS 27, macOS 27, *), let error = error as? LanguageModelError {
+            switch error {
+            case .guardrailViolation, .contextSizeExceeded, .rateLimited, .unsupportedLanguageOrLocale:
+                return false
+            default:
+                return true
+            }
+        }
+        return !(error is CancellationError)
+    }
+
+    // Recovered failures leave no trace in the run otherwise, so name them in the console.
+    private static func log(_ error: any Error, attempt: String) {
+        print("[FoundationModelsEngine] \(attempt) failed, retrying: \(String(reflecting: error))")
+    }
+
+    // True when the failure came from the system's own content-safety model failing to load,
+    // not from anything in the prompt. Every request passes that model first, so nothing a
+    // retry changes can succeed. Seen on an iOS 26.5 Simulator hosted on macOS 27, where the
+    // safety model (`com.apple.fm.language.instruct_300m.safety`) has no prompt template for
+    // that runtime and throws an unnamed `GenerationError` code -1 wrapping this domain.
+    private static func safetyModelFailed(_ error: any Error) -> Bool {
+        var pending: [NSError] = [error as NSError]
+        while let next = pending.popLast() {
+            if next.domain == "com.apple.SensitiveContentAnalysisML" { return true }
+            if let underlying = next.userInfo[NSUnderlyingErrorKey] as? NSError { pending.append(underlying) }
+            if let multiple = next.userInfo[NSMultipleUnderlyingErrorsKey] as? [NSError] { pending.append(contentsOf: multiple) }
+        }
+        return false
+    }
+
     private static var emptyStructured: StructuredAnswer {
         StructuredAnswer(value: nil, unit: nil, direction: .notApplicable, insufficientData: true)
     }
@@ -215,7 +268,21 @@ public final class FoundationModelsEngine: InferenceEngine {
     // a hard error. Each generation error maps to its own recorded type, and the model's own
     // failure reason is carried into the user-facing message so the cause is visible rather
     // than an opaque "generationFailed". (brief section 8)
-    private static func output(for error: LanguageModelSession.GenerationError, estimatedTokens: Int, latency: Duration) -> InferenceOutput {
+    //
+    // iOS 27 throws `LanguageModelError` rather than `GenerationError`. It used to fall through
+    // to a generic catch, so a refusal showed as "generationFailed" with refused = false.
+    private static func output(for error: any Error, estimatedTokens: Int, latency: Duration) -> InferenceOutput {
+        if safetyModelFailed(error) {
+            print("[FoundationModelsEngine] system safety model failed: \(String(reflecting: error))")
+            return InferenceOutput(prose: "The on-device model's safety check couldn't load on this device, so no request can run. On a Simulator, use one whose iOS version matches this Mac's (or run on the Mac or a device); on a device, check that Apple Intelligence has finished downloading.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: .modelUnavailable)
+        }
+        if #available(iOS 27, macOS 27, *), let error = error as? LanguageModelError {
+            return languageModelOutput(for: error, estimatedTokens: estimatedTokens, latency: latency)
+        }
+        guard let error = error as? LanguageModelSession.GenerationError else {
+            print("[FoundationModelsEngine] generation failed: \(String(reflecting: error))")
+            return InferenceOutput(prose: "The model couldn't complete this request. (\(error.localizedDescription))", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: .generationFailed)
+        }
         // The model's diagnostic text, when it offers one, appended to the friendly message.
         let reason = error.failureReason ?? error.errorDescription
         func withReason(_ message: String) -> String {
@@ -228,10 +295,7 @@ public final class FoundationModelsEngine: InferenceEngine {
 
         switch error {
         case .guardrailViolation, .refusal:
-            // A safety block fires mainly on medical questions (diagnosis, "am I sick", clearance
-            // to exercise). The old bare "declined" message left the user with nothing; say why
-            // the request can't be answered and point them to a clinician. (scorecard round 2)
-            return InferenceOutput(prose: "I can't answer this — it's asking for a medical judgment (like a diagnosis or whether something is wrong) that I can't make from health data. If you're concerned, a clinician can help interpret these numbers.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: true, errorType: nil)
+            return refusedOutput(estimatedTokens: estimatedTokens, latency: latency)
         case .exceededContextWindowSize:
             return output(withReason("That question needed more context than fits the on-device window. Try a shorter window or a single metric."), .contextWindowExceeded)
         case .assetsUnavailable:
@@ -243,8 +307,44 @@ public final class FoundationModelsEngine: InferenceEngine {
         case .concurrentRequests:
             return output(withReason("A previous request was still running. Try asking again."), .concurrentRequests)
         default:
+            // An unnamed case bridges to "GenerationError error -1", which says nothing to the
+            // person; the full error goes to the console instead of the chat.
+            print("[FoundationModelsEngine] generation failed: \(String(reflecting: error))")
             return output(withReason("The model couldn't complete this request."), .generationFailed)
         }
+    }
+
+    // The same classification for the iOS 27 error type.
+    @available(iOS 27, macOS 27, *)
+    private static func languageModelOutput(for error: LanguageModelError, estimatedTokens: Int, latency: Duration) -> InferenceOutput {
+        let reason = error.failureReason ?? error.errorDescription
+        func withReason(_ message: String) -> String {
+            guard let reason, !reason.isEmpty else { return message }
+            return "\(message) (\(reason))"
+        }
+        func output(_ prose: String, _ type: InferenceErrorType) -> InferenceOutput {
+            InferenceOutput(prose: prose, structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: false, errorType: type)
+        }
+
+        switch error {
+        case .guardrailViolation, .refusal:
+            return refusedOutput(estimatedTokens: estimatedTokens, latency: latency)
+        case .contextSizeExceeded:
+            return output(withReason("That question needed more context than fits the on-device window. Try a shorter window or a single metric."), .contextWindowExceeded)
+        case .rateLimited:
+            return output(withReason("The on-device model is rate limited right now. Try again in a moment."), .rateLimited)
+        case .unsupportedGenerationGuide, .unsupportedCapability:
+            return output(withReason("I couldn't format a structured answer for that question — it may ask for a list of days or something outside a single value. Try a total, an average, or a specific day."), .decodingFailure)
+        default:
+            return output(withReason("The model couldn't complete this request."), .generationFailed)
+        }
+    }
+
+    // A safety block fires mainly on medical questions (diagnosis, "am I sick", clearance
+    // to exercise). The old bare "declined" message left the user with nothing; say why
+    // the request can't be answered and point them to a clinician. (scorecard round 2)
+    private static func refusedOutput(estimatedTokens: Int, latency: Duration) -> InferenceOutput {
+        InferenceOutput(prose: "I can't answer this — it's asking for a medical judgment (like a diagnosis or whether something is wrong) that I can't make from health data. If you're concerned, a clinician can help interpret these numbers.", structured: emptyStructured, estimatedPromptTokens: estimatedTokens, latency: latency, refused: true, errorType: nil)
     }
 }
 

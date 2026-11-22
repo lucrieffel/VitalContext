@@ -34,12 +34,12 @@ public enum OnDeviceModel {
     /// this number moves in both directions and has to be measured, not extrapolated.
     ///
     /// Measured against the NARRATOR text, which is the document the on-device arms send with a
-    /// pack. `baseline-tool-12` is larger at about 2,772 tokens, but the arm that sends it sends
+    /// pack. `baseline-tool-13` is larger at about 2,774 tokens, but the arm that sends it sends
     /// no pack, so it never competes with this ceiling.
     ///
     /// Stated rather than computed because this module does not depend on InferenceKit.
     /// `theInstructionReserveMatchesTheRealText` fails if the two drift apart.
-    public static let reservedForInstructions = 2_742
+    public static let reservedForInstructions = 2_744
     /// A long natural-language question.
     public static let reservedForQuestion = 80
     /// Guided generation still spends the window on what it emits.

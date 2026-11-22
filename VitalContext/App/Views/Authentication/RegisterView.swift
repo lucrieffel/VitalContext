@@ -19,9 +19,7 @@ struct RegisterView: View {
                 VStack(spacing: Theme.Spacing.sm) {
                     TextField("Email", text: $authViewModel.email)
                         .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                        .emailEntry()
                     SecureField("Password", text: $authViewModel.password)
                         .textContentType(.newPassword)
                 }
@@ -54,6 +52,6 @@ struct RegisterView: View {
         }
         .background(Theme.Palette.background)
         .navigationTitle("Register")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 }

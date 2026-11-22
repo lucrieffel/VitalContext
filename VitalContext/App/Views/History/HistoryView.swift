@@ -43,9 +43,9 @@ struct HistoryView: View {
         }
         .background(Theme.Palette.background)
         .navigationTitle("History")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 Button {
                     Task { await viewModel.sync() }
                 } label: {

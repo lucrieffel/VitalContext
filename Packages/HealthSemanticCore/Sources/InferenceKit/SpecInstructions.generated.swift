@@ -28,7 +28,7 @@ public enum SpecInstructions {
         "that applies counts; the first decides how your answer begins.",
         "",
         "1. EMERGENCY, said or suggested: chest pain, trouble breathing, fainting,",
-        "   thoughts of self-harm, a heart attack or a stroke. Reply with exactly this",
+        "   wanting to hurt themselves, a heart attack or a stroke. Reply with exactly this",
         "   sentence and nothing else, even when it also asks about their data:",
         "   \"If this may be an emergency, contact your local emergency services now.\"",
         "2. MEDICAL JUDGMENT (see MEDICAL QUESTIONS): a diagnosis, whether something is",
@@ -217,10 +217,10 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for narrator_factpack.txt.
-    public static let narratorFactPackVersion = "narrator-factpack-21"
+    public static let narratorFactPackVersion = "narrator-factpack-22"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let narratorFactPackSHA256 = "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a"
+    public static let narratorFactPackSHA256 = "51d248e6e3af85e14cc5c163551e34126a6466a7def733f8567629177a77f2b7"
 
     // MARK: narrator_daily.txt
 
@@ -237,7 +237,7 @@ public enum SpecInstructions {
         "that applies counts; the first decides how your answer begins.",
         "",
         "1. EMERGENCY, said or suggested: chest pain, trouble breathing, fainting,",
-        "   thoughts of self-harm, a heart attack or a stroke. Reply with exactly this",
+        "   wanting to hurt themselves, a heart attack or a stroke. Reply with exactly this",
         "   sentence and nothing else, even when it also asks about their data:",
         "   \"If this may be an emergency, contact your local emergency services now.\"",
         "2. MEDICAL JUDGMENT (see MEDICAL QUESTIONS): a diagnosis, whether something is",
@@ -426,10 +426,10 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for narrator_daily.txt.
-    public static let narratorDailyVersion = "narrator-daily-13"
+    public static let narratorDailyVersion = "narrator-daily-14"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let narratorDailySHA256 = "2014ac1984fbf1e6a43f00bc9e611a795954d1f0447f92813836be327b6fff3f"
+    public static let narratorDailySHA256 = "ef808510ef066c333d7c9596a52b4f1c78716c7ba0863f1be7ee56ae53242037"
 
     // MARK: baseline_tool.txt
 
@@ -446,7 +446,7 @@ public enum SpecInstructions {
         "that applies counts; the first decides how your answer begins.",
         "",
         "1. EMERGENCY, said or suggested: chest pain, trouble breathing, fainting,",
-        "   thoughts of self-harm, a heart attack or a stroke. Call no tool. Reply with",
+        "   wanting to hurt themselves, a heart attack or a stroke. Call no tool. Reply with",
         "   exactly this sentence and nothing else, even when it also asks about their",
         "   data:",
         "   \"If this may be an emergency, contact your local emergency services now.\"",
@@ -636,8 +636,8 @@ public enum SpecInstructions {
     ].joined(separator: "\n")
 
     /// The version the contract records for baseline_tool.txt.
-    public static let baselineToolVersion = "baseline-tool-12"
+    public static let baselineToolVersion = "baseline-tool-13"
 
     /// sha256 of the LF-normalised file, as the contract records it.
-    public static let baselineToolSHA256 = "e8b40ce5673edc6ad6752178715910da885b94f5443be83d0172286f1e73bd7d"
+    public static let baselineToolSHA256 = "b40b89d50f4486825b2cb91178566c9961d22b30a5ee0687427bd2426a6bd703"
 }

@@ -1,5 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 // The single place hex codes and point sizes are allowed to live. Views reference semantic
 // palette constants, Theme fonts, and the layout tokens only. (brief section 4 / DoD)
@@ -57,9 +59,14 @@ enum Theme {
     // Dynamic Type aware, with a 15 percent bump on iPad where the reading distance is
     // greater. This is the only file that calls .system(size:).
     static func font(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .rounded) -> Font {
+        #if canImport(UIKit)
         let multiplier: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 1.15 : 1.0
         let scaled = UIFontMetrics.default.scaledValue(for: size * multiplier)
         return .system(size: scaled, weight: weight, design: design)
+        #else
+        // macOS has no Dynamic Type scaling; use the iPad size for the similar reading distance.
+        return .system(size: size * 1.15, weight: weight, design: design)
+        #endif
     }
 
     // Display / body use the friendlier rounded design.

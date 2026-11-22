@@ -29,7 +29,7 @@ struct InspectorView: View {
             }
             .background(Theme.Palette.background)
             .navigationTitle("Inspector")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

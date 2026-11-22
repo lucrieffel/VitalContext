@@ -55,28 +55,28 @@
         "semantic": {
           "arms": "A3, A4 in the prose rendering, the degraded-context arm and the ablations (representations semantic and full), and every clarify or refuse pack in those arms",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-21",
-          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a"
+          "version": "narrator-factpack-22",
+          "sha256": "51d248e6e3af85e14cc5c163551e34126a6466a7def733f8567629177a77f2b7"
         },
         "semantic_fields": {
           "arms": "A4 in the fields rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-21",
-          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a",
+          "version": "narrator-factpack-22",
+          "sha256": "51d248e6e3af85e14cc5c163551e34126a6466a7def733f8567629177a77f2b7",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "semantic_json": {
           "arms": "A4 in the json rendering (config_switches.rendering), clarify and refuse packs included",
           "source": "spec/instructions/narrator_factpack.txt",
-          "version": "narrator-factpack-21",
-          "sha256": "33ce78a134e829c1f9536f5adfb2d2a980365f883241cb6335fa7280f5d5181a",
+          "version": "narrator-factpack-22",
+          "sha256": "51d248e6e3af85e14cc5c163551e34126a6466a7def733f8567629177a77f2b7",
           "same_as": "The same file as the prose arm: the semantic instructions hold no worked examples, so every rendering arm reads the same text and only the context's format differs."
         },
         "daily": {
           "arms": "A2 (representation daily)",
           "source": "spec/instructions/narrator_daily.txt",
-          "version": "narrator-daily-13",
-          "sha256": "2014ac1984fbf1e6a43f00bc9e611a795954d1f0447f92813836be327b6fff3f"
+          "version": "narrator-daily-14",
+          "sha256": "ef808510ef066c333d7c9596a52b4f1c78716c7ba0863f1be7ee56ae53242037"
         },
         "encoding": "UTF-8, LF line endings, sent byte for byte as the session's instructions",
         "design": "The experiment compares representation-specific pipelines, including their instructions. A2's instructions allow the counting and averaging its daily rows need; the semantic arms' forbid arithmetic because every figure is precomputed. Both carry the same evidence, safety and privacy rules. Each arm's instructions are fixed across benchmark cases. The semantic instructions carry no worked examples, as the baseline's carry none, so the largest pack, its question and the answer fit the on-device session (request_fit).",
@@ -85,8 +85,8 @@
         "baseline_tool": {
           "arms": "C1 and C2 in the evaluation (no semantic layer): the model with the queryHealthData tool, in the app and in the terminal console",
           "source": "spec/instructions/baseline_tool.txt",
-          "version": "baseline-tool-12",
-          "sha256": "e8b40ce5673edc6ad6752178715910da885b94f5443be83d0172286f1e73bd7d",
+          "version": "baseline-tool-13",
+          "sha256": "b40b89d50f4486825b2cb91178566c9961d22b30a5ee0687427bd2426a6bd703",
           "same_as": "narrator_factpack.txt's task, safety, privacy and refusal rules; only where the figures come from differs (a tool the model calls and works from, instead of a prepared context). No worked examples, to leave room for the tool's daily values on the on-device model.",
           "use_instead_of": "InferenceInstructions.baselineText (InferenceKit/InferenceInstructions.swift)"
         }

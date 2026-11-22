@@ -84,7 +84,7 @@ struct HomeView: View {
         }
         .background(Theme.Palette.background)
         .navigationTitle("Home")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .onAppear { questions = SampleQuestions.random() }
         #if canImport(HealthDataKit)
         .task { await historyViewModel.refresh() }

@@ -6,7 +6,9 @@
 //
 
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#endif
 
 @main
 struct VitalContextApp: App {
@@ -24,7 +26,9 @@ struct VitalContextApp: App {
 
     // Give the native tab bar and nav bar the warm cream backdrop and green selection tint once
     // at launch, so every NavigationStack / TabView inherits the look without per-view tweaks.
+    // UIKit appearance proxies only; the Mac build keeps the system bars.
     private static func configureBarAppearance() {
+        #if canImport(UIKit)
         let accent = UIColor(Theme.Palette.accent)
         let secondary = UIColor(Theme.Palette.secondaryText)
         let canvas = UIColor(Theme.Palette.background)
@@ -53,5 +57,6 @@ struct VitalContextApp: App {
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
         UINavigationBar.appearance().tintColor = accent
+        #endif
     }
 }

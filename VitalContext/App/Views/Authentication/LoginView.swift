@@ -29,9 +29,7 @@ struct LoginView: View {
                 VStack(spacing: Theme.Spacing.sm) {
                     TextField("Email", text: $authViewModel.email)
                         .textContentType(.emailAddress)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                        .emailEntry()
                     SecureField("Password", text: $authViewModel.password)
                         .textContentType(.password)
                 }

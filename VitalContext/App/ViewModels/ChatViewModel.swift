@@ -3,6 +3,8 @@ import Combine
 #if canImport(HealthDataKit)
 import HealthDataKit
 import SemanticKit
+#endif
+#if canImport(UIKit)
 import UIKit
 #endif
 
@@ -200,8 +202,8 @@ final class ChatViewModel: ObservableObject {
             normalizationFlags: UserData.shared.normalization,
             modelAvailability: session.turns.last?.modelIdentifier,
             appBuild: Self.appBuild,
-            osVersion: UIDevice.current.systemVersion,
-            deviceModel: UIDevice.current.model,
+            osVersion: Self.osVersion,
+            deviceModel: Self.deviceModel,
             notes: nil,
             runCount: session.turns.count,
             shared: session.shared,
@@ -214,6 +216,23 @@ final class ChatViewModel: ObservableObject {
 
     private static var appBuild: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
+    }
+
+    // UIDevice is iOS-only; the Mac build reports its OS version and "Mac".
+    private static var osVersion: String {
+        #if canImport(UIKit)
+        UIDevice.current.systemVersion
+        #else
+        ProcessInfo.processInfo.operatingSystemVersionString
+        #endif
+    }
+
+    private static var deviceModel: String {
+        #if canImport(UIKit)
+        UIDevice.current.model
+        #else
+        "Mac"
+        #endif
     }
     #endif
 

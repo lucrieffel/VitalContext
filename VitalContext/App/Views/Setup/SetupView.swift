@@ -89,7 +89,7 @@ struct SettingsView: View {
                 NavigationLink {
                     AdvancedSettingsView()
                         .navigationTitle("Advanced")
-                        .navigationBarTitleDisplayMode(.inline)
+                        .inlineNavigationTitle()
                 } label: {
                     Label("Research & experiment controls", systemImage: "slider.horizontal.3")
                 }

@@ -25,7 +25,7 @@ struct ChatDetailView: View {
         }
         .background(Theme.Palette.background)
         .navigationTitle(session.title ?? "Chat")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .overlay {
             if isLoading { ProgressView().tint(Theme.Palette.accent) }
         }

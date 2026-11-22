@@ -28,9 +28,9 @@ struct ChatView: View {
         transcript
             .background(Theme.Palette.background)
             .navigationTitle("Ask")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button {
                         Task { await viewModel.newChat() }
                     } label: {
