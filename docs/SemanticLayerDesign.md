@@ -11,13 +11,57 @@ measured context window via `SystemLanguageModel().contextSize`, no health assis
 domain). Platform claims are cited to the framework or WWDC session; where a signature is not
 verified against the installed SDK the text says "verify".
 
+## About this document
+
+This is a design document from September 2026, kept as a record of the reasoning. It was
+written before most of the semantic layer existed, as a reply to a first sketch of the layers,
+which is why it addresses its reader as "you" and mentions "the prompt". It does not describe
+the code as it is today. For that, read
+[How the semantic layer works](../README.md#how-the-semantic-layer-works) in the root README and
+[SemanticLayerKit.md](SemanticLayerKit.md). Comments in the package cite this document's section
+and decision numbers, so the numbering below is unchanged.
+
+"Grounding fact 1" to "grounding fact 5" refer to a numbered list of platform facts the design
+was written against. As the text uses them: (1) in-app tool calling goes through the
+Foundation Models `Tool` protocol; (2) the context window and token counts are measured through
+the framework, not assumed; (3) there is no system assistant schema for health; (4) guided
+generation with a `@Generable` enum constrains the model to legal values; (5) HealthKit does not
+disclose whether read access was granted. The platform statements were the author's
+understanding at the time and were marked "verify". The figure the project works to for the
+on-device window is 4,096 tokens.
+
+What was built differs from this design in the following ways.
+
+- **Decision 1** was taken as recommended. `MetricRegistry` is the source of truth,
+  `GenerableMetric` is a five-case projection of it, and a test keeps the two in step.
+  `HealthMetric` has grown to 13 cases (§2.3 lists five and four).
+- **Decision 2** was not built as three tools. The comparison with no semantic layer has one
+  tool, `queryHealthData`, which takes a metric name, a window and an aggregation.
+- **Decision 3** was reversed. The default average is the equal-weight mean of the daily values
+  (`dailyWeightedMean` on), which is what the benchmark's answer keys use, and the
+  sample-weighted mean is the alternative.
+- **Decision 4** is not done. Every token count is still characters divided by four.
+- **Decision 5** changed shape. There is no `ToolPayload` type. On the semantic path the payload
+  became the fact pack, sectioned and budgeted by the kind of question.
+- **Decision 6** holds, under other names: "Arm A" and "Arm B" are the `semantic` and `baseline`
+  conditions in the code and in the other documents.
+- **Decision 7** holds in substance. Emergencies and medical questions are intercepted in the
+  resolver, before any data is fetched, and reported as a `SemanticResolverError`. There is no
+  `SafetyClass` type.
+- **The personal baseline (§2.4)** uses a median and the median absolute deviation, not a mean
+  and standard deviation, and the pack carries no verdict such as "typical for me": the context
+  contract forbids them. `DerivedMetric` and `TemporalResolver` do not exist as types; the
+  period rules are in the resolver and in `PeriodBasis`.
+- **Sleep from HealthKit (§4)** is still not built. Sleep is served from the synthetic dataset.
+- **The system surface (§7)**, App Intents and Spotlight, was not built.
+
 ---
 
 ## 0. What already exists, and what this changes
 
 The current pipeline (`PipelineRunner`) is:
 
-```
+```text
 question → SemanticResolver → QueryPlan → HealthDataSource → HealthResult
          → ContextBuilder → BuiltContext(text) → InferenceEngine → InferenceOutput
 ```

@@ -7,8 +7,14 @@ built context to this bridge over localhost, and the bridge shells out to the CL
 Billing: the CLI authenticates with the Claude Code subscription. ANTHROPIC_API_KEY and
 friends are stripped from the subprocess environment so a stray key can never silently
 switch this to metered pay-per-token API billing.
+
+Two more engines exist for people using their own accounts: `openai` and `anthropic`, which
+call the vendor's API through its official SDK with credentials from the environment. They run
+only when a request names them. Nothing falls back to them, so the paragraph above stays true
+of every `claude` run.
 """
 
+import importlib.util
 import ipaddress
 import json
 import os
@@ -16,13 +22,40 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = int(os.environ.get("VC_BRIDGE_PORT", "8765"))
-CLAUDE = shutil.which("claude") or os.path.expanduser(r"~\.local\bin\claude.exe")
+
+# Who may reach the bridge. It can spend a model subscription or a metered API key, and read
+# the dataset through its own signed-in session, and it has no login of its own. So the answer
+# has to be "this machine only" unless the person running it decides otherwise.
+#
+# It listens on loopback. Docker Desktop (Windows and macOS) delivers a container's request for
+# host.docker.internal to the host's loopback, so the console in its container still reaches
+# it; that was checked on Windows against a loopback-only listener. It used to listen on every
+# interface and admit 172.16.0.0/12 as "Docker", which is also what a phone hotspot and many
+# office networks hand out, so a neighbour on such a network could use it.
+#
+# Docker Engine on Linux has no such forwarding. Either run the console with --network host
+# and VC_BRIDGE_URL=http://127.0.0.1:8765, or set VC_BRIDGE_BIND to the docker0 address and
+# VC_BRIDGE_ALLOW to that network: VC_BRIDGE_BIND=172.17.0.1 VC_BRIDGE_ALLOW=172.17.0.0/16.
+BIND = os.environ.get("VC_BRIDGE_BIND", "127.0.0.1")
+ALLOW = [ipaddress.ip_network(part.strip(), strict=False)
+         for part in os.environ.get("VC_BRIDGE_ALLOW", "").split(",") if part.strip()]
+#: Names a request may address the bridge by. A page that reaches it through DNS rebinding
+#: arrives under its own host name, which is not one of these. VC_BRIDGE_HOSTS adds more.
+HOSTS = {"127.0.0.1", "localhost", "[::1]", "host.docker.internal", BIND.lower()} | {
+    part.strip().lower() for part in os.environ.get("VC_BRIDGE_HOSTS", "").split(",")
+    if part.strip()}
+#: Largest request body accepted. The biggest real one is a benchmark push of a few megabytes.
+MAX_BODY = 32 * 1024 * 1024
+# Where the CLI's own installer puts it, for when it is not on PATH.
+CLAUDE = shutil.which("claude") or os.path.expanduser(
+    r"~\.local\bin\claude.exe" if os.name == "nt" else "~/.local/bin/claude")
 # Run the CLI here, outside the cloned repo, so it has no reason to read the teammate's code.
 WORKDIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -141,6 +174,241 @@ def run_cli(prompt, model):
     }
 
 
+# ---------------------------------------------------------------------------
+# API-key engines
+#
+# The CLI above is the default and stays the default. These two exist so that someone who
+# clones the repo can use the layer with their own OpenAI or Anthropic account. They run only
+# when a request names them (`--engine openai` or `--engine anthropic` on the console), never
+# as a fallback, so a key that happens to be in the environment cannot move a `claude` run onto
+# pay-per-token billing.
+#
+# Credentials come from the environment and nowhere else. Nothing here reads a key from a file
+# in the repo, and nothing here prints or returns one: each SDK finds its own credentials, and
+# an authentication failure is reported in this file's words rather than the vendor's, because
+# a vendor's 401 message can quote part of the key it was sent.
+#
+# Both SDKs are imported inside the function that needs them, so the bridge still starts with
+# nothing installed beyond Python for anyone using the CLI or the echo engine.
+# ---------------------------------------------------------------------------
+
+PROVIDERS = ("claude-cli", "openai", "anthropic")
+
+#: Seconds one API call may take, and how many times the SDK may retry it. The console allows
+#: a turn 180 seconds in all, so two attempts have to fit inside that.
+API_TIMEOUT = 80.0
+API_RETRIES = 1
+
+#: Used when a request for the anthropic engine names no model.
+ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5"
+
+#: Models that can decline a request on a safety classifier and that accept the server-side
+#: fallback for it. See `_anthropic_create`.
+ANTHROPIC_FALLBACK_MODELS = (
+    "claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5",
+    "claude-sonnet-5-5",
+)
+ANTHROPIC_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+def provider_status():
+    """Which engines can be attempted. Booleans only: no credential is read here."""
+    return {
+        "claude-cli": os.path.exists(CLAUDE),
+        "openai": importlib.util.find_spec("openai") is not None,
+        "anthropic": importlib.util.find_spec("anthropic") is not None,
+    }
+
+
+def served_by(request):
+    """The engine a request asked for, as the reply reports it back."""
+    return request.get("provider") or "claude-cli"
+
+
+def _api_usage(started, model, input_tokens, output_tokens, cache_read=None, cache_creation=None):
+    """The vendor's own accounting, in the shape `run_cli` returns."""
+    elapsed = round((time.monotonic() - started) * 1000.0, 1)
+    return {
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "cache_read_input_tokens": cache_read,
+        "cache_creation_input_tokens": cache_creation,
+        # The model that answered, as the API names it, which is not always the one asked for.
+        "model": model,
+        "api_ms": elapsed,
+        "total_ms": elapsed,
+        # Unlike the CLI, an API call carries the prompt that was sent and nothing else, so
+        # here input_tokens is a fair measure of it.
+        "includes_harness_prompt": False,
+    }
+
+
+def _api_error(vendor, error):
+    status = getattr(error, "status_code", None)
+    detail = str(getattr(error, "message", "") or error)[:300]
+    prefix = f"{vendor} API error {status}" if status else f"{vendor} API error"
+    return {"error": f"{prefix}: {detail}"}
+
+
+def _anthropic_create(client, anthropic, request):
+    """Sends the request, with the server-side refusal fallback where the model has one.
+
+    The newest models can decline a request on a safety classifier (`stop_reason: "refusal"`),
+    and a question about someone's health data is the kind a classifier can misread. With the
+    fallback, the API re-runs a declined request on another model inside the same call instead
+    of returning nothing. `response.model` says which model answered, and that is what the
+    usage record carries, so a row never names a model that did not write it.
+
+    The fallback is a beta parameter. Where the installed SDK or the account does not accept
+    it, the plain request is sent instead: losing the fallback is better than losing the engine.
+    """
+    if request["model"] not in ANTHROPIC_FALLBACK_MODELS:
+        return client.messages.create(**request)
+    try:
+        return client.beta.messages.create(
+            **request, betas=[ANTHROPIC_FALLBACK_BETA], fallbacks="default")
+    except (anthropic.BadRequestError, TypeError):
+        return client.messages.create(**request)
+
+
+def run_anthropic(prompt, model):
+    """One Messages API call through the official SDK. Returns what `run_cli` returns."""
+    try:
+        import anthropic
+    except ImportError:
+        return {"error": "the anthropic engine needs the Anthropic SDK: pip install anthropic"}
+
+    request = {
+        "model": model or ANTHROPIC_DEFAULT_MODEL,
+        # Room for the model's thinking as well as the short JSON reply. A low ceiling cuts the
+        # answer off mid-object, which reads downstream as a model that ignored the shape.
+        "max_tokens": 16000,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    started = time.monotonic()
+    try:
+        # No arguments about credentials: the SDK resolves ANTHROPIC_API_KEY, or a profile from
+        # `ant auth login`, by itself.
+        client = anthropic.Anthropic(timeout=API_TIMEOUT, max_retries=API_RETRIES)
+        response = _anthropic_create(client, anthropic, request)
+    except anthropic.AuthenticationError:
+        return {"error": "Anthropic rejected the credentials. Set ANTHROPIC_API_KEY in the "
+                         "shell that starts the bridge (or run `ant auth login`), then "
+                         "restart the bridge."}
+    except anthropic.PermissionDeniedError:
+        return {"error": "the Anthropic credentials are valid but may not use model "
+                         f"{request['model']!r} or this workspace"}
+    except anthropic.NotFoundError:
+        return {"error": f"Anthropic does not know the model {request['model']!r}; "
+                         "name a current model id with --model or VC_MODEL"}
+    except anthropic.RateLimitError:
+        return {"error": "Anthropic rate limit reached, after the SDK's own retry; "
+                         "try again shortly"}
+    except anthropic.APIStatusError as error:
+        return _api_error("Anthropic", error)
+    except anthropic.APIConnectionError:
+        return {"error": f"could not reach the Anthropic API within {API_TIMEOUT:.0f}s"}
+    except (anthropic.AnthropicError, TypeError) as error:
+        # Raised before any request is sent when the SDK finds no credentials at all. Current
+        # SDK releases raise a plain TypeError for that, which is why it is caught by name.
+        return {"error": "the Anthropic SDK could not send the request, most often because it "
+                         "found no credentials: set ANTHROPIC_API_KEY in the shell that starts "
+                         "the bridge (or run `ant auth login`), then restart the bridge. "
+                         f"The SDK said: {str(error)[:200]}"}
+
+    if response.stop_reason == "refusal":
+        category = getattr(getattr(response, "stop_details", None), "category", None)
+        suffix = f", category {category}" if category else ""
+        return {"error": f"the model declined to answer (refusal{suffix})"}
+    if response.stop_reason == "max_tokens":
+        return {"error": "the reply was cut off at max_tokens before it finished"}
+
+    # Thinking blocks and any fallback marker are skipped: only text is the answer.
+    text = "".join(block.text for block in response.content if block.type == "text")
+    usage = response.usage
+    return {
+        "text": text.strip(),
+        "usage": _api_usage(
+            started, response.model, usage.input_tokens, usage.output_tokens,
+            getattr(usage, "cache_read_input_tokens", None),
+            getattr(usage, "cache_creation_input_tokens", None),
+        ),
+    }
+
+
+def run_openai(prompt, model):
+    """One Chat Completions call through the official SDK. Returns what `run_cli` returns.
+
+    Chat Completions rather than a newer endpoint because every OpenAI-compatible server
+    speaks it, so OPENAI_BASE_URL can point this at one.
+    """
+    try:
+        import openai
+    except ImportError:
+        return {"error": "the openai engine needs the OpenAI SDK: pip install openai"}
+
+    if not model:
+        # No default on purpose: a model id guessed here would be wrong for some accounts
+        # today and for all of them eventually.
+        return {"error": "the openai engine has no default model; name a chat model your "
+                         "account can use with --model or VC_MODEL"}
+
+    started = time.monotonic()
+    try:
+        # The SDK reads OPENAI_API_KEY, and OPENAI_BASE_URL when set, by itself.
+        client = openai.OpenAI(timeout=API_TIMEOUT, max_retries=API_RETRIES)
+        response = client.chat.completions.create(
+            model=model, messages=[{"role": "user", "content": prompt}])
+    except openai.AuthenticationError:
+        return {"error": "OpenAI rejected the credentials. Set OPENAI_API_KEY in the shell "
+                         "that starts the bridge, then restart the bridge."}
+    except openai.PermissionDeniedError:
+        return {"error": f"the OpenAI credentials are valid but may not use model {model!r}"}
+    except openai.NotFoundError:
+        return {"error": f"OpenAI does not know the model {model!r}; name a chat model your "
+                         "account can use with --model or VC_MODEL"}
+    except openai.RateLimitError:
+        return {"error": "OpenAI rate limit or quota reached, after the SDK's own retry"}
+    except openai.APIStatusError as error:
+        return _api_error("OpenAI", error)
+    except openai.APIConnectionError:
+        return {"error": f"could not reach the OpenAI API within {API_TIMEOUT:.0f}s"}
+    except openai.OpenAIError as error:
+        # Raised before any request is sent when OPENAI_API_KEY is not set.
+        return {"error": f"OpenAI SDK: {str(error)[:300]}"}
+
+    if not response.choices:
+        return {"error": "OpenAI returned no choices"}
+    choice = response.choices[0]
+    if getattr(choice.message, "refusal", None):
+        return {"error": "the model declined to answer (refusal)"}
+    if choice.finish_reason == "content_filter":
+        return {"error": "the reply was withheld by OpenAI's content filter"}
+    if choice.finish_reason == "length":
+        return {"error": "the reply was cut off at the model's output limit"}
+
+    usage = response.usage
+    return {
+        "text": (choice.message.content or "").strip(),
+        "usage": _api_usage(
+            started, getattr(response, "model", None) or model,
+            getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None),
+        ),
+    }
+
+
+def complete(prompt, model, provider=None):
+    """One prompt in, one reply out, from whichever engine the request named."""
+    provider = provider or "claude-cli"
+    if provider == "claude-cli":
+        return run_cli(prompt, model)
+    if provider == "openai":
+        return run_openai(prompt, model)
+    if provider == "anthropic":
+        return run_anthropic(prompt, model)
+    return {"error": f"unknown provider {provider!r}; this bridge knows: {', '.join(PROVIDERS)}"}
+
+
 def parse_json_object(text):
     """Forgiving JSON extraction: strip fences, else take the outermost {...}."""
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text).strip()
@@ -190,7 +458,7 @@ def as_number(value):
     return None
 
 
-def call_claude(instructions, question, context, model):
+def call_claude(instructions, question, context, model, provider=None):
     prompt = (
         f"{instructions}\n\n"
         f"Context:\n{context}\n\n"
@@ -199,7 +467,7 @@ def call_claude(instructions, question, context, model):
         f"markdown fences:\n{RESPONSE_SHAPE}"
     )
 
-    raw = run_cli(prompt, model)
+    raw = complete(prompt, model, provider)
     if "error" in raw:
         return raw
 
@@ -649,7 +917,7 @@ def call_claude_baseline(request):
     else:
         parts.append(BASELINE_SHAPE)
 
-    raw = run_cli("\n".join(parts), request.get("model", ""))
+    raw = complete("\n".join(parts), request.get("model", ""), request.get("provider"))
     if "error" in raw:
         return raw
 
@@ -821,12 +1089,58 @@ def load_answer_key(path):
 
 
 def is_local(address):
-    """Allow localhost and Docker's bridge network only — not the wider LAN."""
+    """Loopback, or a network the person running the bridge named in VC_BRIDGE_ALLOW."""
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return ip.is_loopback or ip in ipaddress.ip_network("172.16.0.0/12")
+    return ip.is_loopback or any(
+        ip in network for network in ALLOW if ip.version == network.version)
+
+
+def bind_is_loopback():
+    try:
+        return ipaddress.ip_address(BIND).is_loopback
+    except ValueError:
+        return BIND.lower() == "localhost"
+
+
+def refusal_for(handler):
+    """Why a request will not be served, as (status, message), or None when it will.
+
+    The source address is not enough on its own. A page open in a browser on this machine can
+    send a request to 127.0.0.1, and it arrives from loopback like the console's does. It
+    cannot read the reply, but the model call is spent and a /runs write lands. Three things
+    tell such a request apart, and each is checked:
+
+      - a browser attaches Origin to every cross-site POST, and nothing legitimate here is a
+        browser;
+      - a page that reaches the bridge by DNS rebinding addresses it by the page's own host
+        name, so the Host header has to be one of the bridge's;
+      - a cross-site form or fetch can send text/plain without asking permission first, but
+        not JSON, so JSON is required.
+    """
+    if not is_local(handler.client_address[0]):
+        return 403, "forbidden: the bridge serves this machine only"
+    if handler.headers.get("Origin"):
+        return 403, "forbidden: requests from a web page are refused"
+    host = (handler.headers.get("Host") or "").lower()
+    name = host if host.endswith("]") else host.rsplit(":", 1)[0]
+    if name not in HOSTS:
+        return 403, ("forbidden: unexpected Host header; add the name to VC_BRIDGE_HOSTS "
+                     "if it is yours")
+    if not (handler.headers.get("Content-Type") or "").lower().startswith("application/json"):
+        return 415, "send Content-Type: application/json"
+    return None
+
+
+class BridgeServer(HTTPServer):
+    # HTTPServer sets SO_REUSEADDR. On Windows that lets a second process bind a port that is
+    # already in use, so a bridge left running and a new one both listened on the same port,
+    # with no error, and a request reached whichever the system picked: usually the old one,
+    # without the key that had just been set. Elsewhere the option only skips the wait after a
+    # restart, which is worth keeping.
+    allow_reuse_address = os.name != "nt"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -839,15 +1153,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if not is_local(self.client_address[0]):
-            self._send({"error": "forbidden"}, status=403)
+        refused = refusal_for(self)
+        if refused:
+            self._send({"error": refused[1]}, status=refused[0])
             return
 
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY:
+            self._send({"error": "bad Content-Length"}, status=400)
+            return
         try:
             request = json.loads(self.rfile.read(length) or b"{}")
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             self._send({"error": "bad JSON"}, status=400)
+            return
+        # Every route reads the body with .get, which a list or a string does not have.
+        if not isinstance(request, dict):
+            self._send({"error": "the body must be a JSON object"}, status=400)
             return
 
         route = self.path.rstrip("/")
@@ -855,7 +1180,10 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/health":
             # Reports dataset readiness too, so run.ps1 can tell a stale bridge (started
             # before the credentials existed) from a correctly configured one.
-            self._send({"ok": True, "dataset": supabase_ready()})
+            #
+            # And which engines can be attempted, so a caller can tell a bridge that has the
+            # API engines from one that predates them. Booleans; never a credential.
+            self._send({"ok": True, "dataset": supabase_ready(), "providers": provider_status()})
             return
 
         if route == "/dataset":
@@ -930,6 +1258,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/baseline":
             print(f"  → baseline ({len(request.get('transcript') or [])} prior lines)", flush=True)
             reply = call_claude_baseline(request)
+            # Which engine served the turn. A console asking for an API engine checks this, so
+            # a bridge older than those engines cannot answer with the CLI under their name.
+            reply["provider"] = served_by(request)
             if "tool" in reply:
                 print(f"  ← tool {reply['tool']}", flush=True)
             else:
@@ -954,7 +1285,9 @@ class Handler(BaseHTTPRequestHandler):
             question,
             request.get("context", ""),
             request.get("model", ""),
+            request.get("provider"),
         )
+        reply["provider"] = served_by(request)
         print(f"  ← {reply.get('error') or reply.get('prose', '')[:70]}", flush=True)
         self._send(reply)
 
@@ -963,16 +1296,50 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    if not os.path.exists(CLAUDE):
-        sys.exit(f"claude CLI not found at {CLAUDE}")
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        print("  note: ANTHROPIC_API_KEY is set in this shell; it is stripped per call, "
-              "so the CLI still uses your subscription.", flush=True)
+    # The log lines below use arrows and dashes. When this output is redirected to a file, or
+    # the terminal has a legacy code page, Windows gives Python a cp1252 stdout, printing an
+    # arrow raises, and the exception ends the request before a reply is sent. The console then
+    # reports the bridge as unreachable, which it is not.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
-    # 0.0.0.0 so the container can reach it; do_POST restricts who may actually use it.
-    server = HTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"vc-bridge listening on :{PORT}  →  {CLAUDE}", flush=True)
-    print("  (subscription auth; API-key vars stripped from every call)", flush=True)
+    try:
+        server = BridgeServer((BIND, PORT), Handler)
+    except OSError as error:
+        sys.exit(f"cannot listen on {BIND}:{PORT}: {error}\n"
+                 "Is another bridge already running? Close it, or set VC_BRIDGE_PORT.")
+    print(f"vc-bridge listening on {BIND}:{PORT}", flush=True)
+    if not bind_is_loopback():
+        admitted = ", ".join(str(network) for network in ALLOW) or "none beyond loopback"
+        print("  NOT loopback: other machines on that interface can reach this port.",
+              flush=True)
+        print(f"  Networks admitted by VC_BRIDGE_ALLOW: {admitted}", flush=True)
+
+    # A missing CLI used to stop the bridge here. It is one engine of three now, and someone
+    # with only an OpenAI key has no reason to install it, so it is reported instead.
+    status = provider_status()
+    if status["claude-cli"]:
+        print(f"  engine claude:     {CLAUDE}", flush=True)
+        print("                     (subscription auth; API-key vars stripped from every "
+              "CLI call)", flush=True)
+    else:
+        print("  engine claude:     OFF - the claude CLI was not found", flush=True)
+    for name, variable in (("openai", "OPENAI_API_KEY"), ("anthropic", "ANTHROPIC_API_KEY")):
+        label = f"engine {name}:"
+        if not status[name]:
+            print(f"  {label:<18} OFF - pip install {name}", flush=True)
+        else:
+            # Whether the variable is set, never its value.
+            state = "set" if os.environ.get(variable) else "not set"
+            # The Anthropic SDK also accepts a browser sign-in, which sets no variable, so
+            # "not set" alone would read as "will not work".
+            if name == "anthropic" and state == "not set":
+                state += " (a sign-in from `ant auth login` also works)"
+            print(f"  {label:<18} SDK installed, {variable} {state}; used only when a "
+                  "request asks for it", flush=True)
 
     # Say plainly which half of the bridge is available. A missing dataset config should read
     # as "person profiles are off" rather than surfacing later as an empty database.

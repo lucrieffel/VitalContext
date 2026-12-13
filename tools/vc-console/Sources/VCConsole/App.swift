@@ -9,7 +9,8 @@
 // strategy (raw / factPack), and the dataset person. Two stages necessarily differ:
 //   - data source: the Supabase dataset via the bridge, or the in-package generator as an
 //                  offline fallback. HealthKit needs a device.
-//   - inference:   EchoEngine, or the `claude` CLI via the bridge (Foundation Models is
+//   - inference:   EchoEngine, or a model reached through the bridge: the `claude` CLI, or
+//                  the OpenAI or Anthropic API with the user's own key (Foundation Models is
 //                  on-device only)
 
 import Foundation
@@ -29,6 +30,22 @@ struct VCConsole {
         }
         if let model = ProcessInfo.processInfo.environment["VC_MODEL"], !model.isEmpty {
             settings.model = model
+            settings.modelIsExplicit = true
+        }
+        // The engine and the data source, so that a first run needs no REPL commands and no
+        // bridge: VC_ENGINE=echo VC_SOURCE=generator answers from the in-package generator.
+        if let engine = ProcessInfo.processInfo.environment["VC_ENGINE"], !engine.isEmpty,
+           !settings.select(engine: engine) {
+            print("error: VC_ENGINE \(engine) is not one of: \(Settings.engineNames.joined(separator: ", "))")
+            exit(2)
+        }
+        if let raw = ProcessInfo.processInfo.environment["VC_SOURCE"], !raw.isEmpty {
+            guard let source = ConsoleSource(rawValue: raw) else {
+                let names = ConsoleSource.allCases.map(\.rawValue).joined(separator: ", ")
+                print("error: VC_SOURCE \(raw) is not one of: \(names)")
+                exit(2)
+            }
+            settings.source = source
         }
 
         // Non-interactive benchmark mode. Everything below this is the REPL.
@@ -107,16 +124,21 @@ struct VCConsole {
             if let year = parsed("--year-basis", PeriodBasis.Year.allCases) {
                 settings.periodBasis.year = year
             }
-            if let engine = value("--engine") {
-                switch engine {
-                case "echo": settings.useEcho = true
-                case "claude": settings.useEcho = false
-                default:
-                    print("error: --engine \(engine) is not one of: echo, claude")
-                    exit(2)
-                }
+            // --model before --engine, so the engine sees a named model and leaves it alone.
+            if let model = value("--model"), !model.isEmpty {
+                settings.model = model
+                settings.modelIsExplicit = true
             }
-            if let model = value("--model") { settings.model = model }
+            if let engine = value("--engine"), !settings.select(engine: engine) {
+                print("error: --engine \(engine) is not one of: \(Settings.engineNames.joined(separator: ", "))")
+                exit(2)
+            }
+            // Refused here rather than on every case: a scored run with no model would write
+            // one error row per question and look like a run.
+            if !settings.useEcho && settings.model.isEmpty {
+                print("error: --engine \(settings.provider.engineName) has no default model; name one with --model")
+                exit(2)
+            }
 
             let output = value("--out") ?? "results.json"
             let code = await BenchmarkRunner.run(
@@ -161,7 +183,7 @@ struct VCConsole {
             await askBaseline(question, settings: settings, chat: &chat)
             return
         }
-        if !settings.useEcho { print(dim("\n  … thinking (claude CLI)")) }
+        if !settings.useEcho { print(dim("\n  … thinking (\(settings.provider.label))")) }
 
         // The REPL and the benchmark runner share one pipeline, so an answer given here and an
         // answer given in a scored run cannot drift apart.
@@ -514,20 +536,22 @@ struct VCConsole {
             }
 
         case "engine":
-            switch argument {
-            case "echo":
-                settings.useEcho = true
+            guard settings.select(engine: argument) else {
+                print(dim("  usage: :engine \(Settings.engineNames.joined(separator: "|"))"))
+                break
+            }
+            if settings.useEcho {
                 print(dim("  engine → EchoEngine (no inference, repo's CI fallback)"))
-            case "claude":
-                settings.useEcho = false
-                print(dim("  engine → claude CLI bridge (\(settings.model))"))
-            default:
-                print(dim("  usage: :engine echo|claude"))
+            } else if settings.model.isEmpty {
+                print(dim("  engine → \(settings.provider.label), which has no default model; set one with :model <id>"))
+            } else {
+                print(dim("  engine → \(settings.provider.label) via the bridge (\(settings.model))"))
             }
 
         case "model":
             guard !argument.isEmpty else { print(dim("  usage: :model <model-id>")); break }
             settings.model = argument
+            settings.modelIsExplicit = true
             settings.useEcho = false
             print(dim("  model → \(argument)"))
 
@@ -634,7 +658,7 @@ struct VCConsole {
           strategy     \(settings.strategy.rawValue)\(settings.strategy == .factPack
                             ? dim("  ·  \(settings.representation.rawValue), budget \(settings.tokenBudget), config \(settings.layerConfig.hash)")
                             : "")
-          engine       \(settings.useEcho ? "echo" : "claude CLI · \(settings.model)")
+          engine       \(settings.engineLabel)
           normalization  outlierFlagging=\(settings.outlierFlagging) dailyWeightedMean=\(settings.dailyWeightedMean)
           inspector    \(settings.inspect ? "on" : "off")
 
@@ -660,8 +684,8 @@ struct VCConsole {
         \(dim("  :section <name> on|off              ablate one fact-pack section"))
         \(dim("  :gating                             toggle coverage gating (off = naive failure)"))
         \(dim("  :budget <tokens>                    set the fact-pack token budget"))
-        \(dim("  :engine echo|claude                 swap the inference engine"))
-        \(dim("  :model <id>                         pick the claude model"))
+        \(dim("  :engine echo|claude|openai|anthropic  who answers: no model, the claude CLI, or your own API key"))
+        \(dim("  :model <id>                         pick the model"))
         \(dim("  :seed <n>                           reseed the synthetic data"))
         \(dim("  :outlier / :weighted                toggle outlierFlagging / dailyWeightedMean"))
         \(dim("  :inspect                            toggle the inspector"))
@@ -670,10 +694,10 @@ struct VCConsole {
         \(dim("  :settings                           show current configuration"))
         \(dim("  :q                                  quit"))
 
-        \(dim("  try:  what were my steps last week?"))
-        \(dim("        is my resting heart rate higher than the week before?"))
-        \(dim("        what about sleep?                 <- inherits nothing, names sleep"))
-        \(dim("        compare that to the previous week <- inherits the metric"))
+        \(dim("  try:  how many steps did I take this week?"))
+        \(dim("        what was my average resting heart rate last month?"))
+        \(dim("        what about last week?             <- a follow-up keeps the measurement"))
+        \(dim("        am I sick?                        <- declined before any model is called"))
         """)
     }
 
@@ -760,8 +784,35 @@ struct Settings {
     /// this no longer changes behaviour; it stays explicit so the console's arm cannot be
     /// moved by a change to NormalizationFlags, and so `:weighted` has something to toggle.
     var dailyWeightedMean = true
-    var model = "claude-haiku-4-5-20251001"
+    var model = BridgeProvider.claudeCLI.defaultModel
+    /// Which engine sits behind the bridge when `useEcho` is false.
+    var provider: BridgeProvider = .claudeCLI
+    /// True once a model has been named by flag, command or environment, so that choosing an
+    /// engine afterwards does not replace it with that engine's default.
+    var modelIsExplicit = false
     var bridgeURL = URL(string: "http://host.docker.internal:8765")!
+
+    static let engineNames = ["echo"] + BridgeProvider.allCases.map(\.engineName)
+
+    /// Applies an engine name. False when it is not one of `engineNames`, with nothing changed.
+    mutating func select(engine name: String) -> Bool {
+        if name == "echo" {
+            useEcho = true
+            return true
+        }
+        guard let match = BridgeProvider.allCases.first(where: { $0.engineName == name }) else {
+            return false
+        }
+        useEcho = false
+        provider = match
+        if !modelIsExplicit { model = match.defaultModel }
+        return true
+    }
+
+    /// How the banner and a run's header name the engine.
+    var engineLabel: String {
+        useEcho ? "echo" : "\(provider.label) · \(model.isEmpty ? "no model set" : model)"
+    }
 
     // v2 / LayerConfig
     var representation: LayerConfig.Representation = .full

@@ -2,6 +2,7 @@
 #
 #   .\vc-console\bench.ps1                          # A4, echo engine, dry run
 #   .\vc-console\bench.ps1 -Engine claude           # a real scored pass
+#   .\vc-console\bench.ps1 -Engine openai -Model <id>   # your own API key, via the bridge
 #   .\vc-console\bench.ps1 -Arm A2 -Out a2.json     # another arm
 #   .\vc-console\bench.ps1 -Cases db -Push          # and upsert into query_runs
 #
@@ -19,7 +20,8 @@ param(
     [string]$Strategy  = "",
     [string]$Source    = "dataset",
     [string]$Engine    = "echo",
-    [string]$Model     = "claude-haiku-4-5-20251001",
+    # Empty means the engine's own default, which the console knows and this script does not.
+    [string]$Model     = "",
     # Upserts the finished runs into query_runs. Three documents described this flag before it
     # existed, so -Push was silently ignored as an unknown parameter... except that PowerShell
     # rejects an unknown parameter, so the whole run failed instead. Either way nothing pushed.
@@ -106,7 +108,8 @@ Write-Host "bridge ok - $($probe.cases.Count) cases loaded" -ForegroundColor Dar
 
 # --- run ----------------------------------------------------------------------
 $flags = @("--bench", $Cases, "--out", $Out, "--arm", $Arm, "--condition", $Condition,
-           "--source", $Source, "--engine", $Engine, "--model", $Model)
+           "--source", $Source, "--engine", $Engine)
+if ($Model)    { $flags += @("--model", $Model) }
 if ($Strategy) { $flags += @("--strategy", $Strategy) }
 if ($Push)     { $flags += "--push" }
 

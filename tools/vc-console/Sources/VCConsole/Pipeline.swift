@@ -92,6 +92,7 @@ enum ConsolePipeline {
             ? EchoEngine()
             : ClaudeBridgeEngine(
                 endpoint: settings.bridgeURL, modelName: settings.model,
+                provider: settings.provider,
                 arm: settings.instructionsArm, usageSink: usageSink, warningSink: warningSink
             )
         artifacts.modelIdentifier = engine.modelIdentifier
@@ -317,7 +318,7 @@ enum ConsolePipeline {
     private static func runBaseline(question: String, settings: Settings) async -> TurnArtifacts {
         var artifacts = TurnArtifacts()
         artifacts.modelIdentifier =
-            "claude-cli-bridge/\(settings.model)+tool+\(InferenceInstructions.baselineVersion)"
+            "\(settings.provider.identifierPrefix)/\(settings.model)+tool+\(InferenceInstructions.baselineVersion)"
 
         guard !settings.useEcho else {
             artifacts.error = "the baseline arm needs a model; use :engine claude"
@@ -336,6 +337,7 @@ enum ConsolePipeline {
         for round in 1...settings.maxToolCalls {
             let reply = await settings.bridge.post("/baseline", body: [
                 "model": settings.model,
+                "provider": settings.provider.rawValue,
                 "question": question,
                 "instructions": InferenceInstructions.baselineText,
                 "tool_spec": VCConsole.toolSpec,
@@ -349,6 +351,10 @@ enum ConsolePipeline {
             }
             if let error = reply["error"] as? String {
                 artifacts.error = error
+                return artifacts
+            }
+            if let stale = settings.provider.staleBridgeMessage(reply) {
+                artifacts.error = stale
                 return artifacts
             }
             if let warning = reply["warning"] as? String {

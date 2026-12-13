@@ -23,3 +23,82 @@ Packages/*/.build/
 # per-person, and committing them would make every rerun a diff.
 tools/vc-console/*.json
 tools/vc-console/**/__pycache__/
+
+# ---------------------------------------------------------------------------------------------
+# Everything below guards a public repository against the most likely accidental commits.
+# ---------------------------------------------------------------------------------------------
+
+# Environment files. The dataset loader reads a Supabase service-role key from one, and the
+# console's API keys are often kept in one. Templates ending in .example stay trackable (see the
+# exceptions at the end of this file).
+.env
+.env.*
+*.env
+
+# Xcode build settings. The app's Supabase host and key live in an .xcconfig, and only the
+# exact name Secrets.xcconfig was ignored, so a copy such as Secrets.local.xcconfig could be
+# committed. Every .xcconfig is now ignored unless it is re-included at the end of this file.
+# A template named *.xcconfig.example does not end in .xcconfig and is not matched.
+*.xcconfig
+
+# Console and benchmark results saved anywhere else: in a subfolder of tools/vc-console, at the
+# repository root, or exported as CSV. They hold model answers and are per run and per person.
+tools/vc-console/**/*.json
+tools/vc-console/**/*.csv
+results*.json
+results*.csv
+
+# Benchmark answer keys. A ground-truth file in the repository can reach the answering path or
+# a model's training data, and the dataset's answer key is for grading only.
+*[Gg]round[Tt]ruth*.yaml
+*[Gg]round[Tt]ruth*.yml
+*[Gg]round[_-][Tt]ruth*.yaml
+*[Gg]round[_-][Tt]ruth*.yml
+*_updated.yaml
+*_updated.yml
+vitalcontext_truth*.sql
+
+# Local databases. The synthetic dataset is loaded into SQLite for inspection (for example
+# "VitalContext_ Dataset/vitalcontext.db"); the data lives in Supabase, not in git.
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# An Apple Health export. This is the one way a real person's health data could enter the
+# repository, so it is ignored under every name the Health app gives it.
+export.xml
+export_cda.xml
+export.zip
+apple_health_export/
+
+# Signing material: certificates, private keys and provisioning profiles.
+*.p12
+*.p8
+*.cer
+*.pem
+*.mobileprovision
+*.provisionprofile
+
+# Editor and tool folders, virtual environments and Python caches. They are per person, and
+# some hold local settings or session history.
+.vscode/
+.idea/
+.claude/
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Logs. A bridge or build log can carry request contents.
+*.log
+
+# Spreadsheets. Graded scorecards and answer sheets are kept outside the repository.
+*.xlsx
+*.xls
+
+# Kept on purpose. These must stay last so that they override the rules above.
+!*.example
+!frontend/Version.xcconfig

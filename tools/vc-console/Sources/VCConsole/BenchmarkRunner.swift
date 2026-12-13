@@ -155,11 +155,11 @@ enum BenchmarkRunner {
         // hash for it describes a configuration the run does not use.
         if settings.condition == .baseline {
             print("  arm      baseline (the model drives the tool; no pack)")
-            print("  engine   \(settings.useEcho ? "echo" : settings.model)\n")
+            print("  engine   \(settings.engineLabel)\n")
         } else {
             let degraded = settings.degradedContext ? " / degraded" : ""
             print("  arm      \(settings.condition.rawValue) / \(settings.strategy.rawValue) / \(settings.representation.rawValue)\(degraded)")
-            print("  engine   \(settings.useEcho ? "echo" : settings.model)")
+            print("  engine   \(settings.engineLabel)")
             print("  config   \(settings.layerConfig.hash)\n")
         }
 
@@ -222,7 +222,9 @@ enum BenchmarkRunner {
         var run: [String: Any] = [
             "started_at": ISO8601DateFormatter().string(from: Date()),
             "condition": settings.condition.rawValue,
-            "model_identifier": settings.useEcho ? "echo-noop-v0" : "claude-cli-bridge/\(settings.model)",
+            "model_identifier": settings.useEcho
+                ? "echo-noop-v0"
+                : "\(settings.provider.identifierPrefix)/\(settings.model)",
             "data_source": settings.source.rawValue,
             "reference_date": meta["reference_date"] as? String ?? "",
             "cases_run": ran,
