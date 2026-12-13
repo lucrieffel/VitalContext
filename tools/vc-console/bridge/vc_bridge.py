@@ -29,6 +29,30 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 PORT = int(os.environ.get("VC_BRIDGE_PORT", "8765"))
+
+# Who may reach the bridge. It can spend a model subscription or a metered API key, and read
+# the dataset through its own signed-in session, and it has no login of its own. So the answer
+# has to be "this machine only" unless the person running it decides otherwise.
+#
+# It listens on loopback. Docker Desktop (Windows and macOS) delivers a container's request for
+# host.docker.internal to the host's loopback, so the console in its container still reaches
+# it; that was checked on Windows against a loopback-only listener. It used to listen on every
+# interface and admit 172.16.0.0/12 as "Docker", which is also what a phone hotspot and many
+# office networks hand out, so a neighbour on such a network could use it.
+#
+# Docker Engine on Linux has no such forwarding. Either run the console with --network host
+# and VC_BRIDGE_URL=http://127.0.0.1:8765, or set VC_BRIDGE_BIND to the docker0 address and
+# VC_BRIDGE_ALLOW to that network: VC_BRIDGE_BIND=172.17.0.1 VC_BRIDGE_ALLOW=172.17.0.0/16.
+BIND = os.environ.get("VC_BRIDGE_BIND", "127.0.0.1")
+ALLOW = [ipaddress.ip_network(part.strip(), strict=False)
+         for part in os.environ.get("VC_BRIDGE_ALLOW", "").split(",") if part.strip()]
+#: Names a request may address the bridge by. A page that reaches it through DNS rebinding
+#: arrives under its own host name, which is not one of these. VC_BRIDGE_HOSTS adds more.
+HOSTS = {"127.0.0.1", "localhost", "[::1]", "host.docker.internal", BIND.lower()} | {
+    part.strip().lower() for part in os.environ.get("VC_BRIDGE_HOSTS", "").split(",")
+    if part.strip()}
+#: Largest request body accepted. The biggest real one is a benchmark push of a few megabytes.
+MAX_BODY = 32 * 1024 * 1024
 CLAUDE = shutil.which("claude") or os.path.expanduser(r"~\.local\bin\claude.exe")
 # Run the CLI here, outside the cloned repo, so it has no reason to read the teammate's code.
 WORKDIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1063,12 +1087,49 @@ def load_answer_key(path):
 
 
 def is_local(address):
-    """Allow localhost and Docker's bridge network only — not the wider LAN."""
+    """Loopback, or a network the person running the bridge named in VC_BRIDGE_ALLOW."""
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
-    return ip.is_loopback or ip in ipaddress.ip_network("172.16.0.0/12")
+    return ip.is_loopback or any(
+        ip in network for network in ALLOW if ip.version == network.version)
+
+
+def bind_is_loopback():
+    try:
+        return ipaddress.ip_address(BIND).is_loopback
+    except ValueError:
+        return BIND.lower() == "localhost"
+
+
+def refusal_for(handler):
+    """Why a request will not be served, as (status, message), or None when it will.
+
+    The source address is not enough on its own. A page open in a browser on this machine can
+    send a request to 127.0.0.1, and it arrives from loopback like the console's does. It
+    cannot read the reply, but the model call is spent and a /runs write lands. Three things
+    tell such a request apart, and each is checked:
+
+      - a browser attaches Origin to every cross-site POST, and nothing legitimate here is a
+        browser;
+      - a page that reaches the bridge by DNS rebinding addresses it by the page's own host
+        name, so the Host header has to be one of the bridge's;
+      - a cross-site form or fetch can send text/plain without asking permission first, but
+        not JSON, so JSON is required.
+    """
+    if not is_local(handler.client_address[0]):
+        return 403, "forbidden: the bridge serves this machine only"
+    if handler.headers.get("Origin"):
+        return 403, "forbidden: requests from a web page are refused"
+    host = (handler.headers.get("Host") or "").lower()
+    name = host if host.endswith("]") else host.rsplit(":", 1)[0]
+    if name not in HOSTS:
+        return 403, ("forbidden: unexpected Host header; add the name to VC_BRIDGE_HOSTS "
+                     "if it is yours")
+    if not (handler.headers.get("Content-Type") or "").lower().startswith("application/json"):
+        return 415, "send Content-Type: application/json"
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1081,15 +1142,26 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if not is_local(self.client_address[0]):
-            self._send({"error": "forbidden"}, status=403)
+        refused = refusal_for(self)
+        if refused:
+            self._send({"error": refused[1]}, status=refused[0])
             return
 
-        length = int(self.headers.get("Content-Length", 0))
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY:
+            self._send({"error": "bad Content-Length"}, status=400)
+            return
         try:
             request = json.loads(self.rfile.read(length) or b"{}")
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             self._send({"error": "bad JSON"}, status=400)
+            return
+        # Every route reads the body with .get, which a list or a string does not have.
+        if not isinstance(request, dict):
+            self._send({"error": "the body must be a JSON object"}, status=400)
             return
 
         route = self.path.rstrip("/")
@@ -1213,9 +1285,23 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    # 0.0.0.0 so the container can reach it; do_POST restricts who may actually use it.
-    server = HTTPServer(("0.0.0.0", PORT), Handler)
-    print(f"vc-bridge listening on :{PORT}", flush=True)
+    # The log lines below use arrows and dashes. When this output is redirected to a file, or
+    # the terminal has a legacy code page, Windows gives Python a cp1252 stdout, printing an
+    # arrow raises, and the exception ends the request before a reply is sent. The console then
+    # reports the bridge as unreachable, which it is not.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+    server = HTTPServer((BIND, PORT), Handler)
+    print(f"vc-bridge listening on {BIND}:{PORT}", flush=True)
+    if not bind_is_loopback():
+        admitted = ", ".join(str(network) for network in ALLOW) or "none beyond loopback"
+        print("  NOT loopback: other machines on that interface can reach this port.",
+              flush=True)
+        print(f"  Networks admitted by VC_BRIDGE_ALLOW: {admitted}", flush=True)
 
     # A missing CLI used to stop the bridge here. It is one engine of three now, and someone
     # with only an OpenAI key has no reason to install it, so it is reported instead.

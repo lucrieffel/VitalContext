@@ -122,6 +122,27 @@ not against the live services.
 
 Expect 7–12s per call on the CLI; the baseline arm spends several per question.
 
+## Who can reach the bridge
+
+The bridge has no login. Anyone who can send it a request can spend your model subscription or
+API key and read the dataset through its signed-in session, so by default it serves this machine
+only:
+
+- It listens on `127.0.0.1`. Docker Desktop (Windows and macOS) delivers the container's request
+  for `host.docker.internal` to the host's loopback, so the console still reaches it. This was
+  checked on Windows.
+- It refuses a request that carries an `Origin` header, that addresses it by an unexpected
+  `Host`, or that is not sent as `application/json`. Those three checks stop a web page open in
+  your browser from driving it.
+
+Docker Engine on Linux does not forward `host.docker.internal` to the host's loopback. Run the
+console container with `--network host` and `VC_BRIDGE_URL=http://127.0.0.1:8765`, or start the
+bridge with `VC_BRIDGE_BIND` set to the `docker0` address and `VC_BRIDGE_ALLOW` set to that
+network (`172.17.0.1` and `172.17.0.0/16` unless you changed them). `VC_BRIDGE_HOSTS` adds names
+the `Host` check accepts. The Linux forms follow from the code and were not run by the team.
+
+Do not run the bridge on a machine other people log in to: every local user can reach loopback.
+
 ## Layout
 
 ```
