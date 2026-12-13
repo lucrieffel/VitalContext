@@ -26,6 +26,9 @@ struct ModelUsage: Sendable, Equatable {
     var apiMs: Double?
     /// Number of CLI invocations this covers. The baseline arm spends several on one question.
     var calls: Int = 1
+    /// True for the CLI, whose input figures include its own system prompt and tools. False
+    /// for the API engines, where input tokens are the prompt that was sent and nothing else.
+    var includesHarnessPrompt = true
 
     static func from(_ raw: [String: Any]?) -> ModelUsage? {
         guard let raw, !raw.isEmpty else { return nil }
@@ -40,7 +43,9 @@ struct ModelUsage: Sendable, Equatable {
             cacheReadTokens: int("cache_read_input_tokens"),
             cacheCreationTokens: int("cache_creation_input_tokens"),
             model: raw["model"] as? String,
-            apiMs: raw["api_ms"] as? Double
+            apiMs: raw["api_ms"] as? Double,
+            // Absent means the CLI, which is every bridge before the API engines.
+            includesHarnessPrompt: raw["includes_harness_prompt"] as? Bool ?? true
         )
     }
 
@@ -57,7 +62,8 @@ struct ModelUsage: Sendable, Equatable {
             cacheCreationTokens: add(lhs.cacheCreationTokens, rhs.cacheCreationTokens),
             model: lhs.model ?? rhs.model,
             apiMs: (lhs.apiMs ?? 0) + (rhs.apiMs ?? 0),
-            calls: lhs.calls + rhs.calls
+            calls: lhs.calls + rhs.calls,
+            includesHarnessPrompt: lhs.includesHarnessPrompt || rhs.includesHarnessPrompt
         )
     }
 
@@ -65,10 +71,12 @@ struct ModelUsage: Sendable, Equatable {
         var out: [String: Any] = [
             "calls": calls,
             // The caveat travels with the data.
-            "includes_harness_prompt": true,
-            "note": "input and cache tokens include the claude CLI's own system prompt; "
-                  + "use estimated_tokens for the pack's size"
+            "includes_harness_prompt": includesHarnessPrompt
         ]
+        if includesHarnessPrompt {
+            out["note"] = "input and cache tokens include the claude CLI's own system prompt; "
+                        + "use estimated_tokens for the pack's size"
+        }
         if let inputTokens { out["input_tokens"] = inputTokens }
         if let outputTokens { out["output_tokens"] = outputTokens }
         if let cacheReadTokens { out["cache_read_input_tokens"] = cacheReadTokens }

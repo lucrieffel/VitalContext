@@ -61,6 +61,7 @@ extension VCConsole {
         for round in 1...settings.maxToolCalls {
             let reply = await settings.bridge.post("/baseline", body: [
                 "model": settings.model,
+                "provider": settings.provider.rawValue,
                 "question": question,
                 "instructions": InferenceInstructions.baselineText,
                 "tool_spec": Self.toolSpec,
@@ -74,6 +75,10 @@ extension VCConsole {
             }
             if let error = reply["error"] as? String {
                 print("\n\u{001B}[1;31merror>\u{001B}[0m \(error)")
+                return
+            }
+            if let stale = settings.provider.staleBridgeMessage(reply) {
+                print("\n\u{001B}[1;31merror>\u{001B}[0m \(stale)")
                 return
             }
             if let warning = reply["warning"] as? String {
@@ -118,7 +123,7 @@ extension VCConsole {
                 }
             }
             print(dim("\n  output"))
-            field("model", "claude-cli-bridge/\(settings.model)+tool")
+            field("model", "\(settings.provider.identifierPrefix)/\(settings.model)+tool")
             field("value", (answer["value"] as? Double).map { String(format: "%.2f", $0) } ?? "nil")
             field("unit", answer["unit"] as? String ?? "nil")
             field("direction", answer["direction"] as? String ?? "notApplicable")

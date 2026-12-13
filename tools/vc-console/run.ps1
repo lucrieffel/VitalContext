@@ -43,7 +43,14 @@ if ($alive) {
 }
 
 # --- REPL ------------------------------------------------------------------
-$model = if ($env:VC_MODEL) { $env:VC_MODEL } else { "claude-haiku-4-5-20251001" }
+# VC_ENGINE picks who answers: claude (the default: the claude CLI on your subscription),
+# openai or anthropic (your own API key, which the BRIDGE reads from OPENAI_API_KEY or
+# ANTHROPIC_API_KEY in the shell that started it), or echo (no model at all).
+# VC_MODEL names the model. Left unset, the console uses the engine's own default, so a Claude
+# model id is never sent to OpenAI by accident. VC_SOURCE picks dataset or generator.
+$engine = if ($env:VC_ENGINE) { $env:VC_ENGINE } else { "claude" }
+$model  = if ($env:VC_MODEL)  { $env:VC_MODEL }  else { "" }
+$source = if ($env:VC_SOURCE) { $env:VC_SOURCE } else { "" }
 
 # No TZ variable needed: day boundaries come from ReferenceClock, which is fixed to
 # America/Los_Angeles in the package. This used to require -e TZ=America/Los_Angeles, because
@@ -54,5 +61,7 @@ docker run -it --rm `
     -v "${root}:/work" `
     -w /work/tools/vc-console `
     -e "VC_BRIDGE_URL=http://host.docker.internal:$port" `
+    -e "VC_ENGINE=$engine" `
     -e "VC_MODEL=$model" `
+    -e "VC_SOURCE=$source" `
     swift:6.1 swift run vc-console

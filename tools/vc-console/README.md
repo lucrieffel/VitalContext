@@ -9,7 +9,7 @@ Windows Swift toolchain needs Visual Studio.
 ## Run
 
 ```powershell
-cd C:\Users\bryce\Desktop\VitalContext\VitalContext\tools\vc-console
+cd <your clone>\tools\vc-console
 
 $env:VC_SUPABASE_EMAIL    = "you@example.com"
 $env:VC_SUPABASE_PASSWORD = "..."
@@ -22,8 +22,9 @@ container. Wait for `dataset: signed in OK`. Close the `vc-bridge` window when y
 
 For the benchmark runner, see [`benchmark\README.md`](benchmark/README.md).
 
-Needs **Docker Desktop running**, the **`claude` CLI** signed in, **Python 3** with `pyyaml`,
-and `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once per machine.
+Needs **Docker Desktop running**, **Python 3** with `pyyaml`, a model engine (the **`claude`
+CLI** signed in is the default; see [Engines and billing](#engines-and-billing) for the
+others), and `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once per machine.
 
 ## What is real and what is substituted
 
@@ -33,7 +34,7 @@ and `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once per machine.
 | Data source | Supabase `dataset_*` via the bridge | `HealthKitService`, or the same dataset |
 | Normalization | `Normalization.apply` — **the package's** | same |
 | Context builder | `raw` / `factPack` — **the package's** | same |
-| Inference | `claude` CLI via the bridge | on-device Foundation Models |
+| Inference | `claude` CLI, or the OpenAI or Anthropic API, via the bridge | on-device Foundation Models |
 | Logging | `query_runs`, with `-Push` | `query_runs` |
 
 Only the model differs by necessity — Foundation Models is on-device only. Everything else is
@@ -41,7 +42,8 @@ the same code the app runs, which is the point: the console and the app are two 
 same 2×2, so they must not drift.
 
 **A console run is not an on-device measurement.** The model identifier
-(`claude-cli-bridge/...`) marks these rows the same way `echo-noop-v0` marks the CI fallback.
+(`claude-cli-bridge/...`, `openai-api-bridge/...` or `anthropic-api-bridge/...`) marks these
+rows the same way `echo-noop-v0` marks the CI fallback.
 
 ## Commands
 
@@ -56,8 +58,8 @@ same 2×2, so they must not drift.
 :section <name> on|off              ablate one fact-pack section
 :gating                             toggle coverage gating (off = the naive failure)
 :budget <tokens>                    set the fact-pack token budget
-:engine echo|claude                 swap the inference engine
-:model <id>                         pick the claude model
+:engine echo|claude|openai|anthropic  who answers (see Engines and billing)
+:model <id>                         pick the model
 :weighted / :outlier                toggle dailyWeightedMean / outlierFlagging
 :inspect                            toggle the inspector
 :new                                new chat (clears the conversation anchor)
@@ -82,19 +84,50 @@ way and 5,245 the other, and the benchmark key is the latter). `:weighted` toggl
 `VC_SUPABASE_*` answers on the port but cannot read the dataset. `run.ps1` and `bench.ps1`
 both detect that and tell you to restart it rather than failing later mid-question.
 
-## Billing
+## Engines and billing
 
-The bridge shells out to the `claude` CLI, which uses your Claude Code **subscription**.
+`:engine` in the REPL, `--engine` on a benchmark run, and the `VC_ENGINE` variable all choose
+who answers.
+
+| Engine | What runs | What it needs | What you pay |
+| --- | --- | --- | --- |
+| `claude` (default) | the `claude` CLI, on the host | the CLI installed and signed in | your Claude subscription |
+| `anthropic` | the Anthropic API | `pip install anthropic`, and `ANTHROPIC_API_KEY` or an `ant auth login` profile | per token |
+| `openai` | the OpenAI API | `pip install openai`, `OPENAI_API_KEY`, and a model named with `VC_MODEL` or `--model` | per token |
+| `echo` | nothing | nothing | nothing |
+
+Keys are read by the **bridge**, from the environment of the shell that started it. They are
+never written to a file in the repo, never sent to the console, and never printed. Set the
+variable first, then start the bridge; a bridge that is already running has to be restarted
+to see it.
+
+```powershell
+$env:OPENAI_API_KEY = "..."      # or $env:ANTHROPIC_API_KEY
+$env:VC_ENGINE      = "openai"   # or "anthropic"
+$env:VC_MODEL       = "<a chat model your account can use>"
+.\run.ps1
+```
+
+The `anthropic` engine defaults to `claude-opus-5-5`. The `openai` engine has no default
+model, so name one. `OPENAI_BASE_URL` points it at any OpenAI-compatible server.
+
+The API engines run only when asked for; nothing falls back to them. On the `claude` engine,
 `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_BASE_URL` are stripped from the
-subprocess on every call, so a stray key cannot silently switch this to metered API billing.
-Expect 7–12s per call; the baseline arm spends several per question.
+CLI's environment on every call, so a key in your shell cannot move a subscription run onto
+metered billing.
+
+The team's evaluation used the `claude` engine only. The two API engines were added
+afterwards and were tested against a local mock of each vendor's API, with the real SDKs,
+not against the live services.
+
+Expect 7–12s per call on the CLI; the baseline arm spends several per question.
 
 ## Layout
 
 ```
 tools/vc-console/
   Sources/VCConsole/      the REPL, the shared pipeline, and the benchmark runner
-  bridge/vc_bridge.py     Supabase reads and the claude CLI, on the Windows host
+  bridge/vc_bridge.py     Supabase reads and the model engines, on the host
   run.ps1                 interactive
   bench.ps1               a benchmark pass
   benchmark/              cases, blocked markers, compare.py, and the runner guide
