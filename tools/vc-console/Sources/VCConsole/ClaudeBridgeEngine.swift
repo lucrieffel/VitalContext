@@ -116,7 +116,7 @@ struct ClaudeBridgeEngine: InferenceEngine {
 
         guard let reply = await client.post("/answer", body: payload) else {
             return InferenceOutput(
-                prose: "Bridge unreachable. Is vc_bridge.py running on the Windows host?",
+                prose: "Bridge unreachable. Is vc_bridge.py running on this machine, outside the container?",
                 structured: StructuredAnswer(value: nil, unit: nil, direction: .notApplicable, insufficientData: true),
                 estimatedPromptTokens: estimatedTokens,
                 latency: start.duration(to: clock.now),

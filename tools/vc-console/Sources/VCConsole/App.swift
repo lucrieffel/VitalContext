@@ -694,10 +694,10 @@ struct VCConsole {
         \(dim("  :settings                           show current configuration"))
         \(dim("  :q                                  quit"))
 
-        \(dim("  try:  what were my steps last week?"))
-        \(dim("        is my resting heart rate higher than the week before?"))
-        \(dim("        what about sleep?                 <- inherits nothing, names sleep"))
-        \(dim("        compare that to the previous week <- inherits the metric"))
+        \(dim("  try:  how many steps did I take this week?"))
+        \(dim("        what was my average resting heart rate last month?"))
+        \(dim("        what about last week?             <- a follow-up keeps the measurement"))
+        \(dim("        am I sick?                        <- declined before any model is called"))
         """)
     }
 

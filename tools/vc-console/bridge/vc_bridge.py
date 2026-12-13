@@ -53,7 +53,9 @@ HOSTS = {"127.0.0.1", "localhost", "[::1]", "host.docker.internal", BIND.lower()
     if part.strip()}
 #: Largest request body accepted. The biggest real one is a benchmark push of a few megabytes.
 MAX_BODY = 32 * 1024 * 1024
-CLAUDE = shutil.which("claude") or os.path.expanduser(r"~\.local\bin\claude.exe")
+# Where the CLI's own installer puts it, for when it is not on PATH.
+CLAUDE = shutil.which("claude") or os.path.expanduser(
+    r"~\.local\bin\claude.exe" if os.name == "nt" else "~/.local/bin/claude")
 # Run the CLI here, outside the cloned repo, so it has no reason to read the teammate's code.
 WORKDIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -1132,6 +1134,15 @@ def refusal_for(handler):
     return None
 
 
+class BridgeServer(HTTPServer):
+    # HTTPServer sets SO_REUSEADDR. On Windows that lets a second process bind a port that is
+    # already in use, so a bridge left running and a new one both listened on the same port,
+    # with no error, and a request reached whichever the system picked: usually the old one,
+    # without the key that had just been set. Elsewhere the option only skips the wait after a
+    # restart, which is worth keeping.
+    allow_reuse_address = os.name != "nt"
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send(self, payload, status=200):
         body = json.dumps(payload).encode("utf-8")
@@ -1295,7 +1306,11 @@ def main():
         except (AttributeError, ValueError):
             pass
 
-    server = HTTPServer((BIND, PORT), Handler)
+    try:
+        server = BridgeServer((BIND, PORT), Handler)
+    except OSError as error:
+        sys.exit(f"cannot listen on {BIND}:{PORT}: {error}\n"
+                 "Is another bridge already running? Close it, or set VC_BRIDGE_PORT.")
     print(f"vc-bridge listening on {BIND}:{PORT}", flush=True)
     if not bind_is_loopback():
         admitted = ", ".join(str(network) for network in ALLOW) or "none beyond loopback"
@@ -1319,6 +1334,10 @@ def main():
         else:
             # Whether the variable is set, never its value.
             state = "set" if os.environ.get(variable) else "not set"
+            # The Anthropic SDK also accepts a browser sign-in, which sets no variable, so
+            # "not set" alone would read as "will not work".
+            if name == "anthropic" and state == "not set":
+                state += " (a sign-in from `ant auth login` also works)"
             print(f"  {label:<18} SDK installed, {variable} {state}; used only when a "
                   "request asks for it", flush=True)
 
