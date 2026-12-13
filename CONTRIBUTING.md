@@ -610,6 +610,26 @@ already does, as `instructions_version`).
 
 ### Medium
 
+**Compare the two periods a question names, not the one before them.**
+"How are my steps this month compared with last month?" is the question of the contract's own
+reference pack `spec/examples/compare_steps_this_month.json`, whose rendering compares 1 to 20
+September with August. The resolver instead takes "last month" as the period asked about and
+compares it with the month before: August against July. "This week compared with last week"
+does the same. The answer is well formed and about the wrong pair of periods, which is the
+worst kind of wrong. The period parsing is in `BaselineSemanticResolver.swift`: when a
+question names two periods, the first is the one asked about and the second is what it is
+compared with. The reference pack is the test, including its sentence that the month is still
+in progress and its per-recorded-day comparison of two periods of different length.
+
+**Ask, when half of a grouped question is understood.**
+"In the last 90 days, do I sleep longer after days I work out?" is answered with the plain
+average of time asleep over 90 days. The resolver finds the measurement and the period, does
+not recognise "work out" as two words or "after days I" as a grouping, and drops that half of
+the question without saying so. The same question with no period is handled correctly: the
+layer asks for one. A question that contains a grouping phrase the resolver cannot build
+("after days", "on days when", "on nights following") should get the contract's clarifying
+reply and never a plain value. Add the wording to `GroupedResolverTests`.
+
 **Record whether a run answered, declined, abstained or asked for clarification.**
 Each row in the results file has a `status` (`ok`, `refused`, `abstained`, `clarified`,
 `error`), and `push_runs` strips it before upload because the table has no such column. The
