@@ -1,12 +1,19 @@
 # Period basis: what "last week", "this month" and "last year" mean
 
-**For Luc, to add to the app.** The semantic layer and vc-console implement this as of
-2026-10-30; the app does not yet, and until it does an app run and a console run answer the same
-question about different days.
+This is the specification of how VitalContext reads a phrase that names a calendar unit. The
+semantic layer and the console (`tools/vc-console`) have implemented it since 2026-10-30. The
+iPhone app resolves periods with the defaults described here, because it builds its resolver
+with `makeSemanticResolver()`, but it has no control for changing them and does not record them
+with a run. Section 7 says what the app still needs.
 
 Everything below is implemented and tested in
-`Packages/HealthSemanticCore/Tests/HealthSemanticCoreTests/PeriodBasisTests.swift` (23 tests).
+`Packages/HealthSemanticCore/Tests/HealthSemanticCoreTests/PeriodBasisTests.swift` (24 tests).
 The dates in this document are that suite's actual expectations, not illustrations.
+
+Ids such as `R01` and `CTX-43` label rules in the context contract. `R01` to `R29` are the rules
+of the dataset's oracle, which computed the benchmark's expected figures, and the last section
+of [`spec/README.md`](../spec/README.md) says which file defines each family. Ids such as
+`SET-06-Q2` name cases in the development benchmark under `tools/vc-console/benchmark/`.
 
 ---
 
@@ -22,7 +29,7 @@ not small. Asked on **Sunday 20 September 2026** (the dataset's reference day):
 | the 7 days ending today | 14–20 September |
 
 Those are three different weeks. Before this change the layer always used the third, and the
-reason it went unnoticed for two rounds is visible above: the reference day is a **Sunday**, so
+reason it went unnoticed for two rounds of evaluation is visible above: the reference day is a **Sunday**, so
 the seven days ending on it happen to be a Monday-to-Sunday week. On any other reference day —
 every real device run, every day of the week a person actually asks — it answered about a week
 that had not finished.
@@ -32,7 +39,8 @@ September**, two thirds of one month and two thirds of another, reported as "las
 
 The contract always said otherwise. `context_routing_rules.json` → `reference_clock`: *"'last
 week' and 'last month' are the calendar week and month before the current one (R01, R03)"*, and
-R01 makes weeks Monday-first. This is the half of CTX-30 that was never implemented.
+R01 makes weeks Monday-first. This is the half of the contract's reference-clock rule (CTX-30)
+that had never been implemented.
 
 ## 2. The rule
 
@@ -47,7 +55,7 @@ or beginning "past", is a span.**
 | `<n> <unit>` | "the last 28 days", "six months" | a counted span | no |
 | `<unit> or so` | "the last month or so" | a counted span | no |
 | named month | "in August", "in October of 2026" | that whole calendar month | no |
-| month part | "late July and early August" | CTX-43 | no |
+| month part | "late July and early August" | the days the contract's month-part rule gives (CTX-43) | no |
 | absolute dates | "July 28–August 17" | as given | no |
 
 Two of those rows are judgement calls worth disagreeing with on the record:
@@ -57,7 +65,7 @@ Two of those rows are judgement calls worth disagreeing with on the record:
   ("the last N days") and R01 ("last week"). If the team wants "past week" to follow the setting
   too, it is a two-line change — move the phrase from `relativePeriods` into
   `calendarUnitPhrases`.
-- **a counted phrase stays counted,** because the answer keys pin it. SET-06-Q2 scores "six
+- **a counted phrase stays counted,** because the benchmark's answer keys pin it. SET-06-Q2 scores "six
   months" as **182 days**, not six calendar months, and SET-01-Q1 scores "the last 28 days" as
   28 days. If the setting reached those, every key would stop matching.
 
@@ -90,7 +98,7 @@ run uses the default.**
 | `rolling-52-weeks` | The 364 days ending on the reference day (52 whole weeks). |
 | `rolling-365` | The 365 days ending on the reference day. |
 
-`calendar-sun` is deliberately the same choice as Minh's contract setting `week_start`
+`calendar-sun` is deliberately the same choice as the contract's setting `week_start`
 (`reference_clock.week_start`: *"A user setting, Monday or Sunday; Monday by default… Evaluation
 runs always use Monday"*). `PeriodBasis.Week` is that setting plus the non-calendar option;
 `week_start: monday` ≡ `calendar-mon`, `week_start: sunday` ≡ `calendar-sun`. They should not
@@ -137,7 +145,7 @@ is correct, and it is the clearest argument for `calendar-mon` being the default
 | "…over the past week?" | 2026-09-14 → 2026-09-20 | "past" is a span |
 | "…in the last month or so?" | 2026-08-22 → 2026-09-20 | an approximation is not a unit |
 | "…in August?" | 2026-08-01 → 2026-08-31 | a named month is already calendar (SET-05-Q1) |
-| "…late July and early August?" | 2026-07-16 → 2026-08-14 | CTX-43 |
+| "…late July and early August?" | 2026-07-16 → 2026-08-14 | a month part (CTX-43) |
 
 ## 5. Two defects this fixed on the way
 
@@ -176,6 +184,10 @@ flag is computed from the dates, not from the word "this".
 
 ## 7. What the app needs
 
+The app already resolves with `PeriodBasis.evaluation`, because that is what
+`makeSemanticResolver()` defaults to. What it lacks is a setting, a record of the setting with
+each run, and tests that pin the wiring. This section describes all three.
+
 ### API
 
 `PeriodBasis` lives in **`HealthDataKit`**, so the app already links it.
@@ -213,7 +225,7 @@ bug report means the same thing in both:
 - **A month is** — Calendar month *(default)* / The last 4 weeks / The last 30 days
 - **A year is** — Calendar year *(default)* / The last 52 weeks / The last 365 days
 
-Worth considering, though it is your call: a footnote reading *"Changing these changes what
+Worth considering: a footnote reading *"Changing these changes what
 'last week' means, so answers before and after are not comparable."* The console prints that
 warning when the setting leaves the default, and refuses to push such a run to Supabase.
 
@@ -235,8 +247,10 @@ console writes this into its run header:
 `evaluation_default` is stored rather than derived, so that changing the default later does not
 silently re-label old runs.
 
-**`query_runs` has no column for this yet.** That is a database change and not mine to make —
-logged as a tracker item. Until it exists, an app run and a console run can both record the basis
+**`query_runs` has no column for this yet.** That is a database change, and it is open work:
+see "Record the two run settings that change answers" under
+[What to go after](../CONTRIBUTING.md#what-to-go-after) in the contributor guide. Until it
+exists, an app run and a console run can both record the basis
 locally but neither can push it, so a mixed-basis comparison would not be visible in
 `v_benchmark_results`. One nullable `jsonb` or three nullable `text` columns would close it.
 
@@ -261,13 +275,13 @@ in the package:
 
 ## 8. The console, for reference
 
-```
+```text
 vc-console --week-basis calendar-sun --month-basis rolling-30 --year-basis rolling-365
 ```
 
 and interactively:
 
-```
+```text
 :weeks  calendar-mon | calendar-sun | rolling-7
 :months calendar | rolling-4-weeks | rolling-30
 :years  calendar | rolling-52-weeks | rolling-365
@@ -290,7 +304,7 @@ America/Los_Angeles reference zone survives. There is a test for exactly that, b
 a fresh calendar is the obvious implementation and it silently drops the zone — which is the bug
 that used to make every window off by a day in the container.
 
-**Where it lives.**
+**Where it lives.** The first six paths are under `Packages/HealthSemanticCore/Sources/`.
 
 | file | what |
 |---|---|

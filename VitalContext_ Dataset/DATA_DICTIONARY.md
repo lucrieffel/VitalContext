@@ -2,22 +2,26 @@
 
 Synthetic Apple Watch health data for eight made-up people. It holds daily figures, sleep sessions and workout records derived from HealthKit-style readings, in the shape the VitalContext semantic layer uses — not the raw sample stream Apple Health stores underneath. No real person's data is in it.
 
+The data files themselves are not in this repository. This folder holds this dictionary, the checker (`validate_dataset.py`) and, under `supabase/`, the schema and scripts that load the dataset into a Supabase database. The table below describes the dataset as the team distributed it, as a zip archive.
+
 ## What is in the zip
 
 | File | Contents |
 |---|---|
 | `vitalcontext_synthetic_v1_1.sql` | The dataset: everything the watch recorded, for all eight people |
-| `persons/vitalcontext_VC-00n.sql` | The same data split into one file per person. The app loads one file, so it only ever sees one person |
+| `persons/vitalcontext_VC-00n.sql` | The same data split into one file per person, for a reader that should only ever see one person |
 | `vitalcontext_truth_v1_1.sql` | The answer key: what really happened. For grading only. Never give it to the app or the model |
 | `validate_dataset.py` | Checks the files: structure, keys, date grids, value ranges, sleep and workout reconciliation, and that each person file holds one person |
 
 ## How to load it
 
-Each file is plain text: `CREATE TABLE` statements followed by one `INSERT` per row. You can read it in any editor or load it into a database. To build a SQLite database, which is what the app uses:
+Each file is plain text: `CREATE TABLE` statements followed by one `INSERT` per row. You can read it in any editor or load it into a database. To build a SQLite database for inspection:
 
-```
+```sh
 sqlite3 vitalcontext.db < vitalcontext_synthetic_v1_1.sql
 ```
+
+The app and the evaluation console do not read SQLite. They read three of the tables (`person`, `variable` and `metric_day`) from a Supabase database, where they are named `dataset_person`, `dataset_variable` and `dataset_metric_day`. To load them, run `supabase/0001_dataset_schema.sql` on the database, then `supabase/export_csv.py` and `supabase/upload_to_supabase.py`. The upload needs the database's service-role key in a `.env` file, which must never be committed; `supabase/.env.example` shows the two settings. The answer key is never loaded into the database.
 
 Table names are unquoted and the column types are plain (`TEXT`, `REAL`, `INTEGER`), so other engines load the files with little or no change. The line to watch is `BEGIN TRANSACTION;` at the top, which some engines spell differently.
 
@@ -158,7 +162,7 @@ The main table. Start here.
 | `respiratory_rate` | breaths/min | Breathing rate during sleep | No sleep recorded |
 | `vo2_max` | mL/(kg·min) | Cardio fitness estimate | Most days: only recorded after an outdoor walk, run or hike of 20+ minutes |
 
-Heart rate (bpm) and breathing rate are both stored in the unit `count/min`. Sleep efficiency ignores the time it takes to fall asleep, so it runs high (87 to 98%); the team still has to settle whether the app divides by this span or by time in bed, which is why `inbed_min` is carried but unused. Sleep consistency measures timing only; a large number says nothing about how long or how well someone slept.
+Heart rate (bpm) and breathing rate are both stored in the unit `count/min`. Sleep efficiency ignores the time it takes to fall asleep, so it runs high (87 to 98%); whether to divide by this span or by time in bed was left open, which is why `inbed_min` is carried but unused. Sleep consistency measures timing only; a large number says nothing about how long or how well someone slept.
 
 ## The eight people
 

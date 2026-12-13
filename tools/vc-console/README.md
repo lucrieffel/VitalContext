@@ -1,10 +1,14 @@
 # vc-console
 
-A terminal stand-in for VitalContext's **Chat** tab, plus the benchmark runner. It drives the
-real pipeline from Windows, where the iOS app cannot run.
+A terminal stand-in for the chat screen of the VitalContext iPhone app (its **Ask** tab), plus
+the benchmark runner. It drives the real pipeline on a machine where the iOS app cannot run.
 
-**Windows and PowerShell only.** Swift builds in a `swift:6.1` Linux container, because the
-Windows Swift toolchain needs Visual Studio.
+**The two launch scripts are PowerShell.** `run.ps1` and `bench.ps1` are written for Windows
+PowerShell, and the commands in this document use them. The console itself is a Swift program
+that builds and runs in a `swift:6.1` Linux container, and the bridge is plain Python, so
+neither is tied to Windows. [GETTING_STARTED.md](../../GETTING_STARTED.md) has the commands for
+macOS and Linux. Swift runs in a container because the Windows Swift toolchain needs Visual
+Studio.
 
 ## Run
 
@@ -17,7 +21,7 @@ $env:VC_SUPABASE_PASSWORD = "..."
 .\run.ps1
 ```
 
-Two processes start: a Python bridge on the Windows host (`:8765`) and the Swift REPL in the
+Two processes start: a Python bridge on the host (`:8765`) and the Swift REPL in the
 container. Wait for `dataset: signed in OK`. Close the `vc-bridge` window when you are done.
 
 For the benchmark runner, see [`benchmark\README.md`](benchmark/README.md).
@@ -38,8 +42,9 @@ others), and `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once per mach
 | Logging | `query_runs`, with `-Push` | `query_runs` |
 
 Only the model differs by necessity — Foundation Models is on-device only. Everything else is
-the same code the app runs, which is the point: the console and the app are two cells of the
-same 2×2, so they must not drift.
+the same code the app runs, which is the point: the evaluation compares two models, each with
+and without the semantic layer, and the console and the app each run one model's half of that
+comparison, so they must not drift.
 
 **A console run is not an on-device measurement.** The model identifier
 (`claude-cli-bridge/...`, `openai-api-bridge/...` or `anthropic-api-bridge/...`) marks these
@@ -47,25 +52,45 @@ rows the same way `echo-noop-v0` marks the CI fallback.
 
 ## Commands
 
-```
+```text
 :condition baseline|semantic        model-drives-tool vs the layer
-:strategy raw|factPack              the app's two context arms
+:strategy raw|factPack              the app's two context strategies
 :source dataset|generator           Supabase dataset vs in-package generator
 :person VC-001                      which dataset person to serve
 :persons                            list the dataset people
 :clock dataset|now                  the dataset's last day as today, or the real clock
+:weeks calendar-mon|calendar-sun|rolling-7      what "last week" means
+:months calendar|rolling-4-weeks|rolling-30     what "last month" means
+:years calendar|rolling-52-weeks|rolling-365    what "last year" means
+:guardrail refuse-only|report-stated  decline a medical judgment, or report what it states
+:tool-calls <2-40>                  data requests the no-layer condition may make
 :arm A2|A3|A4                       daily / semantic / full representation
-:section <name> on|off              ablate one fact-pack section
+:section <name> on|off              switch one fact-pack section off or on
 :gating                             toggle coverage gating (off = the naive failure)
 :budget <tokens>                    set the fact-pack token budget
 :engine echo|claude|openai|anthropic  who answers (see Engines and billing)
 :model <id>                         pick the model
+:seed <n>                           reseed the in-package generator
 :weighted / :outlier                toggle dailyWeightedMean / outlierFlagging
 :inspect                            toggle the inspector
 :new                                new chat (clears the conversation anchor)
 :turns                              list this chat's turns
+:settings                           show the current configuration
 :q                                  quit
 ```
+
+`:condition baseline` is the comparison with no semantic layer: the model is given a tool that
+returns daily values and works out the answer itself. `:condition semantic` is the layer.
+
+`:arm` picks how much of the fact pack the model is shown. `A2` is daily rows only, which the
+model has to count and average itself. `A3` is the primary, comparison, grouping and coverage
+sections. `A4`, the default, is the whole pack. The benchmark runner also accepts `DEGRADED`:
+the whole pack without the comparison and baseline evidence, and with a lower minimum for a
+trend.
+
+The `:weeks`, `:months`, `:years` and `:guardrail` settings change answers, so a run that leaves
+their defaults is not comparable with one that keeps them.
+[`docs/PeriodBasisSpec.md`](../../docs/PeriodBasisSpec.md) has the period rules.
 
 ## Two things that will bite you
 
@@ -74,15 +99,16 @@ rows the same way `echo-noop-v0` marks the CI fallback.
 every window lands past the end of the data and comes back empty, which reads as an empty
 database rather than a misconfiguration. The banner always shows which is in force.
 
-**The console averages differently from the package default.** `dailyWeightedMean` is ON
-here: "average daily steps" is each recorded day's total divided by the number of those days.
-The package still defaults to sample weighting, which counts a fully worn day more than a
-partly worn one — a real difference, not a rounding one (VC-005's 28-day steps are 5,746 one
-way and 5,245 the other, and the benchmark key is the latter). `:weighted` toggles it.
-
 **The bridge reads credentials once, at startup.** A bridge started before you set
 `VC_SUPABASE_*` answers on the port but cannot read the dataset. `run.ps1` and `bench.ps1`
 both detect that and tell you to restart it rather than failing later mid-question.
+
+One setting is worth knowing about as well. An average is the mean of the daily values:
+`dailyWeightedMean` is on by default, here and in the package, so "average daily steps" is each
+recorded day's total divided by the number of those days. That is how the benchmark's expected
+figures are computed. `:weighted` switches to the sample-weighted mean, which counts a fully
+worn day more than a partly worn one. The difference is real, not a rounding one, so do not
+compare runs across the two.
 
 ## Engines and billing
 
@@ -145,7 +171,7 @@ Do not run the bridge on a machine other people log in to: every local user can 
 
 ## Layout
 
-```
+```text
 tools/vc-console/
   Sources/VCConsole/      the REPL, the shared pipeline, and the benchmark runner
   bridge/vc_bridge.py     Supabase reads and the model engines, on the host
